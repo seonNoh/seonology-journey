@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <path d="M 12,4 H 42 L 60,22 V 52 A 8,8 0 0 1 52,60 H 12 A 8,8 0 0 1 4,52 V 12 A 8,8 0 0 1 12,4 Z" fill="#151b23" stroke="#33404f" stroke-width="2"/>
+  <path d="M 42,4 L 60,22 H 48 A 6,6 0 0 1 42,16 Z" fill="#39c5bb"/>
+  <path d="M 40,16 H 22 A 6,6 0 0 0 16,22 V 30 A 6,6 0 0 0 22,36 H 36 V 40 H 16 V 48 H 38 A 6,6 0 0 0 44,42 V 34 A 6,6 0 0 0 38,28 H 24 V 24 H 40 V 16 Z" fill="#f0f6fc"/>
+  <rect x="34" y="40" width="26" height="20" rx="5" fill="#39c5bb" stroke="#151b23" stroke-width="2"/>
+  <text x="47" y="54.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="800" fill="#0d1117">JN</text>
+</svg>

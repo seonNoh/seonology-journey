@@ -1,4 +1,4 @@
-import { Plane, LogOut, User } from 'lucide-react'
+import { LogOut, User } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 
@@ -16,8 +16,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="flex items-center gap-2 text-sakura-700 font-bold"
             aria-label="Seonology Journey Home"
           >
-            <Plane className="h-5 w-5" aria-hidden="true" />
-            Seonology Journey
+            <img src="/logo-light.svg" alt="seonology / journey" className="h-7 w-auto" />
           </Link>
           <nav
             className="flex-1 flex items-center gap-4 text-sm text-slate-700"

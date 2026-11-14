@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 64">
+  <path d="M 12,4 H 42 L 60,22 V 52 A 8,8 0 0 1 52,60 H 12 A 8,8 0 0 1 4,52 V 12 A 8,8 0 0 1 12,4 Z" fill="#151b23" stroke="#33404f" stroke-width="2"/>
+  <path d="M 42,4 L 60,22 H 48 A 6,6 0 0 1 42,16 Z" fill="#39c5bb"/>
+  <path d="M 40,16 H 22 A 6,6 0 0 0 16,22 V 30 A 6,6 0 0 0 22,36 H 36 V 40 H 16 V 48 H 38 A 6,6 0 0 0 44,42 V 34 A 6,6 0 0 0 38,28 H 24 V 24 H 40 V 16 Z" fill="#f0f6fc"/>
+  <text x="76" y="41" font-family="-apple-system, BlinkMacSystemFont, 'Pretendard', 'Segoe UI', sans-serif" font-size="24" font-weight="700" fill="#1f2328">seonology</text>
+  <text x="202" y="41" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22" font-weight="500" fill="#8c959f">/</text>
+  <text x="222" y="41" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="21" font-weight="700" fill="#0d7a6f">journey</text>
+</svg>
