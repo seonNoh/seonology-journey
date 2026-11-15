@@ -16,7 +16,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="flex items-center gap-2 text-sakura-700 font-bold"
             aria-label="Seonology Journey Home"
           >
-            <img src="/logo-light.svg" alt="seonology / journey" className="h-7 w-auto" />
+            <img
+              src="/logo-light.svg?v=20261115v2"
+              alt="Journey / seonology"
+              className="h-7 w-auto"
+            />
           </Link>
           <nav
             className="flex-1 flex items-center gap-4 text-sm text-slate-700"
