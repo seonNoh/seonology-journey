@@ -1,0 +1,3445 @@
+openapi: 3.1.0
+info:
+  title: Journey API
+  version: 1.0.0
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: https://journey-api.seonology.com
+tags:
+  - name: Me
+    description: 사용자
+  - name: Trips
+    description: 여정·일차
+  - name: Cards
+    description: 플랜 카드·바우처
+  - name: Search
+    description: 교통·숙소·장소
+  - name: Context
+    description: 현장 안내
+  - name: Media
+    description: 미디어·갤러리
+  - name: Expenses
+    description: 지출
+  - name: Checklists
+    description: 체크리스트
+  - name: Calendar
+    description: Google 캘린더
+  - name: Operations
+    description: 운영
+  - name: Realtime
+    description: 실시간 방
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/me:
+    get:
+      operationId: getMe
+      tags:
+        - Me
+      summary: 내 프로필·연동·파트너 조회
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/trips:
+    get:
+      operationId: listTrips
+      tags:
+        - Trips
+      summary: 여정 목록
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/TripStatus'
+        - name: year
+          in: query
+          schema:
+            type: integer
+        - name: tag
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+    post:
+      operationId: createTrip
+      tags:
+        - Trips
+      summary: 여정 생성
+      description: 시작일부터 종료일까지 일차를 생성한다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripCreateRequest'
+      responses:
+        '201':
+          description: 생성 완료
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripDetail'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/trips/{tripId}:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      operationId: getTrip
+      tags:
+        - Trips
+      summary: 일차를 포함한 여정 조회
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+    patch:
+      operationId: patchTrip
+      tags:
+        - Trips
+      summary: 여정 수정
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripPatchRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trip'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+    delete:
+      operationId: deleteTrip
+      tags:
+        - Trips
+      summary: 여정 삭제
+      responses:
+        '204':
+          description: 응답 본문 없음
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/trips/{tripId}/days/{dayId}:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+      - $ref: '#/components/parameters/DayId'
+    get:
+      operationId: getTripDay
+      tags:
+        - Trips
+      summary: 일차 조회
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripDay'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+    patch:
+      operationId: patchTripDay
+      tags:
+        - Trips
+      summary: 일차 지역·메모 수정
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripDayPatchRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripDay'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/trips/{tripId}/cards:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      operationId: listPlanCards
+      tags:
+        - Cards
+      summary: 플랜 카드 목록
+      parameters:
+        - name: category
+          in: query
+          schema:
+            $ref: '#/components/schemas/CardCategory'
+        - name: dayId
+          in: query
+          schema:
+            $ref: '#/components/schemas/ID'
+        - name: unassigned
+          in: query
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanCardPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+    post:
+      operationId: createPlanCard
+      tags:
+        - Cards
+      summary: 플랜 카드 생성
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanCardCreateRequest'
+      responses:
+        '201':
+          description: 생성 완료
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanCard'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/cards/{cardId}:
+    parameters:
+      - $ref: '#/components/parameters/CardId'
+    patch:
+      operationId: patchPlanCard
+      tags:
+        - Cards
+      summary: 플랜 카드 수정
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanCardPatchRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanCard'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+    delete:
+      operationId: deletePlanCard
+      tags:
+        - Cards
+      summary: 플랜 카드 삭제
+      responses:
+        '204':
+          description: 응답 본문 없음
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/trips/{tripId}/cards:reorder:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    post:
+      operationId: reorderPlanCards
+      tags:
+        - Cards
+      summary: 카드 순서·일차 일괄 변경
+      description: day_id를 생략하면 기존 배정을 유지하고, null이면 일차 배정을 해제한다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReorderRequest'
+      responses:
+        '204':
+          description: 응답 본문 없음
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/trips/{tripId}/vouchers:parse:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    post:
+      operationId: parseTravelVoucher
+      tags:
+        - Cards
+      summary: 바우처 카드 초안 추출
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VoucherParseRequest'
+            encoding:
+              file:
+                contentType: image/*, application/pdf
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoucherDraft'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/integrations/transit:search:
+    post:
+      operationId: searchTransitRoutes
+      tags:
+        - Search
+      summary: 대중교통·도보·차량 경로 검색
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransitSearchRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransitRoutePage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/integrations/transit/stations:
+    get:
+      operationId: searchStations
+      tags:
+        - Search
+      summary: 역·정류장 자동완성
+      parameters:
+        - $ref: '#/components/parameters/SearchQuery'
+        - $ref: '#/components/parameters/SearchCountry'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/integrations/lodging:search:
+    get:
+      operationId: searchLodging
+      tags:
+        - Search
+      summary: 숙소 검색
+      parameters:
+        - $ref: '#/components/parameters/SearchQuery'
+        - $ref: '#/components/parameters/SearchCountry'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LodgingCandidatePage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/integrations/places:search:
+    get:
+      operationId: searchPlaces
+      tags:
+        - Search
+      summary: 장소 검색
+      parameters:
+        - $ref: '#/components/parameters/SearchQuery'
+        - $ref: '#/components/parameters/SearchCountry'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacePage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/trips/{tripId}/context/here:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      operationId: getHereContext
+      tags:
+        - Context
+      summary: 현재 위치의 출발·주변 장소·예약 안내
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HereContext'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/trips/{tripId}/media:presign:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    post:
+      operationId: presignMediaUpload
+      tags:
+        - Media
+      summary: 미디어 직접 업로드 URL 발급 또는 중복 항목 반환
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresignUploadRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresignUploadResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/trips/{tripId}/media:confirm:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    post:
+      operationId: confirmMediaUpload
+      tags:
+        - Media
+      summary: 미디어 업로드 확정·자동 배정
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaConfirmRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaItem'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/media:
+    get:
+      operationId: listMedia
+      tags:
+        - Media
+      summary: 미디어 갤러리 목록
+      parameters:
+        - name: tripId
+          in: query
+          schema:
+            $ref: '#/components/schemas/ID'
+        - name: dayId
+          in: query
+          schema:
+            $ref: '#/components/schemas/ID'
+        - name: cardId
+          in: query
+          schema:
+            $ref: '#/components/schemas/ID'
+        - name: mediaType
+          in: query
+          schema:
+            $ref: '#/components/schemas/MediaType'
+        - name: place
+          in: query
+          schema:
+            type: string
+        - name: aiTag
+          in: query
+          schema:
+            type: string
+        - name: scene
+          in: query
+          schema:
+            $ref: '#/components/schemas/Scene'
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: collapseBursts
+          in: query
+          schema:
+            type: boolean
+        - name: favorite
+          in: query
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaItemPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/media/{mediaId}:
+    parameters:
+      - $ref: '#/components/parameters/MediaId'
+    patch:
+      operationId: patchMedia
+      tags:
+        - Media
+      summary: 미디어 배정·즐겨찾기 수정
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaPatchRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaItem'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+    delete:
+      operationId: deleteMedia
+      tags:
+        - Media
+      summary: 미디어 삭제
+      responses:
+        '204':
+          description: 응답 본문 없음
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/trips/{tripId}/expenses:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      operationId: listExpenses
+      tags:
+        - Expenses
+      summary: 지출 목록
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpensePage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+    post:
+      operationId: createExpense
+      tags:
+        - Expenses
+      summary: 지출 생성
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseCreateRequest'
+      responses:
+        '201':
+          description: 생성 완료
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Expense'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/expenses/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      operationId: patchExpense
+      tags:
+        - Expenses
+      summary: 지출 수정
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpensePatchRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Expense'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+    delete:
+      operationId: deleteExpense
+      tags:
+        - Expenses
+      summary: 지출 삭제
+      responses:
+        '204':
+          description: 응답 본문 없음
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/trips/{tripId}/checklists:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      operationId: listChecklists
+      tags:
+        - Checklists
+      summary: 체크리스트 목록
+      parameters:
+        - name: group
+          in: query
+          schema:
+            $ref: '#/components/schemas/ChecklistGroup'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChecklistPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+    post:
+      operationId: createChecklist
+      tags:
+        - Checklists
+      summary: 체크리스트 생성
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChecklistCreateRequest'
+      responses:
+        '201':
+          description: 생성 완료
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Checklist'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/checklists/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      operationId: patchChecklist
+      tags:
+        - Checklists
+      summary: 체크리스트 수정
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChecklistPatchRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Checklist'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+    delete:
+      operationId: deleteChecklist
+      tags:
+        - Checklists
+      summary: 체크리스트 삭제
+      responses:
+        '204':
+          description: 응답 본문 없음
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/integrations/google-calendar:connect:
+    post:
+      operationId: connectGoogleCalendar
+      tags:
+        - Calendar
+      summary: Google OAuth2 코드 교환·캘린더 연결
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalendarConnectRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarConnection'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/integrations/google-calendar/callback:
+    get:
+      operationId: googleCalendarOAuthCallback
+      tags:
+        - Calendar
+      summary: Google OAuth2 콜백
+      description: Google의 인가 결과를 받는 예약 경로. 콜백 처리와 사용자 복귀 흐름은 별도 결정 사항이다.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: error
+          in: query
+          schema:
+            type: string
+      responses:
+        '204':
+          description: 응답 본문 없음
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/integrations/google-calendar/calendars:
+    get:
+      operationId: listGoogleCalendars
+      tags:
+        - Calendar
+      summary: 연결 계정의 캘린더 목록
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarListEntryPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/trips/{tripId}/calendar:sync:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    post:
+      operationId: syncTripCalendar
+      tags:
+        - Calendar
+      summary: 여정 전체 캘린더 동기화 접수
+      responses:
+        '202':
+          description: 접수 완료
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/integrations/google-calendar:
+    delete:
+      operationId: disconnectGoogleCalendar
+      tags:
+        - Calendar
+      summary: Google 캘린더 연동 해제
+      responses:
+        '204':
+          description: 응답 본문 없음
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /healthz:
+    get:
+      operationId: getHealth
+      tags:
+        - Operations
+      summary: 프로세스 생존 점검
+      security: []
+      responses:
+        '200':
+          description: 성공
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/Internal'
+  /readyz:
+    get:
+      operationId: getReadiness
+      tags:
+        - Operations
+      summary: DB 준비 상태 점검
+      security: []
+      responses:
+        '200':
+          description: 성공
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          description: DB 준비 전
+          content:
+            text/plain:
+              schema:
+                type: string
+  /metrics:
+    get:
+      operationId: getMetrics
+      tags:
+        - Operations
+      summary: Prometheus 지표
+      description: 클러스터 내부의 지표 포트 9090에서 제공한다.
+      servers:
+        - url: http://journey-server:9090
+      security: []
+      responses:
+        '200':
+          description: 성공
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/Internal'
+  /ws/v1/trips/{tripId}:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      operationId: openTripRoom
+      tags:
+        - Realtime
+      summary: 여정 실시간 방 연결
+      security:
+        - websocketBearerAuth: []
+      responses:
+        '101':
+          description: WebSocket 연결 전환
+          headers:
+            Sec-WebSocket-Protocol:
+              schema:
+                type: string
+                enum:
+                  - bearer
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+    x-websocket:
+      handshake:
+        method: GET
+        requestHeaders:
+          Sec-WebSocket-Protocol: bearer, <access_token>
+      envelope:
+        $ref: '#/components/schemas/WsEnvelope'
+      events:
+        presence.location:
+          direction: client-to-server
+          data:
+            $ref: '#/components/schemas/LocationPresenceData'
+        presence.partner:
+          direction: server-to-client
+          data:
+            $ref: '#/components/schemas/PartnerPresenceData'
+        card.changed:
+          direction: server-to-client
+          data:
+            $ref: '#/components/schemas/CardChangedData'
+        media.updated:
+          direction: server-to-client
+          data:
+            $ref: '#/components/schemas/MediaUpdatedData'
+        context.alert:
+          direction: server-to-client
+          data:
+            $ref: '#/components/schemas/ContextAlertData'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    websocketBearerAuth:
+      type: apiKey
+      in: header
+      name: Sec-WebSocket-Protocol
+      description: bearer, <access_token> 형식으로 Journey JWT를 전달한다.
+  parameters:
+    TripId:
+      name: tripId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ID'
+    DayId:
+      name: dayId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ID'
+    CardId:
+      name: cardId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ID'
+    MediaId:
+      name: mediaId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ID'
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/ID'
+    Cursor:
+      name: cursor
+      in: query
+      description: 직전 목록 응답의 nextCursor 값
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      description: 한 페이지에 요청할 항목 수
+      schema:
+        type: integer
+        minimum: 1
+    SearchQuery:
+      name: q
+      in: query
+      required: true
+      description: 검색어
+      schema:
+        type: string
+        minLength: 1
+    SearchCountry:
+      name: country
+      in: query
+      description: 검색 국가
+      schema:
+        $ref: '#/components/schemas/CountryCode'
+  responses:
+    ValidationFailed:
+      description: 요청 형식 또는 값 검증 실패
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: 인증 필요
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: 관리자 접근 권한 없음
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 대상 없음
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    VersionConflict:
+      description: 버전 충돌
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/VersionConflictError'
+    RateLimited:
+      description: 요청 한도 초과
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Internal:
+      description: 서버 오류
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ProviderUnavailable:
+      description: 외부 공급자 이용 불가
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    ID:
+      type: string
+      format: uuid
+      pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+      description: UUIDv7 식별자
+    Version:
+      type: integer
+      format: int32
+      minimum: 1
+    Coordinates:
+      type: object
+      required:
+        - lat
+        - lng
+      properties:
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+    CountryCode:
+      type: string
+      enum:
+        - KR
+        - JP
+        - OTHER
+    Currency:
+      type: string
+      enum:
+        - JPY
+        - KRW
+    Username:
+      type: string
+      enum:
+        - seon
+        - kkogu
+    TripStatus:
+      type: string
+      enum:
+        - planning
+        - ongoing
+        - completed
+    CardCategory:
+      type: string
+      enum:
+        - schedule
+        - transit
+        - lodging
+        - dining
+        - visit_candidate
+        - etc
+    CardStatus:
+      type: string
+      enum:
+        - candidate
+        - planned
+        - confirmed
+        - completed
+        - skipped
+    MediaType:
+      type: string
+      enum:
+        - photo
+        - video
+        - voucher
+    AIStatus:
+      type: string
+      enum:
+        - pending
+        - done
+        - failed
+    ChecklistGroup:
+      type: string
+      enum:
+        - packing
+        - booking
+        - todo
+        - shopping
+    TransitMode:
+      type: string
+      enum:
+        - rail
+        - shinkansen
+        - subway
+        - bus
+        - flight
+        - ferry
+        - taxi
+        - car
+        - walk
+    HotelType:
+      type: string
+      enum:
+        - hotel
+        - ryokan
+        - pension
+        - airbnb
+    MealPlan:
+      type: string
+      enum:
+        - breakfast
+        - half_board
+        - none
+    MealSlot:
+      type: string
+      enum:
+        - breakfast
+        - lunch
+        - dinner
+        - cafe
+    VisitPriority:
+      type: string
+      enum:
+        - must
+        - want
+        - optional
+    EtcSubType:
+      type: string
+      enum:
+        - luggage
+        - sim_wifi
+        - insurance
+        - exchange
+        - memo
+    Scene:
+      type: string
+      enum:
+        - food
+        - scenery
+        - portrait
+        - architecture
+        - transit
+        - lodging
+        - night
+    SHA256:
+      type: string
+      pattern: ^[0-9a-fA-F]{64}$
+    Station:
+      type: object
+      required:
+        - id
+        - provider
+        - name
+        - country_code
+      properties:
+        id:
+          type: string
+        provider:
+          type: string
+        name:
+          type: string
+        name_local:
+          type: string
+        country_code:
+          $ref: '#/components/schemas/CountryCode'
+        geom:
+          $ref: '#/components/schemas/Coordinates'
+    TransitSegment:
+      type: object
+      required:
+        - mode
+      properties:
+        mode:
+          $ref: '#/components/schemas/TransitMode'
+        operator:
+          type: string
+        line_name:
+          type: string
+        train_or_flight_no:
+          type: string
+        dep_station:
+          $ref: '#/components/schemas/Station'
+        arr_station:
+          $ref: '#/components/schemas/Station'
+        dep_platform:
+          type: string
+        arr_platform:
+          type: string
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        duration_min:
+          type: integer
+          minimum: 0
+        polyline:
+          type: string
+        ic_card_fare:
+          type: number
+          format: double
+          multipleOf: 0.01
+        currency:
+          $ref: '#/components/schemas/Currency'
+    TransitRoute:
+      type: object
+      required:
+        - provider
+        - segments
+      properties:
+        provider:
+          type: string
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        duration_min:
+          type: integer
+          minimum: 0
+        transfer_count:
+          type: integer
+          minimum: 0
+        ic_card_fare:
+          type: number
+          format: double
+          multipleOf: 0.01
+        currency:
+          $ref: '#/components/schemas/Currency'
+        polyline:
+          type: string
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransitSegment'
+    TransitSearchRequest:
+      type: object
+      required:
+        - country_code
+        - origin
+        - destination
+      properties:
+        country_code:
+          $ref: '#/components/schemas/CountryCode'
+        origin:
+          $ref: '#/components/schemas/Coordinates'
+        destination:
+          $ref: '#/components/schemas/Coordinates'
+        departure_at:
+          type: string
+          format: date-time
+        modes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransitMode'
+    KeyValueItem:
+      type: object
+      required:
+        - key
+        - value
+      properties:
+        key:
+          type: string
+        value:
+          type: string
+    ScheduleDetails:
+      type: object
+      required:
+        - category
+      properties:
+        category:
+          type: string
+          enum:
+            - schedule
+        activity_type:
+          type: string
+        opening_hours:
+          type: string
+        admission_fee:
+          type: number
+          format: double
+          multipleOf: 0.01
+        dress_or_prep_note:
+          type: string
+      additionalProperties: false
+    TransitDetails:
+      type: object
+      required:
+        - category
+      properties:
+        category:
+          type: string
+          enum:
+            - transit
+        mode:
+          $ref: '#/components/schemas/TransitMode'
+        operator:
+          type: string
+        line_name:
+          type: string
+        train_or_flight_no:
+          type: string
+        dep_station:
+          type: string
+        arr_station:
+          type: string
+        dep_platform:
+          type: string
+        arr_platform:
+          type: string
+        seat_info:
+          type: string
+        ic_card_fare:
+          type: number
+          format: double
+          multipleOf: 0.01
+        transfer_count:
+          type: integer
+          minimum: 0
+        polyline:
+          type: string
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransitSegment'
+        delay_status:
+          type: string
+      additionalProperties: false
+    LodgingDetails:
+      type: object
+      required:
+        - category
+      properties:
+        category:
+          type: string
+          enum:
+            - lodging
+        hotel_type:
+          $ref: '#/components/schemas/HotelType'
+        check_in_time:
+          type: string
+        check_out_time:
+          type: string
+        room_type:
+          type: string
+        meal_plan:
+          $ref: '#/components/schemas/MealPlan'
+        onsen_hours:
+          type: string
+        phone:
+          type: string
+        pin_or_access_code:
+          type: string
+        nights:
+          type: integer
+          minimum: 1
+      additionalProperties: false
+    DiningDetails:
+      type: object
+      required:
+        - category
+      properties:
+        category:
+          type: string
+          enum:
+            - dining
+        meal_slot:
+          $ref: '#/components/schemas/MealSlot'
+        cuisine:
+          type: string
+        signature_menu:
+          type: string
+        reservation_url:
+          type: string
+          format: uri
+        tablelog_or_naver_rating:
+          type: number
+          format: double
+        business_hours:
+          type: string
+      additionalProperties: false
+    VisitCandidateDetails:
+      type: object
+      required:
+        - category
+      properties:
+        category:
+          type: string
+          enum:
+            - visit_candidate
+        priority:
+          $ref: '#/components/schemas/VisitPriority'
+        recommended_time_of_day:
+          type: string
+        estimated_stay_min:
+          type: integer
+          minimum: 0
+        source_url:
+          type: string
+          format: uri
+        reason_memo:
+          type: string
+      additionalProperties: false
+    EtcDetails:
+      type: object
+      required:
+        - category
+      properties:
+        category:
+          type: string
+          enum:
+            - etc
+        sub_type:
+          $ref: '#/components/schemas/EtcSubType'
+        reference_url:
+          type: string
+          format: uri
+        kv_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/KeyValueItem'
+      additionalProperties: false
+    CardDetails:
+      description: category 값으로 상세 형식을 식별한다. PlanCard의 category와 값이 같아야 한다.
+      oneOf:
+        - $ref: '#/components/schemas/ScheduleDetails'
+        - $ref: '#/components/schemas/TransitDetails'
+        - $ref: '#/components/schemas/LodgingDetails'
+        - $ref: '#/components/schemas/DiningDetails'
+        - $ref: '#/components/schemas/VisitCandidateDetails'
+        - $ref: '#/components/schemas/EtcDetails'
+      discriminator:
+        propertyName: category
+        mapping:
+          schedule: '#/components/schemas/ScheduleDetails'
+          transit: '#/components/schemas/TransitDetails'
+          lodging: '#/components/schemas/LodgingDetails'
+          dining: '#/components/schemas/DiningDetails'
+          visit_candidate: '#/components/schemas/VisitCandidateDetails'
+          etc: '#/components/schemas/EtcDetails'
+    Trip:
+      type: object
+      required:
+        - id
+        - title
+        - countries
+        - regions
+        - start_date
+        - end_date
+        - timezone
+        - status
+        - live_share_on
+        - tags
+        - created_by
+        - updated_by
+        - version
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/ID'
+        title:
+          type: string
+        summary:
+          type:
+            - string
+            - 'null'
+        countries:
+          type: array
+          items:
+            type: string
+        regions:
+          type: array
+          items:
+            type: string
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        timezone:
+          type: string
+        status:
+          $ref: '#/components/schemas/TripStatus'
+        cover_media_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        budget_krw:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        budget_jpy:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        live_share_on:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+        created_by:
+          type: string
+        updated_by:
+          type: string
+        version:
+          $ref: '#/components/schemas/Version'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TripCreateRequest:
+      type: object
+      required:
+        - title
+        - start_date
+        - end_date
+      properties:
+        title:
+          type: string
+        summary:
+          type:
+            - string
+            - 'null'
+        countries:
+          type: array
+          items:
+            type: string
+        regions:
+          type: array
+          items:
+            type: string
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        timezone:
+          type: string
+        status:
+          $ref: '#/components/schemas/TripStatus'
+        cover_media_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        budget_krw:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        budget_jpy:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        live_share_on:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+    TripPatchRequest:
+      type: object
+      required:
+        - version
+      properties:
+        version:
+          $ref: '#/components/schemas/Version'
+        title:
+          type: string
+        summary:
+          type:
+            - string
+            - 'null'
+        countries:
+          type: array
+          items:
+            type: string
+        regions:
+          type: array
+          items:
+            type: string
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        timezone:
+          type: string
+        status:
+          $ref: '#/components/schemas/TripStatus'
+        cover_media_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        budget_krw:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        budget_jpy:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        live_share_on:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+    TripDay:
+      type: object
+      required:
+        - id
+        - trip_id
+        - day_number
+        - travel_date
+        - version
+      properties:
+        id:
+          $ref: '#/components/schemas/ID'
+        trip_id:
+          $ref: '#/components/schemas/ID'
+        day_number:
+          type: integer
+          minimum: 1
+        travel_date:
+          type: string
+          format: date
+        region_label:
+          type:
+            - string
+            - 'null'
+        daily_note:
+          type:
+            - string
+            - 'null'
+        version:
+          $ref: '#/components/schemas/Version'
+    TripDayPatchRequest:
+      type: object
+      required:
+        - version
+      properties:
+        version:
+          $ref: '#/components/schemas/Version'
+        region_label:
+          type:
+            - string
+            - 'null'
+        daily_note:
+          type:
+            - string
+            - 'null'
+    TripDetail:
+      type: object
+      required:
+        - trip
+        - days
+      properties:
+        trip:
+          $ref: '#/components/schemas/Trip'
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/TripDay'
+    PlanCard:
+      type: object
+      required:
+        - id
+        - trip_id
+        - category
+        - status
+        - title
+        - timezone
+        - all_day
+        - sort_order
+        - geofence_radius_m
+        - calendar_sync_on
+        - alarm_minutes
+        - details
+        - created_by
+        - updated_by
+        - version
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/ID'
+        trip_id:
+          $ref: '#/components/schemas/ID'
+        day_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        category:
+          $ref: '#/components/schemas/CardCategory'
+        status:
+          $ref: '#/components/schemas/CardStatus'
+        title:
+          type: string
+        subtitle:
+          type:
+            - string
+            - 'null'
+        start_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        end_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        timezone:
+          type: string
+        all_day:
+          type: boolean
+        sort_order:
+          type: number
+          format: double
+        country_code:
+          anyOf:
+            - $ref: '#/components/schemas/CountryCode'
+            - type: 'null'
+        place_name:
+          type:
+            - string
+            - 'null'
+        place_name_local:
+          type:
+            - string
+            - 'null'
+        address:
+          type:
+            - string
+            - 'null'
+        geom:
+          anyOf:
+            - $ref: '#/components/schemas/Coordinates'
+            - type: 'null'
+        geofence_radius_m:
+          type: integer
+          minimum: 0
+        external_provider:
+          type:
+            - string
+            - 'null'
+        external_place_id:
+          type:
+            - string
+            - 'null'
+        cost_amount:
+          type:
+            - number
+            - 'null'
+          format: double
+          multipleOf: 0.01
+        cost_currency:
+          type:
+            - string
+            - 'null'
+        booking_ref:
+          type:
+            - string
+            - 'null'
+        notes:
+          type:
+            - string
+            - 'null'
+        calendar_sync_on:
+          type: boolean
+        alarm_minutes:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        details:
+          $ref: '#/components/schemas/CardDetails'
+        created_by:
+          type: string
+        updated_by:
+          type: string
+        version:
+          $ref: '#/components/schemas/Version'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      description: details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다.
+    PlanCardCreateRequest:
+      type: object
+      required:
+        - category
+        - title
+        - details
+      properties:
+        day_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        category:
+          $ref: '#/components/schemas/CardCategory'
+        status:
+          $ref: '#/components/schemas/CardStatus'
+        title:
+          type: string
+        subtitle:
+          type:
+            - string
+            - 'null'
+        start_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        end_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        timezone:
+          type: string
+        all_day:
+          type: boolean
+        sort_order:
+          type: number
+          format: double
+        country_code:
+          anyOf:
+            - $ref: '#/components/schemas/CountryCode'
+            - type: 'null'
+        place_name:
+          type:
+            - string
+            - 'null'
+        place_name_local:
+          type:
+            - string
+            - 'null'
+        address:
+          type:
+            - string
+            - 'null'
+        geom:
+          anyOf:
+            - $ref: '#/components/schemas/Coordinates'
+            - type: 'null'
+        geofence_radius_m:
+          type: integer
+          minimum: 0
+        external_provider:
+          type:
+            - string
+            - 'null'
+        external_place_id:
+          type:
+            - string
+            - 'null'
+        cost_amount:
+          type:
+            - number
+            - 'null'
+          format: double
+          multipleOf: 0.01
+        cost_currency:
+          type:
+            - string
+            - 'null'
+        booking_ref:
+          type:
+            - string
+            - 'null'
+        notes:
+          type:
+            - string
+            - 'null'
+        calendar_sync_on:
+          type: boolean
+        alarm_minutes:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        details:
+          $ref: '#/components/schemas/CardDetails'
+      description: details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다.
+    PlanCardPatchRequest:
+      type: object
+      required:
+        - version
+      properties:
+        version:
+          $ref: '#/components/schemas/Version'
+        day_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        category:
+          $ref: '#/components/schemas/CardCategory'
+        status:
+          $ref: '#/components/schemas/CardStatus'
+        title:
+          type: string
+        subtitle:
+          type:
+            - string
+            - 'null'
+        start_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        end_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        timezone:
+          type: string
+        all_day:
+          type: boolean
+        sort_order:
+          type: number
+          format: double
+        country_code:
+          anyOf:
+            - $ref: '#/components/schemas/CountryCode'
+            - type: 'null'
+        place_name:
+          type:
+            - string
+            - 'null'
+        place_name_local:
+          type:
+            - string
+            - 'null'
+        address:
+          type:
+            - string
+            - 'null'
+        geom:
+          anyOf:
+            - $ref: '#/components/schemas/Coordinates'
+            - type: 'null'
+        geofence_radius_m:
+          type: integer
+          minimum: 0
+        external_provider:
+          type:
+            - string
+            - 'null'
+        external_place_id:
+          type:
+            - string
+            - 'null'
+        cost_amount:
+          type:
+            - number
+            - 'null'
+          format: double
+          multipleOf: 0.01
+        cost_currency:
+          type:
+            - string
+            - 'null'
+        booking_ref:
+          type:
+            - string
+            - 'null'
+        notes:
+          type:
+            - string
+            - 'null'
+        calendar_sync_on:
+          type: boolean
+        alarm_minutes:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        details:
+          $ref: '#/components/schemas/CardDetails'
+      description: 수정 후 카드에도 카테고리와 일차 조건이 적용된다. details가 있으면 상세 전체를 교체한다.
+    ReorderItem:
+      type: object
+      required:
+        - card_id
+        - version
+      properties:
+        card_id:
+          $ref: '#/components/schemas/ID'
+        version:
+          $ref: '#/components/schemas/Version'
+        day_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        sort_order:
+          type: number
+          format: double
+        start_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    ReorderRequest:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReorderItem'
+          minItems: 1
+    MediaItem:
+      type: object
+      required:
+        - id
+        - uploader_sub
+        - media_type
+        - sha256_hex
+        - mime_type
+        - byte_size
+        - ai_status
+        - ai_tags
+        - is_group_primary
+        - is_favorite
+        - created_at
+        - version
+      properties:
+        id:
+          $ref: '#/components/schemas/ID'
+        trip_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        day_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        card_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        is_favorite:
+          type: boolean
+        uploader_sub:
+          type: string
+        media_type:
+          $ref: '#/components/schemas/MediaType'
+        original_url:
+          type: string
+          format: uri
+        thumb_sm_url:
+          type: string
+          format: uri
+        thumb_lg_url:
+          type: string
+          format: uri
+        sha256_hex:
+          $ref: '#/components/schemas/SHA256'
+        mime_type:
+          type: string
+        byte_size:
+          type: integer
+          format: int64
+          minimum: 0
+        width_px:
+          type: integer
+          minimum: 1
+        height_px:
+          type: integer
+          minimum: 1
+        taken_at:
+          type: string
+          format: date-time
+        taken_tz:
+          type: string
+        geom:
+          $ref: '#/components/schemas/Coordinates'
+        place_label:
+          type: string
+        camera_make_model:
+          type: string
+        ai_status:
+          $ref: '#/components/schemas/AIStatus'
+        ai_tags:
+          type: array
+          items:
+            type: string
+        ai_scene:
+          $ref: '#/components/schemas/Scene'
+        ai_caption:
+          type: string
+        ai_score:
+          type: number
+          format: double
+        burst_group_id:
+          $ref: '#/components/schemas/ID'
+        is_group_primary:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        version:
+          $ref: '#/components/schemas/Version'
+    MediaPatchRequest:
+      type: object
+      required:
+        - version
+      properties:
+        version:
+          $ref: '#/components/schemas/Version'
+        day_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        card_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        is_favorite:
+          type: boolean
+    PresignUploadRequest:
+      type: object
+      required:
+        - media_type
+        - sha256_hex
+        - mime_type
+        - byte_size
+      properties:
+        media_type:
+          $ref: '#/components/schemas/MediaType'
+        sha256_hex:
+          $ref: '#/components/schemas/SHA256'
+        mime_type:
+          type: string
+        byte_size:
+          type: integer
+          format: int64
+          minimum: 1
+    PresignedUpload:
+      type: object
+      required:
+        - media_id
+        - object_key
+        - upload_url
+        - headers
+        - expires_at
+      properties:
+        media_id:
+          $ref: '#/components/schemas/ID'
+        object_key:
+          type: string
+        upload_url:
+          type: string
+          format: uri
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expires_at:
+          type: string
+          format: date-time
+    PresignUploadResponse:
+      oneOf:
+        - type: object
+          required:
+            - upload
+          properties:
+            upload:
+              $ref: '#/components/schemas/PresignedUpload'
+          additionalProperties: false
+        - type: object
+          required:
+            - media
+          properties:
+            media:
+              $ref: '#/components/schemas/MediaItem'
+          additionalProperties: false
+    MediaConfirmRequest:
+      type: object
+      required:
+        - media_id
+        - object_key
+        - media_type
+        - sha256_hex
+        - mime_type
+        - byte_size
+      properties:
+        media_id:
+          $ref: '#/components/schemas/ID'
+        object_key:
+          type: string
+        media_type:
+          $ref: '#/components/schemas/MediaType'
+        sha256_hex:
+          $ref: '#/components/schemas/SHA256'
+        mime_type:
+          type: string
+        byte_size:
+          type: integer
+          format: int64
+          minimum: 1
+    Expense:
+      type: object
+      required:
+        - id
+        - trip_id
+        - category
+        - merchant_name
+        - amount
+        - currency
+        - payment_method
+        - spent_at
+        - created_by
+        - version
+      properties:
+        id:
+          $ref: '#/components/schemas/ID'
+        trip_id:
+          $ref: '#/components/schemas/ID'
+        day_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        card_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        receipt_media_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        category:
+          type: string
+        merchant_name:
+          type: string
+        amount:
+          type: number
+          format: double
+          multipleOf: 0.01
+        currency:
+          $ref: '#/components/schemas/Currency'
+        payment_method:
+          type: string
+        spent_at:
+          type: string
+          format: date-time
+        notes:
+          type:
+            - string
+            - 'null'
+        created_by:
+          type: string
+        version:
+          $ref: '#/components/schemas/Version'
+    ExpenseCreateRequest:
+      type: object
+      required:
+        - category
+        - merchant_name
+        - amount
+      properties:
+        day_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        card_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        receipt_media_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        category:
+          type: string
+        merchant_name:
+          type: string
+        amount:
+          type: number
+          format: double
+          multipleOf: 0.01
+        currency:
+          $ref: '#/components/schemas/Currency'
+        payment_method:
+          type: string
+        spent_at:
+          type: string
+          format: date-time
+        notes:
+          type:
+            - string
+            - 'null'
+    ExpensePatchRequest:
+      type: object
+      required:
+        - version
+      properties:
+        version:
+          $ref: '#/components/schemas/Version'
+        day_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        card_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        receipt_media_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        category:
+          type: string
+        merchant_name:
+          type: string
+        amount:
+          type: number
+          format: double
+          multipleOf: 0.01
+        currency:
+          $ref: '#/components/schemas/Currency'
+        payment_method:
+          type: string
+        spent_at:
+          type: string
+          format: date-time
+        notes:
+          type:
+            - string
+            - 'null'
+    ExpenseTotals:
+      type: object
+      required:
+        - JPY
+        - KRW
+      properties:
+        JPY:
+          type: number
+          format: double
+          multipleOf: 0.01
+        KRW:
+          type: number
+          format: double
+          multipleOf: 0.01
+      description: 커서와 무관한 여정 전체의 통화별 합계
+    Checklist:
+      type: object
+      required:
+        - id
+        - trip_id
+        - group_name
+        - title
+        - is_checked
+        - sort_order
+        - updated_at
+        - version
+      properties:
+        id:
+          $ref: '#/components/schemas/ID'
+        trip_id:
+          $ref: '#/components/schemas/ID'
+        group_name:
+          $ref: '#/components/schemas/ChecklistGroup'
+        title:
+          type: string
+        is_checked:
+          type: boolean
+        sort_order:
+          type: number
+          format: double
+        updated_by:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+        version:
+          $ref: '#/components/schemas/Version'
+    ChecklistCreateRequest:
+      type: object
+      required:
+        - group_name
+        - title
+      properties:
+        group_name:
+          $ref: '#/components/schemas/ChecklistGroup'
+        title:
+          type: string
+        is_checked:
+          type: boolean
+        sort_order:
+          type: number
+          format: double
+    ChecklistPatchRequest:
+      type: object
+      required:
+        - version
+      properties:
+        version:
+          $ref: '#/components/schemas/Version'
+        group_name:
+          $ref: '#/components/schemas/ChecklistGroup'
+        title:
+          type: string
+        is_checked:
+          type: boolean
+        sort_order:
+          type: number
+          format: double
+    CalendarConnection:
+      type: object
+      required:
+        - google_email
+        - target_calendar_id
+        - sync_enabled
+        - updated_at
+      properties:
+        google_email:
+          type: string
+          format: email
+        target_calendar_id:
+          type: string
+        sync_enabled:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+    CalendarListEntry:
+      type: object
+      required:
+        - id
+        - summary
+        - primary
+      properties:
+        id:
+          type: string
+        summary:
+          type: string
+        primary:
+          type: boolean
+        timezone:
+          type: string
+        access_role:
+          type: string
+    CalendarConnectRequest:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+        target_calendar_id:
+          type: string
+    Me:
+      type: object
+      required:
+        - sub
+        - username
+        - display_name
+        - role
+        - home_tz
+        - partner
+      properties:
+        sub:
+          type: string
+        username:
+          $ref: '#/components/schemas/Username'
+        display_name:
+          type: string
+        role:
+          type: string
+          enum:
+            - journey-admin
+        home_tz:
+          type: string
+        calendar_connection:
+          anyOf:
+            - $ref: '#/components/schemas/CalendarConnection'
+            - type: 'null'
+        partner:
+          $ref: '#/components/schemas/PartnerPresenceData'
+    Place:
+      type: object
+      required:
+        - id
+        - provider
+        - name
+        - country_code
+      properties:
+        id:
+          type: string
+        provider:
+          type: string
+        name:
+          type: string
+        name_local:
+          type: string
+        country_code:
+          $ref: '#/components/schemas/CountryCode'
+        address:
+          type: string
+        geom:
+          $ref: '#/components/schemas/Coordinates'
+        phone:
+          type: string
+        website_url:
+          type: string
+          format: uri
+        rating:
+          type: number
+          format: double
+        photo_refs:
+          type: array
+          items:
+            type: string
+    LodgingCandidate:
+      type: object
+      required:
+        - id
+        - provider
+        - name
+        - country_code
+      properties:
+        id:
+          type: string
+        provider:
+          type: string
+        name:
+          type: string
+        name_local:
+          type: string
+        country_code:
+          $ref: '#/components/schemas/CountryCode'
+        address:
+          type: string
+        geom:
+          $ref: '#/components/schemas/Coordinates'
+        phone:
+          type: string
+        website_url:
+          type: string
+          format: uri
+        rating:
+          type: number
+          format: double
+        photo_refs:
+          type: array
+          items:
+            type: string
+        details:
+          $ref: '#/components/schemas/LodgingDetails'
+    VoucherDraft:
+      type: object
+      required:
+        - category
+        - title
+        - media_id
+      properties:
+        title:
+          type: string
+        booking_ref:
+          type:
+            - string
+            - 'null'
+        start_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        end_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        place_name:
+          type:
+            - string
+            - 'null'
+        place_name_local:
+          type:
+            - string
+            - 'null'
+        cost_amount:
+          type:
+            - number
+            - 'null'
+          format: double
+          multipleOf: 0.01
+        cost_currency:
+          type:
+            - string
+            - 'null'
+        details:
+          $ref: '#/components/schemas/CardDetails'
+        category:
+          type: string
+          enum:
+            - transit
+            - lodging
+            - dining
+            - schedule
+        media_id:
+          $ref: '#/components/schemas/ID'
+    VoucherParseRequest:
+      type: object
+      required:
+        - file
+      properties:
+        file:
+          type: string
+          format: binary
+    NearbyCard:
+      type: object
+      required:
+        - card
+        - distance_m
+      properties:
+        card:
+          $ref: '#/components/schemas/PlanCard'
+        distance_m:
+          type: number
+          format: double
+          minimum: 0
+    DepartureContext:
+      type: object
+      required:
+        - card
+        - leave_at
+      properties:
+        card:
+          $ref: '#/components/schemas/PlanCard'
+        leave_at:
+          type: string
+          format: date-time
+        route:
+          $ref: '#/components/schemas/TransitRoute'
+    ReservationBriefing:
+      type: object
+      required:
+        - card
+        - voucher_media_ids
+      properties:
+        card:
+          $ref: '#/components/schemas/PlanCard'
+        voucher_media_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/ID'
+    HereContext:
+      type: object
+      required:
+        - nearby_cards
+      properties:
+        next_departure:
+          $ref: '#/components/schemas/DepartureContext'
+        nearby_cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/NearbyCard'
+        reservation_briefing:
+          $ref: '#/components/schemas/ReservationBriefing'
+    TripPage:
+      type: object
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Trip'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: 마지막 페이지에는 null을 반환한다.
+    PlanCardPage:
+      type: object
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanCard'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: 마지막 페이지에는 null을 반환한다.
+    MediaItemPage:
+      type: object
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaItem'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: 마지막 페이지에는 null을 반환한다.
+    ExpensePage:
+      type: object
+      required:
+        - items
+        - nextCursor
+        - totals
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Expense'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: 마지막 페이지에는 null을 반환한다.
+        totals:
+          $ref: '#/components/schemas/ExpenseTotals'
+    ChecklistPage:
+      type: object
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Checklist'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: 마지막 페이지에는 null을 반환한다.
+    StationPage:
+      type: object
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Station'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: 마지막 페이지에는 null을 반환한다.
+    TransitRoutePage:
+      type: object
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransitRoute'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: 마지막 페이지에는 null을 반환한다.
+    PlacePage:
+      type: object
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Place'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: 마지막 페이지에는 null을 반환한다.
+    LodgingCandidatePage:
+      type: object
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LodgingCandidate'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: 마지막 페이지에는 null을 반환한다.
+    CalendarListEntryPage:
+      type: object
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarListEntry'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: 마지막 페이지에는 null을 반환한다.
+    ErrorCode:
+      type: string
+      enum:
+        - VERSION_CONFLICT
+        - UNAUTHORIZED
+        - FORBIDDEN
+        - NOT_FOUND
+        - VALIDATION_FAILED
+        - PROVIDER_UNAVAILABLE
+        - RATE_LIMITED
+        - INTERNAL
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+            - traceId
+          properties:
+            code:
+              $ref: '#/components/schemas/ErrorCode'
+            message:
+              type: string
+            currentVersion:
+              $ref: '#/components/schemas/Version'
+            traceId:
+              type: string
+    VersionConflictError:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+            - currentVersion
+            - traceId
+          properties:
+            code:
+              type: string
+              enum:
+                - VERSION_CONFLICT
+            message:
+              type: string
+            currentVersion:
+              $ref: '#/components/schemas/Version'
+            traceId:
+              type: string
+    LocationPresenceData:
+      type: object
+      required:
+        - lat
+        - lng
+        - accuracy_m
+        - battery_pct
+        - recorded_at
+      properties:
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+        accuracy_m:
+          type: number
+          format: double
+          minimum: 0
+          description: 100m를 초과하는 좌표는 공유 상태에 반영하지 않는다.
+        battery_pct:
+          type: integer
+          minimum: 0
+          maximum: 100
+        recorded_at:
+          type: string
+          format: date-time
+    PartnerPresenceData:
+      type: object
+      required:
+        - username
+        - online
+        - updated_at
+      properties:
+        username:
+          $ref: '#/components/schemas/Username'
+        online:
+          type: boolean
+        location:
+          anyOf:
+            - $ref: '#/components/schemas/LocationPresenceData'
+            - type: 'null'
+        updated_at:
+          type: string
+          format: date-time
+    CardChangedData:
+      type: object
+      required:
+        - action
+        - card
+        - version
+        - actor
+      properties:
+        action:
+          type: string
+          enum:
+            - created
+            - updated
+            - reordered
+            - deleted
+        card:
+          $ref: '#/components/schemas/PlanCard'
+        version:
+          $ref: '#/components/schemas/Version'
+        actor:
+          $ref: '#/components/schemas/Username'
+    MediaUpdatedData:
+      type: object
+      required:
+        - media_id
+        - card_id
+        - thumb_sm_url
+        - ai_status
+        - ai_tags
+        - burst_group_id
+      properties:
+        media_id:
+          $ref: '#/components/schemas/ID'
+        card_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        thumb_sm_url:
+          type:
+            - string
+            - 'null'
+          format: uri
+        ai_status:
+          $ref: '#/components/schemas/AIStatus'
+        ai_tags:
+          type: array
+          items:
+            type: string
+        burst_group_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+    ContextAlertData:
+      oneOf:
+        - type: object
+          required:
+            - departure
+          properties:
+            departure:
+              $ref: '#/components/schemas/DepartureContext'
+          additionalProperties: false
+        - type: object
+          required:
+            - nearby_card
+          properties:
+            nearby_card:
+              $ref: '#/components/schemas/NearbyCard'
+          additionalProperties: false
+    LocationPresenceEvent:
+      type: object
+      required:
+        - type
+        - data
+        - sentAt
+      properties:
+        type:
+          type: string
+          enum:
+            - presence.location
+        data:
+          $ref: '#/components/schemas/LocationPresenceData'
+        sentAt:
+          type: string
+          format: date-time
+    PartnerPresenceEvent:
+      type: object
+      required:
+        - type
+        - data
+        - sentAt
+      properties:
+        type:
+          type: string
+          enum:
+            - presence.partner
+        data:
+          $ref: '#/components/schemas/PartnerPresenceData'
+        sentAt:
+          type: string
+          format: date-time
+    CardChangedEvent:
+      type: object
+      required:
+        - type
+        - data
+        - sentAt
+      properties:
+        type:
+          type: string
+          enum:
+            - card.changed
+        data:
+          $ref: '#/components/schemas/CardChangedData'
+        sentAt:
+          type: string
+          format: date-time
+    MediaUpdatedEvent:
+      type: object
+      required:
+        - type
+        - data
+        - sentAt
+      properties:
+        type:
+          type: string
+          enum:
+            - media.updated
+        data:
+          $ref: '#/components/schemas/MediaUpdatedData'
+        sentAt:
+          type: string
+          format: date-time
+    ContextAlertEvent:
+      type: object
+      required:
+        - type
+        - data
+        - sentAt
+      properties:
+        type:
+          type: string
+          enum:
+            - context.alert
+        data:
+          $ref: '#/components/schemas/ContextAlertData'
+        sentAt:
+          type: string
+          format: date-time
+    WsEnvelope:
+      oneOf:
+        - $ref: '#/components/schemas/LocationPresenceEvent'
+        - $ref: '#/components/schemas/PartnerPresenceEvent'
+        - $ref: '#/components/schemas/CardChangedEvent'
+        - $ref: '#/components/schemas/MediaUpdatedEvent'
+        - $ref: '#/components/schemas/ContextAlertEvent'
+      discriminator:
+        propertyName: type
+        mapping:
+          presence.location: '#/components/schemas/LocationPresenceEvent'
+          presence.partner: '#/components/schemas/PartnerPresenceEvent'
+          card.changed: '#/components/schemas/CardChangedEvent'
+          media.updated: '#/components/schemas/MediaUpdatedEvent'
+          context.alert: '#/components/schemas/ContextAlertEvent'
