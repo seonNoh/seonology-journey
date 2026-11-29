@@ -1,0 +1,8 @@
+{
+  "error": {
+    "message": "litellm.RateLimitError: RateLimitError: OpenAIException - Rate limit reached for gpt-6-luna in organization org-abc on requests per min (RPM): Limit 3, Used 3.",
+    "type": "throttling_error",
+    "param": null,
+    "code": "429"
+  }
+}

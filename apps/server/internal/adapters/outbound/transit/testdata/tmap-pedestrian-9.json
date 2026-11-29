@@ -1,0 +1,98 @@
+{
+    "type": "FeatureCollection",
+    "features": [
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    126.92446165373754,
+                    33.45246490322578
+                ]
+            },
+            "properties": {
+                "totalDistance": 6337,
+                "totalTime": 4759,
+                "index": 0,
+                "pointIndex": 0,
+                "name": "",
+                "description": "보행자도로 을 따라 99m 이동",
+                "direction": "",
+                "nearPoiName": "",
+                "nearPoiX": "0.0",
+                "nearPoiY": "0.0",
+                "intersectionName": "",
+                "facilityType": "11",
+                "facilityName": "",
+                "turnType": 200,
+                "pointType": "SP"
+            }
+        },
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        126.92446165373754,
+                        33.45246490322578
+                    ],
+                    [
+                        126.92430056778345,
+                        33.451978843222065
+                    ],
+                    [
+                        126.92426168367138,
+                        33.45191773823414
+                    ],
+                    [
+                        126.92408669863882,
+                        33.45192606781316
+                    ],
+                    [
+                        126.9238589403364,
+                        33.45193717400851
+                    ]
+                ]
+            },
+            "properties": {
+                "index": 1,
+                "lineIndex": 0,
+                "name": "보행자도로",
+                "description": "보행자도로, 99m",
+                "distance": 99,
+                "time": 83,
+                "roadType": 23,
+                "categoryRoadType": 0,
+                "facilityType": "11",
+                "facilityName": ""
+            }
+
+        },
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    126.9044783689299,
+                    33.40485595103175
+                ]
+            },
+            "properties": {
+                "index": 31,
+                "pointIndex": 13,
+                "name": "온평포구",
+                "description": "도착",
+                "direction": "",
+                "nearPoiName": "온평포구",
+                "nearPoiX": "0.0",
+                "nearPoiY": "0.0",
+                "intersectionName": "온평포구",
+                "facilityType": "",
+                "facilityName": "",
+                "turnType": 201,
+                "pointType": "EP"
+            }
+        }
+    ]
+}
