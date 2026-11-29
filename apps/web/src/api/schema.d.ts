@@ -1133,15 +1133,36 @@ export interface components {
       card_id?: components['schemas']['ID'] | null
       is_favorite?: boolean
     }
+    /** @description media_type이 video이면 poster가 필수이고, 다른 종류에서는 보내지 않는다. */
     PresignUploadRequest: {
       media_type: components['schemas']['MediaType']
       sha256_hex: components['schemas']['SHA256']
       mime_type: string
       /** Format: int64 */
       byte_size: number
+      poster?: components['schemas']['PosterUploadRequest']
     }
+    /** @description 업로드하는 기기가 동영상 첫 프레임으로 만든 포스터 이미지이다. 서버는 이 이미지로 400px·1600px 썸네일을 만든다. */
+    PosterUploadRequest: {
+      /** @enum {string} */
+      mime_type: 'image/webp' | 'image/jpeg'
+      /** Format: int64 */
+      byte_size: number
+    }
+    /** @description 동영상 업로드이면 poster_upload가 함께 온다. */
     PresignedUpload: {
       media_id: components['schemas']['ID']
+      object_key: string
+      /** Format: uri */
+      upload_url: string
+      headers: {
+        [key: string]: string
+      }
+      /** Format: date-time */
+      expires_at: string
+      poster_upload?: components['schemas']['PosterUpload']
+    }
+    PosterUpload: {
       object_key: string
       /** Format: uri */
       upload_url: string
@@ -1166,6 +1187,8 @@ export interface components {
       mime_type: string
       /** Format: int64 */
       byte_size: number
+      /** @description media_type이 video이면 필수이다. presign 응답의 poster_upload.object_key를 그대로 보낸다. */
+      poster_object_key?: string
     }
     Expense: {
       id: components['schemas']['ID']
@@ -1489,7 +1512,8 @@ export interface components {
        * @description 100m를 초과하는 좌표는 공유 상태에 반영하지 않는다.
        */
       accuracy_m: number
-      battery_pct: number
+      /** @description 배터리 정보를 주지 않는 브라우저·기기는 보내지 않거나 null을 보낸다. 값이 없으면 상대 화면에 배터리를 표시하지 않는다. */
+      battery_pct?: number | null
       /** Format: date-time */
       recorded_at: string
     }

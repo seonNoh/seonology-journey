@@ -503,6 +503,24 @@ func (e PartnerPresenceEventType) Valid() bool {
 	}
 }
 
+// Defines values for PosterUploadRequestMimeType.
+const (
+	Imagejpeg PosterUploadRequestMimeType = "image/jpeg"
+	Imagewebp PosterUploadRequestMimeType = "image/webp"
+)
+
+// Valid indicates whether the value is a known member of the PosterUploadRequestMimeType enum.
+func (e PosterUploadRequestMimeType) Valid() bool {
+	switch e {
+	case Imagejpeg:
+		return true
+	case Imagewebp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PushDeviceRequestProvider.
 const (
 	Fcm     PushDeviceRequestProvider = "fcm"
@@ -1060,11 +1078,13 @@ type KeyValueItem struct {
 // LocationPresenceData defines model for LocationPresenceData.
 type LocationPresenceData struct {
 	// AccuracyM 100m를 초과하는 좌표는 공유 상태에 반영하지 않는다.
-	AccuracyM  float64   `json:"accuracy_m"`
-	BatteryPct int       `json:"battery_pct"`
-	Lat        float64   `json:"lat"`
-	Lng        float64   `json:"lng"`
-	RecordedAt time.Time `json:"recorded_at"`
+	AccuracyM float64 `json:"accuracy_m"`
+
+	// BatteryPct 배터리 정보를 주지 않는 브라우저·기기는 보내지 않거나 null을 보낸다. 값이 없으면 상대 화면에 배터리를 표시하지 않는다.
+	BatteryPct nullable.Nullable[int] `json:"battery_pct,omitempty"`
+	Lat        float64                `json:"lat"`
+	Lng        float64                `json:"lng"`
+	RecordedAt time.Time              `json:"recorded_at"`
 }
 
 // LocationPresenceEvent defines model for LocationPresenceEvent.
@@ -1147,7 +1167,10 @@ type MediaConfirmRequest struct {
 	MediaType MediaType `json:"media_type"`
 	MimeType  string    `json:"mime_type"`
 	ObjectKey string    `json:"object_key"`
-	Sha256Hex SHA256    `json:"sha256_hex"`
+
+	// PosterObjectKey media_type이 video이면 필수이다. presign 응답의 poster_upload.object_key를 그대로 보낸다.
+	PosterObjectKey *string `json:"poster_object_key,omitempty"`
+	Sha256Hex       SHA256  `json:"sha256_hex"`
 }
 
 // MediaItem defines model for MediaItem.
@@ -1392,12 +1415,32 @@ type PlanCardPatchRequest struct {
 	Version          Version                        `json:"version"`
 }
 
-// PresignUploadRequest defines model for PresignUploadRequest.
+// PosterUpload defines model for PosterUpload.
+type PosterUpload struct {
+	ExpiresAt time.Time         `json:"expires_at"`
+	Headers   map[string]string `json:"headers"`
+	ObjectKey string            `json:"object_key"`
+	UploadUrl string            `json:"upload_url"`
+}
+
+// PosterUploadRequest 업로드하는 기기가 동영상 첫 프레임으로 만든 포스터 이미지이다. 서버는 이 이미지로 400px·1600px 썸네일을 만든다.
+type PosterUploadRequest struct {
+	ByteSize int64                       `json:"byte_size"`
+	MimeType PosterUploadRequestMimeType `json:"mime_type"`
+}
+
+// PosterUploadRequestMimeType defines model for PosterUploadRequest.MimeType.
+type PosterUploadRequestMimeType string
+
+// PresignUploadRequest media_type이 video이면 poster가 필수이고, 다른 종류에서는 보내지 않는다.
 type PresignUploadRequest struct {
 	ByteSize  int64     `json:"byte_size"`
 	MediaType MediaType `json:"media_type"`
 	MimeType  string    `json:"mime_type"`
-	Sha256Hex SHA256    `json:"sha256_hex"`
+
+	// Poster 업로드하는 기기가 동영상 첫 프레임으로 만든 포스터 이미지이다. 서버는 이 이미지로 400px·1600px 썸네일을 만든다.
+	Poster    *PosterUploadRequest `json:"poster,omitempty"`
+	Sha256Hex SHA256               `json:"sha256_hex"`
 }
 
 // PresignUploadResponse defines model for PresignUploadResponse.
@@ -1407,6 +1450,7 @@ type PresignUploadResponse struct {
 
 // PresignUploadResponse0 defines model for PresignUploadResponse.0.
 type PresignUploadResponse0 struct {
+	// Upload 동영상 업로드이면 poster_upload가 함께 온다.
 	Upload PresignedUpload `json:"upload"`
 }
 
@@ -1415,15 +1459,16 @@ type PresignUploadResponse1 struct {
 	Media MediaItem `json:"media"`
 }
 
-// PresignedUpload defines model for PresignedUpload.
+// PresignedUpload 동영상 업로드이면 poster_upload가 함께 온다.
 type PresignedUpload struct {
 	ExpiresAt time.Time         `json:"expires_at"`
 	Headers   map[string]string `json:"headers"`
 
 	// MediaId UUIDv7 식별자
-	MediaId   ID     `json:"media_id"`
-	ObjectKey string `json:"object_key"`
-	UploadUrl string `json:"upload_url"`
+	MediaId      ID            `json:"media_id"`
+	ObjectKey    string        `json:"object_key"`
+	PosterUpload *PosterUpload `json:"poster_upload,omitempty"`
+	UploadUrl    string        `json:"upload_url"`
 }
 
 // PushDeviceRegistration defines model for PushDeviceRegistration.
