@@ -189,7 +189,7 @@ func (s *Service) queueCuration(ctx context.Context, trip domain.Trip) error {
 			return err
 		}
 		count += len(media.Items)
-		if count >= 200 {
+		if count >= curationMinPhotos {
 			key := fmt.Sprintf("curate:%s:%d", trip.ID, trip.Version)
 			return s.enqueue(ctx, &trip.ID, curationJob, &key, trip.ID)
 		}
@@ -222,29 +222,28 @@ func (s *Service) runCuration(ctx context.Context, job domain.OutboxJob) error {
 	}
 	kind := domain.MediaPhoto
 	query := ports.MediaListQuery{TripID: &tripID, MediaType: &kind}
-	request := ports.AlbumCurationRequest{TripID: tripID}
+	var photos []domain.MediaItem
 	for {
 		media, err := s.Media.List(ctx, query, nil)
 		if err != nil {
 			return err
 		}
-		if len(request.Photos)+len(media.Items) > ports.AlbumCurationMaxPhotos {
-			return domain.ErrValidation
-		}
-		for _, item := range media.Items {
-			signed, err := s.Storage.PresignDownload(ctx, item.R2OriginalKey, signedURLTTL)
-			if err := s.recordProvider("storage", err); err != nil {
-				return err
-			}
-			request.Photos = append(request.Photos, ports.CurationPhoto{MediaID: item.ID, URL: signed.URL})
-		}
+		photos = append(photos, media.Items...)
 		if media.NextCursor == nil {
 			break
 		}
 		query.Cursor = media.NextCursor
 	}
-	if len(request.Photos) < 200 {
+	if len(photos) < curationMinPhotos {
 		return nil
+	}
+	request := ports.AlbumCurationRequest{TripID: tripID}
+	for _, item := range curationCandidates(photos, ports.AlbumCurationMaxPhotos) {
+		signed, err := s.Storage.PresignDownload(ctx, item.R2OriginalKey, signedURLTTL)
+		if err := s.recordProvider("storage", err); err != nil {
+			return err
+		}
+		request.Photos = append(request.Photos, ports.CurationPhoto{MediaID: item.ID, URL: signed.URL})
 	}
 	jobID, err := s.Curation.SubmitAlbumCuration(ctx, request)
 	if err := s.recordProvider("album_curation", err); err != nil {
