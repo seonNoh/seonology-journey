@@ -3,7 +3,7 @@ name: images
 on:
   push:
     branches: [main]
-    tags: ['api-v*', 'back-v*', 'web-v*']
+    tags: ['api-v*', 'back-v*']
   workflow_dispatch:
 
 permissions:
@@ -44,8 +44,7 @@ jobs:
           set -euo pipefail
           for spec in \
             'api|apps/api/Dockerfile|git.seonology.com/seonology/seonology-journey-api|api' \
-            'back|apps/back/Dockerfile|git.seonology.com/seonology/seonology-journey-back|back' \
-            'web|apps/web/Dockerfile|git.seonology.com/seonology/seonology-journey-web|web'; do
+            'back|apps/back/Dockerfile|git.seonology.com/seonology/seonology-journey-back|back'; do
             IFS='|' read -r component file image prefix <<< "$spec"
             if [[ "$REF_TYPE" == "tag" && "$REF_NAME" != "${prefix}-v"* ]]; then
               continue

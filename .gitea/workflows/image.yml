@@ -1,0 +1,72 @@
+name: Journey v3 images
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: journey-v3-images-${{ gitea.ref_name }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: git.seonology.com
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: https://gitea.com/actions/checkout@v4
+
+      - name: Read release version
+        env:
+          REF_NAME: ${{ gitea.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          printf 'VERSION=%s\n' "${REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: https://gitea.com/docker/setup-buildx-action@v3
+
+      - name: Log in to Gitea Registry
+        env:
+          PACKAGE_USER: ${{ secrets.PACKAGE_USER }}
+          PACKAGE_TOKEN: ${{ secrets.PACKAGE_TOKEN }}
+        run: printf '%s' "$PACKAGE_TOKEN" | docker login "$REGISTRY" --username "$PACKAGE_USER" --password-stdin
+
+      - name: Build and publish server
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/seonology/seonology-journey-server:$VERSION"
+          docker buildx build --platform linux/amd64 --provenance=false \
+            --file apps/server/Dockerfile --push --tag "$image" apps/server
+          docker buildx imagetools inspect --format '{{json .Image}}' "$image" \
+            | jq -e '.os == "linux" and .architecture == "amd64"' >/dev/null
+
+      - name: Build and publish web
+        env:
+          VITE_API_BASE: ${{ secrets.VITE_API_BASE }}
+          VITE_WS_BASE: ${{ secrets.VITE_WS_BASE }}
+          VITE_KEYCLOAK_URL: ${{ secrets.VITE_KEYCLOAK_URL }}
+          VITE_KEYCLOAK_REALM: ${{ secrets.VITE_KEYCLOAK_REALM }}
+          VITE_KEYCLOAK_CLIENT_ID: ${{ secrets.VITE_KEYCLOAK_CLIENT_ID }}
+          VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.VITE_GOOGLE_OAUTH_CLIENT_ID }}
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
+          VITE_GOOGLE_MAPS_MAP_ID: ${{ secrets.VITE_GOOGLE_MAPS_MAP_ID }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/seonology/seonology-journey-web:$VERSION"
+          docker buildx build --platform linux/amd64 --provenance=false \
+            --file apps/web/Dockerfile \
+            --build-arg VITE_API_BASE --build-arg VITE_WS_BASE \
+            --build-arg VITE_KEYCLOAK_URL --build-arg VITE_KEYCLOAK_REALM --build-arg VITE_KEYCLOAK_CLIENT_ID \
+            --build-arg VITE_GOOGLE_OAUTH_CLIENT_ID \
+            --build-arg VITE_GOOGLE_MAPS_API_KEY --build-arg VITE_GOOGLE_MAPS_MAP_ID \
+            --push --tag "$image" .
+          docker buildx imagetools inspect --format '{{json .Image}}' "$image" \
+            | jq -e '.os == "linux" and .architecture == "amd64"' >/dev/null

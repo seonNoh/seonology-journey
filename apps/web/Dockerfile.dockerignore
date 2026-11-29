@@ -1,0 +1,13 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/
+!apps/web/
+!apps/web/**
+apps/web/**/node_modules
+apps/web/**/dist
+apps/web/**/.env
+apps/web/**/.env.*
+apps/web/playwright-report
+apps/web/test-results
