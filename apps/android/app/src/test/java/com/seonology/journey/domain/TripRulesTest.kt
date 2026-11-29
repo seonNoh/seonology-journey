@@ -124,9 +124,23 @@ class TripRulesTest {
     }
 
     @Test
+    fun `위치 전송은 소켓 여정·공유 여정·live_share_on 이 모두 맞을 때만`() {
+        assertTrue(PresencePolicy.allow("A", "A", true, 15f))
+        assertFalse(PresencePolicy.allow("B", "A", true, 15f))
+        assertFalse(PresencePolicy.allow(null, "A", true, 15f))
+        assertFalse(PresencePolicy.allow("A", null, true, 15f))
+        assertFalse(PresencePolicy.allow("A", "A", false, 15f))
+        assertFalse(PresencePolicy.allow("A", "A", true, 120f))
+    }
+
+    @Test
     fun `WebSocket 방 주소`() {
-        assertEquals("wss://journey-api.seonology.com/ws/v1/trips/t1", Network.tripRoomUrl("t1", "https://journey-api.seonology.com"))
-        assertEquals("ws://10.0.2.2:8787/ws/v1/trips/t1", Network.tripRoomUrl("t1", "http://10.0.2.2:8787/"))
+        assertEquals("wss://journey-api.seonology.com/ws/v1/trips/t1", Network.tripRoomUrl("t1", baseUrl = "https://journey-api.seonology.com"))
+        assertEquals("ws://10.0.2.2:8787/ws/v1/trips/t1", Network.tripRoomUrl("t1", baseUrl = "http://10.0.2.2:8787/"))
+        assertEquals(
+            "ws://10.0.2.2:8787/ws/v1/trips/t1?deviceId=d-1",
+            Network.tripRoomUrl("t1", deviceId = "d-1", baseUrl = "http://10.0.2.2:8787"),
+        )
     }
 
     @Test

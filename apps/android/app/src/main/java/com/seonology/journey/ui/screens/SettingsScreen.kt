@@ -36,15 +36,16 @@ import com.seonology.journey.api.model.CalendarListEntry
 import com.seonology.journey.api.model.Checklist
 import com.seonology.journey.api.model.ChecklistGroup
 import com.seonology.journey.api.model.ExpensePage
+import com.seonology.journey.api.model.FailedJob
 import com.seonology.journey.api.model.Me
 import com.seonology.journey.api.model.Trip
 import com.seonology.journey.auth.AuthManager
 import com.seonology.journey.data.remote.ApiFailure
 import com.seonology.journey.location.LocationPermissions
 import com.seonology.journey.notify.Notifier
-import com.seonology.journey.push.PushState
 import com.seonology.journey.ui.components.Badge
 import com.seonology.journey.ui.components.ListRow
+import com.seonology.journey.ui.components.JourneySwitch
 import com.seonology.journey.ui.components.ListTitle
 import com.seonology.journey.ui.components.NoticeBar
 import com.seonology.journey.ui.components.TextAction
@@ -65,6 +66,31 @@ private fun ChecklistGroup.label() = when (this) {
     ChecklistGroup.SHOPPING -> "쇼핑"
 }
 
+/** 대상 캘린더로 고를 수 있는 Google 캘린더 접근 권한. */
+private val WRITABLE_ROLES = setOf("owner", "writer")
+
+/** 서버 아웃박스 작업 이름을 화면 문구로 바꾼다. 모르는 이름은 그대로 보인다. */
+private fun jobLabel(jobType: String) = when (jobType) {
+    "media.extract_exif" -> "사진 촬영 정보 읽기"
+    "media.analyze" -> "사진 AI 분석"
+    "media.curate_album", "media.curate_result" -> "앨범 하이라이트 선별"
+    "media.delete_objects" -> "원본 파일 삭제"
+    "calendar.sync_card" -> "캘린더 일정 동기화"
+    "calendar.move_event" -> "캘린더 일정 옮기기"
+    "calendar.finish_transition" -> "대상 캘린더 전환"
+    "push.context_alert" -> "기기 알림 보내기"
+    else -> jobType
+}
+
+private fun FailedJob.Reason.label() = when (this) {
+    FailedJob.Reason.PROVIDER_UNAVAILABLE -> "외부 서비스 연결 실패"
+    FailedJob.Reason.RATE_LIMITED -> "요청 한도 초과"
+    FailedJob.Reason.DEADLINE_EXCEEDED -> "시간 초과"
+    FailedJob.Reason.VALIDATION_FAILED -> "입력값 오류"
+    FailedJob.Reason.WORKER_LEASE_EXPIRED -> "작업 중단"
+    FailedJob.Reason.JOB_FAILED -> "처리 실패"
+}
+
 /**
  * 설정·연동(설계서 8.3): Google 캘린더 연결·대상 캘린더·기본 알람, 지출 요약(JPY/KRW), 체크리스트,
  * 위치·알림 권한, 오프라인 동기화 상태. Mobilekit 목록(.listview) 구성.
@@ -76,12 +102,16 @@ fun SettingsScreen(
     expenses: ExpensePage?,
     checklists: List<Checklist>,
     calendars: List<CalendarListEntry>,
+    failedJobs: List<FailedJob>,
+    pushAvailable: Boolean,
     failure: ApiFailure?,
     lastSyncedAt: Long?,
     syncing: Boolean,
     onLoad: () -> Unit,
     onToggleChecklist: (Checklist) -> Unit,
     onSyncCalendar: () -> Unit,
+    onPatchCalendar: (targetCalendarId: String?, syncEnabled: Boolean?) -> Unit,
+    onRetryJob: (FailedJob) -> Unit,
     onRefresh: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
@@ -115,13 +145,32 @@ fun SettingsScreen(
             ListRow(
                 title = connection.googleEmail,
                 subtitle = "대상 캘린더 ${calendars.firstOrNull { it.id == connection.targetCalendarId }?.summary ?: connection.targetCalendarId}",
-                trailing = { Badge(if (connection.syncEnabled) "동기화 켜짐" else "꺼짐", if (connection.syncEnabled) Tone.SUCCESS else Tone.NEUTRAL) },
+            )
+            ListRow(
+                title = "동기화",
+                subtitle = "일정 카드를 대상 캘린더에 씁니다",
+                trailing = {
+                    JourneySwitch(connection.syncEnabled, { onPatchCalendar(null, it) }, label = "캘린더 동기화")
+                },
             )
             calendars.forEach { cal ->
+                // 쓰기 권한이 없는 캘린더는 대상으로 고를 수 없다(서버도 거절한다).
+                val writable = cal.accessRole == null || cal.accessRole in WRITABLE_ROLES
+                val target = cal.id == connection.targetCalendarId
                 ListRow(
                     title = cal.summary,
-                    subtitle = listOfNotNull(if (cal.primary) "기본" else null, cal.timezone).joinToString(" · ").ifEmpty { null },
-                    trailing = { if (cal.id == connection.targetCalendarId) Badge("대상", Tone.ACTIVE) },
+                    subtitle = listOfNotNull(
+                        if (cal.primary) "기본" else null,
+                        cal.timezone,
+                        if (!writable) "읽기 전용" else null,
+                    ).joinToString(" · ").ifEmpty { null },
+                    onClick = if (!target && writable) ({ onPatchCalendar(cal.id, null) }) else null,
+                    trailing = {
+                        when {
+                            target -> Badge("대상", Tone.ACTIVE)
+                            writable -> TextAction("대상으로", { onPatchCalendar(cal.id, null) })
+                        }
+                    },
                 )
             }
             ListRow(
@@ -131,6 +180,26 @@ fun SettingsScreen(
             )
         }
         ListRow(title = "기본 알람", subtitle = "항공 180분 · 철도 60분 · 숙소 체크인 60분 · 일정·식사 30분 전", showDivider = false)
+
+        ListTitle("실패 작업")
+        if (trip == null) {
+            ListRow(title = "여정을 고르면 표시합니다", showDivider = false)
+        } else if (failedJobs.isEmpty()) {
+            ListRow(title = "실패한 작업이 없습니다", showDivider = false)
+        }
+        failedJobs.forEach { job ->
+            ListRow(
+                title = jobLabel(job.jobType),
+                subtitle = listOfNotNull(
+                    job.reason.label(),
+                    "시도 ${job.attempts}회",
+                    runCatching {
+                        DateTimeFormatter.ofPattern("M.d HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(job.updatedAt))
+                    }.getOrNull(),
+                ).joinToString(" · "),
+                trailing = { TextAction("재시도", { onRetryJob(job) }) },
+            )
+        }
 
         ListTitle("지출 요약")
         val fmt = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
@@ -199,7 +268,7 @@ fun SettingsScreen(
             )
             ListRow(
                 title = "푸시",
-                subtitle = if (PushState.available(context)) "FCM 수신 켜짐" else "FCM 설정이 없는 빌드라 꺼져 있습니다",
+                subtitle = if (pushAvailable) "FCM 수신 켜짐" else "FCM 설정이 없는 빌드라 꺼져 있습니다",
                 showDivider = false,
             )
         }

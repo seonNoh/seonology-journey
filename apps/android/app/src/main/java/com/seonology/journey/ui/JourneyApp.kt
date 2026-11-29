@@ -30,6 +30,7 @@ import com.seonology.journey.ui.components.Tone
 import com.seonology.journey.ui.screens.CaptureScreen
 import com.seonology.journey.ui.screens.GalleryScreen
 import com.seonology.journey.ui.screens.LoginScreen
+import com.seonology.journey.ui.screens.NewTripSheet
 import com.seonology.journey.ui.screens.NearbyScreen
 import com.seonology.journey.ui.screens.ScheduleScreen
 import com.seonology.journey.ui.screens.SettingsScreen
@@ -90,6 +91,7 @@ private fun MainRoute(vm: AppViewModel, tabRequest: TabRequest?) {
         }
     }
     var tripSheet by remember { mutableStateOf(false) }
+    var newTripSheet by remember { mutableStateOf(false) }
 
     val trip by vm.selectedTrip.collectAsState()
     val trips by vm.trips.collectAsState()
@@ -165,6 +167,7 @@ private fun MainRoute(vm: AppViewModel, tabRequest: TabRequest?) {
                     val expenses by vm.expenses.collectAsState()
                     val checklists by vm.checklists.collectAsState()
                     val calendars by vm.calendars.collectAsState()
+                    val failedJobs by vm.failedJobs.collectAsState()
                     val settingsFailure by vm.settingsFailure.collectAsState()
                     SettingsScreen(
                         me = me,
@@ -172,12 +175,16 @@ private fun MainRoute(vm: AppViewModel, tabRequest: TabRequest?) {
                         expenses = expenses,
                         checklists = checklists,
                         calendars = calendars,
+                        failedJobs = failedJobs,
+                        pushAvailable = vm.pushAvailable,
                         failure = settingsFailure,
                         lastSyncedAt = lastSync,
                         syncing = syncing,
                         onLoad = vm::loadSettings,
                         onToggleChecklist = vm::toggleChecklist,
                         onSyncCalendar = vm::syncCalendar,
+                        onPatchCalendar = { target, sync -> vm.patchCalendar(target, sync) },
+                        onRetryJob = vm::retryJob,
                         onRefresh = vm::refresh,
                         onSignOut = vm::signOut,
                     )
@@ -188,7 +195,21 @@ private fun MainRoute(vm: AppViewModel, tabRequest: TabRequest?) {
     }
 
     if (tripSheet) {
-        TripSheet(trips, trip?.id, onSelect = { vm.selectTrip(it.id); tripSheet = false }, onDismiss = { tripSheet = false })
+        TripSheet(
+            trips,
+            trip?.id,
+            onSelect = { vm.selectTrip(it.id); tripSheet = false },
+            onNewTrip = {
+                tripSheet = false
+                vm.clearTripFormError()
+                newTripSheet = true
+            },
+            onDismiss = { tripSheet = false },
+        )
+    }
+    if (newTripSheet) {
+        val tripError by vm.tripFormError.collectAsState()
+        NewTripSheet(error = tripError, onSubmit = vm::createTrip, onDismiss = { newTripSheet = false })
     }
 }
 

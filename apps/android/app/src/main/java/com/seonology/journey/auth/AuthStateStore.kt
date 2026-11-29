@@ -1,5 +1,6 @@
 package com.seonology.journey.auth
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Base64
 import com.google.crypto.tink.Aead
@@ -35,13 +36,19 @@ class AuthStateStore(context: Context) {
         }.getOrNull()
     }
 
+    /**
+     * 상태 전체(새 Refresh Token 포함)를 한 값으로 암호화해 동기 기록한다. 회전된 Refresh Token 은 이전 값이
+     * 무효가 되므로 비동기 apply 로 미루지 않는다.
+     */
+    @SuppressLint("ApplySharedPref")
     fun write(state: AuthState) {
         val cipher = aead.encrypt(state.jsonSerializeString().toByteArray(Charsets.UTF_8), ASSOCIATED_DATA)
-        prefs.edit().putString(KEY_STATE, Base64.encodeToString(cipher, Base64.NO_WRAP)).apply()
+        prefs.edit().putString(KEY_STATE, Base64.encodeToString(cipher, Base64.NO_WRAP)).commit()
     }
 
+    @SuppressLint("ApplySharedPref")
     fun clear() {
-        prefs.edit().remove(KEY_STATE).apply()
+        prefs.edit().remove(KEY_STATE).commit()
     }
 
     private companion object {

@@ -123,6 +123,13 @@ class LocationGuide(private val context: Context) {
         runCatching { geofencing.addGeofences(request, pendingIntent).await() }
     }
 
+    /** 로그아웃: 지오펜스와 출발 확인 작업, 보낸 출발 알림 기록을 지운다. 업로드 작업은 건드리지 않는다. */
+    suspend fun clear() {
+        runCatching { geofencing.removeGeofences(pendingIntent).await() }
+        WorkManager.getInstance(context).cancelUniqueWork(DEPARTURE_WORK)
+        context.getSharedPreferences(DEPARTURE_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
     private fun scheduleDepartureChecks() {
         val request = PeriodicWorkRequestBuilder<DepartureWorker>(15, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -133,6 +140,7 @@ class LocationGuide(private val context: Context) {
 
     companion object {
         const val DEPARTURE_WORK = "journey-departure"
+        const val DEPARTURE_PREFS = "journey_departure"
     }
 }
 
@@ -182,7 +190,7 @@ class DepartureWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val trip = repo.cachedTrip(tripId) ?: return Result.success()
         if (trip.status != TripStatus.ONGOING) return Result.success()
         val card = DepartureWindow.due(repo.cachedCards(tripId), Instant.now()) ?: return Result.success()
-        val prefs = applicationContext.getSharedPreferences("journey_departure", Context.MODE_PRIVATE)
+        val prefs = applicationContext.getSharedPreferences(LocationGuide.DEPARTURE_PREFS, Context.MODE_PRIVATE)
         // 시각이 바뀐 카드(지연·변경)는 다시 알린다.
         val key = "${card.id}@${card.startAt}"
         if (prefs.getBoolean(key, false)) return Result.success()

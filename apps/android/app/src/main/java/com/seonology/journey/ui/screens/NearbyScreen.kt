@@ -141,7 +141,8 @@ fun NearbyScreen(
                 title = p.username.value,
                 subtitle = listOfNotNull(
                     if (p.online) "접속 중" else "접속 안 함",
-                    p.location?.let { "배터리 ${it.batteryPct}%" },
+                    // 상대 기기가 배터리 값을 보내지 않으면(null) 표시하지 않는다.
+                    p.location?.batteryPct?.let { "배터리 $it%" },
                     TimeText.hourMinute(p.updatedAt, java.time.ZoneId.systemDefault().id)?.let { "$it 갱신" },
                 ).joinToString(" · "),
                 trailing = { Badge(if (p.online) "접속" else "오프라인", if (p.online) Tone.SUCCESS else Tone.NEUTRAL) },

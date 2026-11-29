@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,11 +49,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.seonology.journey.api.model.CardCategory
 import com.seonology.journey.api.model.CardStatus
+import com.seonology.journey.api.model.CountryCode
 import com.seonology.journey.api.model.PlanCard
 import com.seonology.journey.api.model.Trip
 import com.seonology.journey.api.model.TripDay
@@ -61,18 +64,23 @@ import com.seonology.journey.api.poly.CardDetails
 import com.seonology.journey.data.LocalMedia
 import com.seonology.journey.domain.TimeText
 import com.seonology.journey.domain.label
+import com.seonology.journey.ui.NewTrip
 import com.seonology.journey.ui.components.Badge
+import com.seonology.journey.ui.components.BoxedField
 import com.seonology.journey.ui.components.InsetSheet
 import com.seonology.journey.ui.components.ListRow
 import com.seonology.journey.ui.components.ListTitle
 import com.seonology.journey.ui.components.OutlineButton
 import com.seonology.journey.ui.components.Pill
 import com.seonology.journey.ui.components.PillRow
+import com.seonology.journey.ui.components.PrimaryButton
+import com.seonology.journey.ui.components.TextAction
 import com.seonology.journey.ui.components.Tone
 import com.seonology.journey.ui.theme.JourneyColors
 import com.seonology.journey.ui.theme.JourneyDimens
 import com.seonology.journey.ui.theme.MonoBody
 import com.seonology.journey.ui.theme.MonoCaption
+import kotlinx.coroutines.launch
 import java.io.File
 
 /** 일자 선택: 전체, 일차, 미배정 후보. */
@@ -457,9 +465,17 @@ fun openLocalFile(context: android.content.Context, path: String, mime: String) 
     runCatching { context.startActivity(intent) }
 }
 
-/** 여정 전환 시트: 진행·예정 / 아카이브 전환, 여정 카드 목록. */
+/** 국가 코드 표시 이름(웹 locales country.* 와 같은 말). */
+fun countryLabel(code: String) = when (code) {
+    "KR" -> "한국"
+    "JP" -> "일본"
+    "OTHER" -> "기타"
+    else -> code
+}
+
+/** 여정 전환 시트: 진행·예정 / 아카이브 전환, 여정 카드 목록, 새 여정 만들기. */
 @Composable
-fun TripSheet(trips: List<Trip>, selectedId: String?, onSelect: (Trip) -> Unit, onDismiss: () -> Unit) {
+fun TripSheet(trips: List<Trip>, selectedId: String?, onSelect: (Trip) -> Unit, onNewTrip: () -> Unit, onDismiss: () -> Unit) {
     var archive by rememberSaveable { mutableStateOf(false) }
     InsetSheet("여정", onDismiss) {
         Column {
@@ -469,13 +485,68 @@ fun TripSheet(trips: List<Trip>, selectedId: String?, onSelect: (Trip) -> Unit, 
                 items(list, key = { it.id }) { trip ->
                     ListRow(
                         title = trip.title,
-                        subtitle = "${TimeText.range(trip.startDate, trip.endDate)} · ${trip.countries.joinToString(", ")} · ${trip.status.label()}",
+                        subtitle = "${TimeText.range(trip.startDate, trip.endDate)} · ${trip.countries.joinToString(", ") { countryLabel(it) }} · ${trip.status.label()}",
                         onClick = { onSelect(trip) },
                         trailing = { if (trip.id == selectedId) Badge("보는 중", Tone.ACTIVE) },
                     )
                 }
-                if (list.isEmpty()) item { ListRow(title = "여정이 없습니다", showDivider = false) }
+                if (list.isEmpty()) item { ListRow(title = "여정이 없습니다") }
+                item {
+                    ListRow(
+                        title = "새 여정",
+                        onClick = onNewTrip,
+                        showDivider = false,
+                        trailing = { TextAction("만들기", onNewTrip) },
+                    )
+                }
             }
+        }
+    }
+}
+
+/**
+ * 새 여정 시트: 제목, 시작·종료일(YYYY-MM-DD), 국가(KR·JP·OTHER 여러 개 선택).
+ * 일차는 서버가 시작~종료일로 만든다. 입력 칸은 Mobilekit .form-group.boxed, 국가는 알약 칩.
+ */
+@Composable
+fun NewTripSheet(error: String?, onSubmit: suspend (NewTrip) -> Boolean, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var title by rememberSaveable { mutableStateOf("") }
+    var start by rememberSaveable { mutableStateOf("") }
+    var end by rememberSaveable { mutableStateOf("") }
+    var countries by rememberSaveable { mutableStateOf(listOf(CountryCode.JP.value)) }
+    var busy by remember { mutableStateOf(false) }
+    InsetSheet("새 여정", onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = JourneyDimens.Gutter, vertical = JourneyDimens.Space8)) {
+            if (error != null) {
+                Text(error, style = MaterialTheme.typography.bodyMedium, color = JourneyColors.Danger, modifier = Modifier.padding(vertical = JourneyDimens.Space8))
+            }
+            BoxedField("제목", title, { title = it }, placeholder = "예: 도쿄 겨울 여행")
+            Row(horizontalArrangement = Arrangement.spacedBy(JourneyDimens.Space8)) {
+                BoxedField("시작일", start, { start = it }, Modifier.weight(1f), placeholder = "2026-12-01", keyboardType = KeyboardType.Number)
+                BoxedField("종료일", end, { end = it }, Modifier.weight(1f), placeholder = "2026-12-05", keyboardType = KeyboardType.Number)
+            }
+            Text("국가", style = MaterialTheme.typography.labelMedium, color = JourneyColors.Text, modifier = Modifier.padding(top = JourneyDimens.Space8))
+            Row(Modifier.padding(vertical = JourneyDimens.Space8), horizontalArrangement = Arrangement.spacedBy(JourneyDimens.Space8)) {
+                CountryCode.entries.forEach { code ->
+                    val on = code.value in countries
+                    Pill(countryLabel(code.value), on, {
+                        countries = if (on) countries - code.value else countries + code.value
+                    })
+                }
+            }
+            Spacer(Modifier.height(JourneyDimens.Space8))
+            PrimaryButton(if (busy) "만드는 중" else "만들기", {
+                busy = true
+                scope.launch {
+                    val ok = onSubmit(
+                        NewTrip(title, start, end, CountryCode.entries.filter { it.value in countries }),
+                    )
+                    busy = false
+                    if (ok) onDismiss()
+                }
+            }, enabled = !busy)
+            Spacer(Modifier.height(JourneyDimens.Space8))
         }
     }
 }

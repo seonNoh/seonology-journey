@@ -33,7 +33,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -389,5 +398,57 @@ fun InsetSheet(title: String, onDismiss: () -> Unit, content: @Composable () -> 
                 Box(Modifier.heightIn(max = 460.dp)) { content() }
             }
         }
+    }
+}
+
+/**
+ * 입력 칸(Mobilekit .form-group.boxed): 위아래 8dp, 11sp 500 라벨과 8dp 간격,
+ * 높이 42dp·반경 6dp·1px 선 상자, 왼쪽 16dp 안쪽 여백, 초점이면 선이 주 색.
+ */
+@Composable
+fun BoxedField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Text,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth().padding(vertical = JourneyDimens.FieldGroupPadding)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = JourneyColors.Text)
+        Spacer(Modifier.height(JourneyDimens.FieldLabelGap))
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = JourneyColors.Text),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            cursorBrush = SolidColor(JourneyColors.Primary),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(JourneyDimens.FieldHeight)
+                .onFocusChanged { focused = it.isFocused }
+                .semantics { contentDescription = label },
+            decorationBox = { inner ->
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(JourneyDimens.FieldHeight)
+                        .background(JourneyColors.White, RoundedCornerShape(JourneyDimens.FieldRadius))
+                        .border(
+                            BorderStroke(JourneyDimens.Hairline, if (focused) JourneyColors.Primary else JourneyColors.Line),
+                            RoundedCornerShape(JourneyDimens.FieldRadius),
+                        )
+                        .padding(start = JourneyDimens.FieldPaddingStart, end = JourneyDimens.FieldPaddingStart),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (value.isEmpty() && placeholder != null) {
+                        Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = JourneyColors.Caption)
+                    }
+                    inner()
+                }
+            },
+        )
     }
 }

@@ -2,10 +2,12 @@ package com.seonology.journey.data
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.seonology.journey.api.model.CalendarConnection
 import com.seonology.journey.api.model.MediaItem
 import com.seonology.journey.api.model.Me
 import com.seonology.journey.api.model.PlanCard
 import com.seonology.journey.api.model.Trip
+import com.seonology.journey.api.model.TripCreateRequest
 import com.seonology.journey.api.model.TripDay
 import com.seonology.journey.data.local.JourneyDatabase
 import com.seonology.journey.data.local.KeyValueEntity
@@ -39,6 +41,16 @@ class JourneyRepository(
     private val trips = db.trips()
     private val media = db.media()
     private val kv = db.kv()
+
+    /**
+     * 로그인 상태인지. 로그아웃 처리 중에 이미 나가 있던 요청의 응답이 지운 미러를 다시 채우지 않도록
+     * 응답을 Room 에 쓰기 직전에 확인한다. AppContainer 가 연결한다.
+     */
+    var signedIn: () -> Boolean = { true }
+
+    private fun ensureSignedIn() {
+        if (!signedIn()) throw com.seonology.journey.auth.AuthRequiredException()
+    }
 
     val tripList: Flow<List<Trip>> = trips.observeTrips().map { list -> list.map { it.decodeTrip() } }
 
@@ -83,6 +95,7 @@ class JourneyRepository(
      */
     suspend fun refresh(today: LocalDate = LocalDate.now()) = withContext(Dispatchers.IO) {
         val profile = api.getMe()
+        ensureSignedIn()
         kv.put(KeyValueEntity(KEY_ME, ApiJson.encodeToString(Me.serializer(), profile)))
 
         val all = mutableListOf<Trip>()
@@ -92,6 +105,7 @@ class JourneyRepository(
             all += page.items
             cursor = page.nextCursor
         } while (cursor != null)
+        ensureSignedIn()
         val existing = trips.trips().associateBy { it.id }
         trips.upsertTrips(all.map { it.toEntity(existing[it.id]?.mirroredAt) })
 
@@ -119,6 +133,7 @@ class JourneyRepository(
             cards += page.items
             cursor = page.nextCursor
         } while (cursor != null)
+        ensureSignedIn()
         trips.upsertTrips(listOf(detail.trip.toEntity(System.currentTimeMillis())))
         trips.replaceTripContents(
             tripId,
@@ -143,8 +158,32 @@ class JourneyRepository(
             val local = previous ?: download(item, dir)
             item.toEntity(local)
         }
+        ensureSignedIn()
         media.deleteByTrip(tripId, "voucher")
         media.upsert(entities)
+    }
+
+    /** 새 여정을 만들고 일차까지 미러링한 뒤 그 여정을 고른다. */
+    suspend fun createTrip(request: TripCreateRequest): Trip = withContext(Dispatchers.IO) {
+        val detail = api.createTrip(request)
+        ensureSignedIn()
+        trips.upsertTrips(listOf(detail.trip.toEntity(System.currentTimeMillis())))
+        trips.replaceTripContents(detail.trip.id, detail.days.map { it.toEntity() }, emptyList(), System.currentTimeMillis())
+        kv.put(KeyValueEntity(KEY_SELECTED_TRIP, detail.trip.id))
+        detail.trip
+    }
+
+    /** 캘린더 설정 변경 응답을 저장한 내 정보에 반영한다. */
+    suspend fun saveCalendarConnection(connection: CalendarConnection) = withContext(Dispatchers.IO) {
+        ensureSignedIn()
+        val raw = kv.get(KEY_ME) ?: return@withContext
+        val me = ApiJson.decodeFromString(Me.serializer(), raw).copy(calendarConnection = connection)
+        kv.put(KeyValueEntity(KEY_ME, ApiJson.encodeToString(Me.serializer(), me)))
+    }
+
+    /** 여정의 하이라이트 사진. 서버가 정한 선별 순서를 그대로 둔다. */
+    suspend fun highlights(tripId: String): List<LocalMedia> = withContext(Dispatchers.IO) {
+        api.listTripHighlights(tripId).map { LocalMedia(it, null) }
     }
 
     /** 바우처 원본을 내려받는다. 서명 URL 이므로 인증 헤더를 붙이지 않는다. */
@@ -182,6 +221,7 @@ class JourneyRepository(
             limit = 200,
         )
         val photos = page.items.filter { it.mediaType.value != "voucher" }
+        ensureSignedIn()
         if (scene == null && q == null && favorite == null && collapseBursts == null) {
             media.clearGallery()
             media.upsert(photos.map { it.toEntity(null) })

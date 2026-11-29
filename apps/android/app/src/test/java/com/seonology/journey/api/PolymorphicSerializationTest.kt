@@ -111,7 +111,7 @@ class PolymorphicSerializationTest {
     fun `위치 공유 이벤트를 설계서 형식으로 보낸다`() {
         val text = ApiJson.encodeToString(
             WsEnvelopeSerializer,
-            WsEnvelope.PresenceLocation(LocationPresenceData(35.0, 139.0, 12.5, 80, "2026-12-01T00:00:00Z"), "2026-12-01T00:00:01Z"),
+            WsEnvelope.PresenceLocation(LocationPresenceData(lat = 35.0, lng = 139.0, accuracyM = 12.5, recordedAt = "2026-12-01T00:00:00Z", batteryPct = 80), "2026-12-01T00:00:01Z"),
         )
         val obj = ApiJson.parseToJsonElement(text).jsonObject
         assertEquals("presence.location", obj["type"]!!.jsonPrimitive.content)
@@ -119,5 +119,31 @@ class PolymorphicSerializationTest {
         assertEquals("12.5", data["accuracy_m"]!!.jsonPrimitive.content)
         assertEquals("80", data["battery_pct"]!!.jsonPrimitive.content)
         assertFalse(data.containsKey("accuracyM"))
+    }
+
+    @Test
+    fun `배터리 값을 읽지 못하면 battery_pct 를 빼고 보낸다`() {
+        val text = ApiJson.encodeToString(
+            WsEnvelopeSerializer,
+            WsEnvelope.PresenceLocation(
+                LocationPresenceData(lat = 35.0, lng = 139.0, accuracyM = 12.5, recordedAt = "2026-12-01T00:00:00Z"),
+                "2026-12-01T00:00:01Z",
+            ),
+        )
+        val data = ApiJson.parseToJsonElement(text).jsonObject["data"]!!.jsonObject
+        assertFalse(data.containsKey("battery_pct"))
+    }
+
+    @Test
+    fun `상대 위치의 battery_pct 가 없거나 null 이어도 읽는다`() {
+        for (battery in listOf("", ",\"battery_pct\":null")) {
+            val env = ApiJson.decodeFromString(
+                WsEnvelopeSerializer,
+                """{"type":"presence.partner","sentAt":"2026-12-01T00:00:00Z","data":{"username":"kkogu","online":true,
+                "updated_at":"2026-12-01T00:00:00Z","location":{"lat":35.0,"lng":139.0,"accuracy_m":10.0,
+                "recorded_at":"2026-12-01T00:00:00Z"$battery}}}""",
+            )
+            assertEquals(null, (env as WsEnvelope.PresencePartner).data.location?.batteryPct)
+        }
     }
 }

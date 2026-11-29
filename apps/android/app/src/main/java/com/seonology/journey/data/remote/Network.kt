@@ -27,6 +27,18 @@ class BearerInterceptor(private val token: suspend () -> String) : Interceptor {
     }
 }
 
+/**
+ * API 응답이 401 이면 단일 종료 처리를 깨운다(설계서 4장의 강제 로그아웃).
+ * Access Token 은 만료 전에 갱신하므로 401 은 서버가 토큰을 받지 않는다는 뜻이다.
+ */
+class UnauthorizedInterceptor(private val onUnauthorized: () -> Unit) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val response = chain.proceed(chain.request())
+        if (response.code == 401) onUnauthorized()
+        return response
+    }
+}
+
 object Network {
     /** 서명 URL(R2)로 직접 올릴 때 쓰는 클라이언트. 인증 헤더를 붙이지 않는다. */
     val plainClient: OkHttpClient = OkHttpClient.Builder()
@@ -35,7 +47,8 @@ object Network {
         .writeTimeout(120, TimeUnit.SECONDS)
         .build()
 
-    fun authedClient(token: suspend () -> String): OkHttpClient = plainClient.newBuilder()
+    fun authedClient(token: suspend () -> String, onUnauthorized: () -> Unit = {}): OkHttpClient = plainClient.newBuilder()
+        .addInterceptor(UnauthorizedInterceptor(onUnauthorized))
         .addInterceptor(BearerInterceptor(token))
         .pingInterval(30, TimeUnit.SECONDS)
         .build()
@@ -47,15 +60,16 @@ object Network {
         .build()
         .create(JourneyApi::class.java)
 
-    /** REST 기준 주소에서 WebSocket 방 주소를 만든다(설계서 7.2). */
-    fun tripRoomUrl(tripId: String, baseUrl: String = BuildConfig.API_BASE): String {
+    /** REST 기준 주소에서 WebSocket 방 주소를 만든다(설계서 7.2). 푸시 등록 ID 가 있으면 `deviceId` 로 붙인다. */
+    fun tripRoomUrl(tripId: String, deviceId: String? = null, baseUrl: String = BuildConfig.API_BASE): String {
         val base = baseUrl.trimEnd('/')
         val ws = when {
             base.startsWith("https://") -> "wss://" + base.removePrefix("https://")
             base.startsWith("http://") -> "ws://" + base.removePrefix("http://")
             else -> base
         }
-        return "$ws/ws/v1/trips/$tripId"
+        val room = "$ws/ws/v1/trips/$tripId"
+        return if (deviceId == null) room else "$room?deviceId=${java.net.URLEncoder.encode(deviceId, "UTF-8")}"
     }
 }
 

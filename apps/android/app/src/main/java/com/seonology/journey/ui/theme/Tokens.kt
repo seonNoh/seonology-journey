@@ -59,4 +59,10 @@ object JourneyDimens {
     val SearchHeight = 36.dp // .searchbox .form-control height
     val SearchIconBox = 36.dp // .searchbox .input-icon width·height
     val SearchIcon = 26.dp // .searchbox .input-icon font-size
+
+    val FieldHeight = 42.dp // .form-group.boxed .form-control height
+    val FieldRadius = 6.dp // Mobilekit $borderRadius
+    val FieldPaddingStart = 16.dp // .form-group.boxed .form-control padding-left
+    val FieldLabelGap = 8.dp // .form-group.boxed .form-label margin-bottom
+    val FieldGroupPadding = 8.dp // .form-group.boxed padding 8px 0
 }

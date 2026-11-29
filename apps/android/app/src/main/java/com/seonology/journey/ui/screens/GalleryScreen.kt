@@ -51,6 +51,7 @@ import com.seonology.journey.data.LocalMedia
 import com.seonology.journey.data.local.UploadEntity
 import com.seonology.journey.data.local.UploadState
 import com.seonology.journey.domain.TimeText
+import com.seonology.journey.ui.BestView
 import com.seonology.journey.ui.GalleryAxis
 import com.seonology.journey.ui.GalleryFilter
 import com.seonology.journey.ui.GalleryScope
@@ -93,12 +94,12 @@ fun GalleryScreen(
     var scene by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf<String?>(null) }
-    var favoriteOnly by rememberSaveable { mutableStateOf(false) }
+    var best by rememberSaveable { mutableStateOf(BestView.BURST) }
     var lightbox by remember { mutableStateOf<MediaItem?>(null) }
     val scope = if (archive) GalleryScope.ARCHIVE else GalleryScope.CURRENT
 
-    LaunchedEffect(scope, axis, scene, submitted, favoriteOnly, trip?.id) {
-        onLoad(scope, axis, GalleryFilter(scene = scene, query = submitted, favoriteOnly = favoriteOnly))
+    LaunchedEffect(scope, axis, scene, submitted, best, trip?.id) {
+        onLoad(scope, axis, GalleryFilter(scene = scene, query = submitted, best = best))
     }
 
     Column(modifier.fillMaxSize().background(JourneyColors.White)) {
@@ -135,8 +136,9 @@ fun GalleryScreen(
         }
         if (axis == GalleryAxis.BEST) {
             PillRow {
-                Pill("연사 대표 컷", !favoriteOnly, { favoriteOnly = false })
-                Pill("즐겨찾기", favoriteOnly, { favoriteOnly = true })
+                Pill("연사 대표 컷", best == BestView.BURST, { best = BestView.BURST })
+                Pill("즐겨찾기", best == BestView.FAVORITE, { best = BestView.FAVORITE })
+                Pill("하이라이트", best == BestView.HIGHLIGHT, { best = BestView.HIGHLIGHT })
             }
         }
         val tripById = trips.associateBy { it.id }
@@ -144,11 +146,23 @@ fun GalleryScreen(
             val t = m.item.tripId?.let { tripById[it] }
             if (archive) t?.status?.value == "completed" else t?.status?.value != "completed"
         }
+        val highlight = axis == GalleryAxis.BEST && best == BestView.HIGHLIGHT
         if (visible.isEmpty()) {
-            EmptyState("사진이 없습니다")
+            EmptyState(
+                when {
+                    highlight && archive -> "하이라이트는 진행·예정 여정에서 봅니다"
+                    highlight -> "아직 고른 하이라이트가 없습니다"
+                    else -> "사진이 없습니다"
+                },
+            )
             return@Column
         }
-        val sections = sectionsFor(visible.map { it.item }, axis, archive, days, tripById)
+        // 하이라이트는 서버가 정한 선별 순서를 그대로 한 구역에 보인다.
+        val sections = if (highlight) {
+            listOf("하이라이트 ${visible.size}장" to visible.map { it.item })
+        } else {
+            sectionsFor(visible.map { it.item }, axis, archive, days, tripById)
+        }
         LazyColumn(Modifier.fillMaxSize()) {
             sections.forEach { (title, photos) ->
                 item(key = "s-$title") {

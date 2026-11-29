@@ -77,12 +77,20 @@ class UploadQueue(private val context: Context, private val dao: UploadDao) {
     companion object {
         private const val WORK_NAME = "journey-upload"
 
-        fun schedule(context: Context) {
+        /**
+         * 업로드 작업을 깨운다. [now] 가 true 면 재시도 대기 중인 작업을 바꿔 곧바로 실행한다
+         * (로그아웃 동안 남겨 둔 대기열을 다시 로그인한 직후 올릴 때 쓴다).
+         */
+        fun schedule(context: Context, now: Boolean = false) {
             val request = OneTimeWorkRequestBuilder<UploadWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                WORK_NAME,
+                if (now) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.APPEND_OR_REPLACE,
+                request,
+            )
         }
     }
 }
@@ -91,7 +99,7 @@ class UploadQueue(private val context: Context, private val dao: UploadDao) {
 class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val container = (applicationContext as JourneyApplication).container
-        val processor = UploadProcessor(RoomUploadStore(container.db.uploads()), container.api, container.uploadClient)
+        val processor = UploadProcessor(RoomUploadStore(container.db.uploads()), container.api, container.uploadClient, VideoPoster)
         when (processor.processAll()) {
             UploadOutcome.DONE -> Result.success()
             UploadOutcome.RETRY -> Result.retry()

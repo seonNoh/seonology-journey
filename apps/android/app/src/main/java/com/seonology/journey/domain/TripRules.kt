@@ -116,6 +116,13 @@ object PresencePolicy {
     const val MAX_ACCURACY_M = 100.0
 
     fun shouldSend(accuracyM: Float?): Boolean = accuracyM != null && accuracyM <= MAX_ACCURACY_M
+
+    /**
+     * 위치를 보내도 되는지. 지금 열린 소켓의 여정, 공유를 시작한 여정이 같고 그 여정의 live_share_on 이
+     * 켜져 있으며 정확도가 100m 이하일 때만 true. 여정을 바꾸는 사이 다른 여정 방으로 좌표가 가지 않게 한다.
+     */
+    fun allow(socketTrip: String?, shareTrip: String?, liveShareOn: Boolean, accuracyM: Float?): Boolean =
+        socketTrip != null && socketTrip == shareTrip && liveShareOn && shouldSend(accuracyM)
 }
 
 fun distanceM(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {

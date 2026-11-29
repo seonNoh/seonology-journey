@@ -27,6 +27,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PUBLIC = "http://10.0.2.2:8787"
 REALM = "/realms/seonology-journey"
 TOKENS = set()
+EXPIRED = set()        # /mock/ws-expire·/mock/revoke-access 로 무효로 만든 Access Token
+REFRESH_LIVE = set()   # 아직 쓸 수 있는 Refresh Token(회전: 쓰면 바로 폐기)
+REFRESH_USED = set()   # 이미 쓴 Refresh Token. 다시 오면 invalid_grant
+DEVICES = {}           # deviceId -> {"provider", "token"}
+STRICT = False         # /mock/revoke-access 뒤에는 이 서버가 새로 낸 토큰만 받는다
 CODES = {}
 LAST_AUTHORIZE = {}
 LOG = []
@@ -232,6 +237,13 @@ ME = {
 CALENDARS = [
     {"id": "primary", "summary": "seon@example.com", "primary": True, "timezone": "Asia/Seoul", "access_role": "owner"},
     {"id": "shared-trip", "summary": "2인 여행", "primary": False, "timezone": "Asia/Tokyo", "access_role": "writer"},
+    {"id": "holidays", "summary": "일본 공휴일", "primary": False, "timezone": "Asia/Tokyo", "access_role": "reader"},
+]
+FAILED_JOBS = [
+    {"id": uid(9101), "jobType": "media.analyze", "reason": "PROVIDER_UNAVAILABLE", "attempts": 6,
+     "updatedAt": "2026-11-29T03:10:00Z"},
+    {"id": uid(9102), "jobType": "calendar.sync_card", "reason": "RATE_LIMITED", "attempts": 6,
+     "updatedAt": "2026-11-29T04:20:00Z"},
 ]
 
 
@@ -264,6 +276,10 @@ def here_context(lat, lng):
 
 def valid_token(token):
     """목 서버를 다시 띄워도 앱이 다시 로그인하지 않도록, 이 서버가 낸 형식이면 받는다."""
+    if token in EXPIRED:
+        return False
+    if STRICT:
+        return token in TOKENS
     return token in TOKENS or token.startswith("mock-")
 
 
@@ -352,23 +368,69 @@ class Handler(BaseHTTPRequestHandler):
                 data = {"nearby_card": {"card": CARDS[6], "distance_m": 142.0}}
             text = json.dumps({"type": "context.alert", "sentAt": iso(datetime.now(timezone.utc)), "data": data}, ensure_ascii=False)
             sent = 0
-            for sock in list(WS_CLIENTS):
+            for c in list(WS_CLIENTS):
                 try:
-                    Handler.ws_send(sock, text)
+                    Handler.ws_send(c["sock"], text)
                     sent += 1
                 except OSError:
-                    WS_CLIENTS.remove(sock)
+                    WS_CLIENTS.remove(c)
             log(f"ALERT {kind} sent_to={sent}")
             return self.send_json(200, {"sent": sent})
         if path == "/mock/uploads":
             return self.send_json(200, {k: len(v) for k, v in UPLOADED.items()})
+        if path == "/mock/devices":
+            return self.send_json(200, DEVICES)
+        if path == "/mock/ws":  # 열린 WebSocket 목록(방·deviceId)
+            return self.send_json(200, [{"path": c["path"], "query": c["query"]} for c in list(WS_CLIENTS)])
+        if path == "/mock/ws-expire":  # 접속 토큰 만료를 흉내: 그 토큰을 무효로 하고 4401 로 닫는다
+            closed = 0
+            for c in list(WS_CLIENTS):
+                EXPIRED.add(c["token"])
+                try:
+                    Handler.ws_send(c["sock"], struct.pack(">H", 4401).decode("latin-1") + "token expired", opcode=8)
+                    closed += 1
+                except OSError:
+                    pass
+            log(f"WS expire 4401 sent_to={closed}")
+            return self.send_json(200, {"closed": closed})
+        if path == "/mock/revoke-refresh":  # 세션 종료를 흉내: 살아 있는 Refresh Token 을 모두 폐기
+            n = len(REFRESH_LIVE)
+            REFRESH_USED.update(REFRESH_LIVE)
+            REFRESH_LIVE.clear()
+            log(f"REVOKE refresh tokens={n}")
+            return self.send_json(200, {"revoked": n})
+        if path == "/mock/revoke-access":  # 지금까지 낸 Access Token 을 모두 무효로(다음 API 401)
+            global STRICT
+            STRICT = True
+            EXPIRED.update(TOKENS)
+            log(f"REVOKE access tokens={len(TOKENS)}")
+            return self.send_json(200, {"revoked": len(TOKENS)})
+        if path == "/mock/partner":  # 상대 위치를 다시 보낸다. battery=none 이면 battery_pct 를 뺀다
+            loc = {"lat": 35.6815, "lng": 139.7660, "accuracy_m": 18.0, "recorded_at": iso(datetime.now(timezone.utc))}
+            if q.get("battery", [""])[0] != "none":
+                loc["battery_pct"] = 64
+            text = json.dumps({"type": "presence.partner", "sentAt": iso(datetime.now(timezone.utc)), "data": {
+                "username": "kkogu", "online": True, "updated_at": iso(datetime.now(timezone.utc)), "location": loc}})
+            sent = 0
+            for c in list(WS_CLIENTS):
+                try:
+                    Handler.ws_send(c["sock"], text)
+                    sent += 1
+                except OSError:
+                    pass
+            return self.send_json(200, {"sent": sent, "battery": "battery_pct" in loc})
+        if path.startswith("/r2/"):  # 올라온 객체를 내려받는다(포스터 크기 확인용)
+            data = UPLOADED.get(path[len("/r2/"):])
+            if data is None:
+                return self.send_bytes(404, b"", "text/plain")
+            return self.send_bytes(200, data, "application/octet-stream")
         if path.startswith("/files/"):
             name = path.rsplit("/", 1)[-1]
             if name in FILES:
                 return self.send_bytes(200, FILES[name], "image/png")
             return self.send_bytes(404, b"", "text/plain")
         if path.startswith("/ws/v1/trips/"):
-            return self.websocket(path)
+            return self.websocket(path, {k: v[0] for k, v in q.items()})
         if not path.startswith("/api/"):
             return self.send_bytes(404, b"not found", "text/plain")
         if not self.authed():
@@ -386,6 +448,13 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 5 and parts[4] == "cards":
             items = [c for c in CARDS if c["trip_id"] == parts[3]]
             return self.send_json(200, {"items": items, "nextCursor": None})
+        if len(parts) == 6 and parts[4] == "jobs" and parts[5] == "failed":
+            return self.send_json(200, {"items": FAILED_JOBS, "nextCursor": None})
+        if len(parts) == 6 and parts[4] == "media" and parts[5] == "highlights":
+            items = [m for m in MEDIA if m["trip_id"] == parts[3] and m["media_type"] == "photo" and m["is_favorite"]]
+            items = list(reversed(items))  # 선별 순서가 촬영 순서와 다름을 보이려고 뒤집는다
+            log(f"HIGHLIGHTS trip={parts[3]} n={len(items)}")
+            return self.send_json(200, items)
         if len(parts) == 6 and parts[4] == "context" and parts[5] == "here":
             return self.send_json(200, here_context(float(q["lat"][0]), float(q["lng"][0])))
         if path == "/api/v1/media":
@@ -412,6 +481,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"items": CHECKLISTS, "nextCursor": None})
         if path == "/api/v1/integrations/google-calendar/calendars":
             return self.send_json(200, {"items": CALENDARS, "nextCursor": None})
+        if path == "/api/v1/push/vapid-public-key":
+            return self.error(503, "PROVIDER_UNAVAILABLE", "web push 없음")
         return self.error(404, "NOT_FOUND", path)
 
     # ---------- POST·PATCH·PUT ----------
@@ -435,12 +506,21 @@ class Handler(BaseHTTPRequestHandler):
                 if not ok:
                     return self.send_json(400, {"error": "invalid_grant", "error_description": "PKCE 불일치"})
             elif grant == "refresh_token":
-                log("TOKEN refresh")
+                rt = form.get("refresh_token", "")
+                # 렐름 설정 revokeRefreshToken=true, refreshTokenMaxReuse=0 흉내: 한 번 쓴 Refresh Token 은 거부한다.
+                if rt in REFRESH_USED or not rt.startswith("mock-refresh-"):
+                    log(f"TOKEN refresh rejected reuse={rt in REFRESH_USED}")
+                    return self.send_json(400, {"error": "invalid_grant", "error_description": "Stale token"})
+                REFRESH_LIVE.discard(rt)
+                REFRESH_USED.add(rt)
+                log(f"TOKEN refresh rotated old={rt[-6:]}")
             else:
                 return self.send_json(400, {"error": "unsupported_grant_type"})
             access = "mock-" + secrets.token_hex(12)
+            refresh = "mock-refresh-" + secrets.token_hex(8)
             TOKENS.add(access)
-            return self.send_json(200, {"access_token": access, "refresh_token": "mock-refresh-" + secrets.token_hex(8),
+            REFRESH_LIVE.add(refresh)
+            return self.send_json(200, {"access_token": access, "refresh_token": refresh,
                                         "token_type": "Bearer", "expires_in": 3600, "scope": "openid"})
         if not path.startswith("/api/") or not self.authed():
             if not path.startswith("/api/"):
@@ -454,22 +534,74 @@ class Handler(BaseHTTPRequestHandler):
             if existing:
                 return self.send_json(200, {"media": existing})
             mid = uid(6000 + len(MEDIA))
-            key = f"trips/{trip_id}/{mid}.jpg"
-            return self.send_json(200, {"upload": {
-                "media_id": mid, "object_key": key, "upload_url": f"{PUBLIC}/r2/{key}",
-                "headers": {"Content-Type": body["mime_type"]}, "expires_at": iso(datetime.now(JST) + timedelta(minutes=10))}})
+            video = body["media_type"] == "video"
+            poster = body.get("poster")
+            if video and not poster:
+                return self.error(400, "VALIDATION_FAILED", "동영상은 poster 가 필요하다")
+            if poster and (poster["mime_type"] not in ("image/webp", "image/jpeg") or not 1 <= poster["byte_size"] <= 2097152):
+                return self.error(400, "VALIDATION_FAILED", "poster 형식")
+            ext = "mp4" if video else "jpg"
+            key = f"trips/{trip_id}/{mid}.{ext}"
+            upload = {"media_id": mid, "object_key": key, "upload_url": f"{PUBLIC}/r2/{key}",
+                      "headers": {"Content-Type": body["mime_type"]}, "expires_at": iso(datetime.now(JST) + timedelta(minutes=10))}
+            if video:
+                pkey = f"trips/{trip_id}/{mid}.poster.webp"
+                upload["poster_upload"] = {"object_key": pkey, "upload_url": f"{PUBLIC}/r2/{pkey}",
+                                           "headers": {"Content-Type": poster["mime_type"]},
+                                           "expires_at": upload["expires_at"]}
+                log(f"PRESIGN video poster={poster}")
+            return self.send_json(200, {"upload": upload})
         if path.endswith("/media:confirm"):
             trip_id = path.split("/")[4]
             if body["object_key"] not in UPLOADED:
                 return self.error(400, "VALIDATION_FAILED", "업로드되지 않은 객체")
             data = UPLOADED[body["object_key"]]
             ok = hashlib.sha256(data).hexdigest() == body["sha256_hex"]
+            pkey = body.get("poster_object_key")
+            if body["media_type"] == "video":
+                if not pkey or pkey not in UPLOADED:
+                    log(f"CONFIRM video rejected poster_object_key={pkey}")
+                    return self.error(400, "VALIDATION_FAILED", "poster_object_key 누락 또는 미업로드")
+                poster = UPLOADED[pkey]
+                log(f"CONFIRM poster key={pkey} bytes={len(poster)} riff_webp={poster[:4] == b'RIFF' and poster[8:12] == b'WEBP'}")
             log(f"CONFIRM key={body['object_key']} sha_match={ok} bytes={len(data)}")
             item = media_item(len(MEDIA) + 100, 1, 1600, 1200, "scenery", "도쿄", "방금 올린 사진", trip_id)
             item.update({"id": body["media_id"], "sha256_hex": body["sha256_hex"], "mime_type": body["mime_type"],
-                         "byte_size": body["byte_size"], "ai_status": "pending", "ai_caption": None})
+                         "byte_size": body["byte_size"], "ai_status": "pending", "ai_caption": None,
+                         "media_type": body["media_type"]})
             MEDIA.append(item)
             return self.send_json(200, item)
+        if path == "/api/v1/trips":
+            countries = body.get("countries") or []
+            if any(c not in ("KR", "JP", "OTHER") for c in countries):
+                return self.error(400, "VALIDATION_FAILED", "countries")
+            tid = uid(9500 + len(TRIPS))
+            start = datetime.fromisoformat(body["start_date"]).date()
+            end = datetime.fromisoformat(body["end_date"]).date()
+            trip = make_trip(tid, body["title"], start, end, "planning", body.get("regions") or [])
+            trip.update({"countries": countries, "timezone": body.get("timezone") or "Asia/Tokyo", "live_share_on": False})
+            TRIPS.append(trip)
+            DAYS[tid] = make_days(trip)
+            log(f"CREATE trip countries={countries} tz={trip['timezone']} days={len(DAYS[tid])}")
+            return self.send_json(201, {"trip": trip, "days": DAYS[tid]})
+        if path == "/api/v1/push/devices":
+            if body.get("provider") != "fcm" or not body.get("token"):
+                return self.error(400, "VALIDATION_FAILED", "provider·token")
+            did = uid(9900 + len(DEVICES))
+            DEVICES[did] = {"provider": "fcm", "token": body["token"]}
+            log(f"PUSH register device={did}")
+            return self.send_json(201, {"deviceId": did})
+        if "/jobs/" in path and path.endswith("/retry"):
+            jid = path.split("/")[-2]
+            job = next((j for j in FAILED_JOBS if j["id"] == jid), None)
+            if not job:
+                return self.error(404, "NOT_FOUND", jid)
+            FAILED_JOBS.remove(job)
+            log(f"RETRY job={jid} type={job['jobType']}")
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if path.endswith("/calendar:sync"):
             self.send_response(202)
             self.send_header("Content-Length", "0")
@@ -494,6 +626,18 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authed():
             return
         body = json.loads(raw or b"{}")
+        if path == "/api/v1/integrations/google-calendar":
+            conn = ME["calendar_connection"]
+            if "targetCalendarId" in body:
+                cal = next((c for c in CALENDARS if c["id"] == body["targetCalendarId"]), None)
+                if not cal or cal["access_role"] not in ("owner", "writer"):
+                    return self.error(400, "VALIDATION_FAILED", "쓰기 권한이 없는 캘린더")
+                conn["target_calendar_id"] = cal["id"]
+            if "syncEnabled" in body:
+                conn["sync_enabled"] = bool(body["syncEnabled"])
+            conn["updated_at"] = iso(datetime.now(timezone.utc))
+            log(f"CALENDAR patch body={json.dumps(body)} -> target={conn['target_calendar_id']} sync={conn['sync_enabled']}")
+            return self.send_json(200, conn)
         if path.startswith("/api/v1/checklists/"):
             cid = path.rsplit("/", 1)[-1]
             item = next((c for c in CHECKLISTS if c["id"] == cid), None)
@@ -508,8 +652,25 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, item)
         return self.error(404, "NOT_FOUND", path)
 
+    def do_DELETE(self):
+        path, _ = self.route()
+        self.body()
+        log(f"DELETE {path}")
+        if not self.authed():
+            return
+        if path.startswith("/api/v1/push/devices/"):
+            did = path.rsplit("/", 1)[-1]
+            if DEVICES.pop(did, None) is None:
+                return self.error(404, "NOT_FOUND", did)
+            log(f"PUSH delete device={did}")
+            self.send_response(204)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        return self.error(404, "NOT_FOUND", path)
+
     # ---------- WebSocket(RFC 6455 최소 구현) ----------
-    def websocket(self, path):
+    def websocket(self, path, query):
         proto = self.headers.get("Sec-WebSocket-Protocol", "")
         parts = [p.strip() for p in proto.split(",")]
         if len(parts) != 2 or parts[0] != "bearer" or not valid_token(parts[1]):
@@ -523,14 +684,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Sec-WebSocket-Accept", accept)
         self.send_header("Sec-WebSocket-Protocol", "bearer")
         self.end_headers()
-        log(f"WS open {path}")
+        log(f"WS open {path} deviceId={query.get('deviceId')}")
         sock = self.connection
         partner = {"type": "presence.partner", "sentAt": iso(datetime.now(timezone.utc)), "data": {
             "username": "kkogu", "online": True, "updated_at": iso(datetime.now(timezone.utc)),
             "location": {"lat": 35.6815, "lng": 139.7660, "accuracy_m": 18.0, "battery_pct": 64,
                          "recorded_at": iso(datetime.now(timezone.utc))}}}
         self.ws_send(sock, json.dumps(partner, ensure_ascii=False))
-        WS_CLIENTS.append(sock)
+        client = {"sock": sock, "path": path, "query": query, "token": parts[1]}
+        WS_CLIENTS.append(client)
         sock.settimeout(1.0)
         while True:
             try:
@@ -553,13 +715,13 @@ class Handler(BaseHTTPRequestHandler):
                 if opcode == 9:
                     self.ws_send(sock, data.decode(errors="ignore"), opcode=10)
                     continue
-                log(f"WS recv {data.decode(errors='ignore')}")
+                log(f"WS recv {path} {data.decode(errors='ignore')}")
             except socket.timeout:
                 continue
             except OSError:
                 break
-        if sock in WS_CLIENTS:
-            WS_CLIENTS.remove(sock)
+        if client in WS_CLIENTS:
+            WS_CLIENTS.remove(client)
         log(f"WS closed {path}")
         self.close_connection = True
 

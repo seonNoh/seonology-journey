@@ -23,6 +23,7 @@ class UploadProcessorTest {
     private val requests = mutableListOf<RecordedRequest>()
     private var presignReturnsExisting = false
     private var presignStatus = 200
+    private var posterPutStatus = 200
 
     @TempDir
     lateinit var dir: File
@@ -54,12 +55,20 @@ class UploadProcessorTest {
                     path.endsWith("/media:presign") -> when {
                         presignStatus != 200 -> MockResponse().setResponseCode(presignStatus)
                         presignReturnsExisting -> MockResponse().setBody("""{"media":${mediaJson.format("a".repeat(64))}}""")
+                        request.body.clone().readUtf8().contains("\"poster\"") -> MockResponse().setBody(
+                            """{"upload":{"media_id":"m-vid","object_key":"trips/t/m-vid.mp4",
+                            "upload_url":"${server.url("/r2/put")}","headers":{"Content-Type":"video/mp4"},
+                            "expires_at":"2026-12-01T00:10:00Z",
+                            "poster_upload":{"object_key":"trips/t/m-vid.poster.webp","upload_url":"${server.url("/r2/poster")}",
+                            "headers":{"Content-Type":"image/webp"},"expires_at":"2026-12-01T00:10:00Z"}}}""",
+                        )
                         else -> MockResponse().setBody(
                             """{"upload":{"media_id":"m-new","object_key":"trips/t/m-new.jpg",
                             "upload_url":"${server.url("/r2/put")}","headers":{"x-amz-meta-sha256":"abc"},
                             "expires_at":"2026-12-01T00:10:00Z"}}""",
                         )
                     }
+                    path.startsWith("/r2/poster") -> MockResponse().setResponseCode(posterPutStatus)
                     path.startsWith("/r2/put") -> MockResponse().setResponseCode(200)
                     path.endsWith("/media:confirm") -> MockResponse().setBody(mediaJson.format("b".repeat(64)))
                     else -> MockResponse().setResponseCode(404)
@@ -72,11 +81,24 @@ class UploadProcessorTest {
     @AfterEach
     fun tearDown() = server.shutdown()
 
-    private fun processor(store: UploadStore) = UploadProcessor(
+    private fun processor(store: UploadStore, posters: PosterMaker = PosterMaker { _, _ -> false }) = UploadProcessor(
         store,
         Network.api(OkHttpClient(), server.url("/").toString()),
         OkHttpClient(),
+        posters,
     )
+
+    /** 호출 횟수를 세고 고정 바이트를 포스터로 쓰는 가짜 생성기. */
+    private class CountingPoster(private val ok: Boolean = true) : PosterMaker {
+        var calls = 0
+        override fun make(video: File, target: File): Boolean {
+            calls++
+            if (ok) target.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46, 9, 9))
+            return ok
+        }
+    }
+
+    private fun video(id: String, file: File) = entity(id, file).copy(mimeType = "video/mp4", mediaType = "video")
 
     private fun entity(id: String, file: File) = UploadEntity(
         id = id, tripId = "t", localPath = file.absolutePath, mimeType = "image/jpeg", mediaType = "photo",
@@ -153,5 +175,69 @@ class UploadProcessorTest {
         val store = MemoryStore().apply { save(entity("u1", photo("a.jpg"))) }
         assertEquals(UploadOutcome.DONE, processor(store).processAll())
         assertEquals(UploadState.FAILED, store.items["u1"]!!.state)
+    }
+
+    @Test
+    fun `동영상은 포스터를 presign 에 알리고 포스터와 원본을 올린 뒤 confirm 에 포스터 키를 보낸다`() = runTest {
+        val file = photo("v.mp4", ByteArray(64) { it.toByte() })
+        val store = MemoryStore().apply { save(video("v1", file)) }
+        val posters = CountingPoster()
+        assertEquals(UploadOutcome.DONE, processor(store, posters).processAll())
+
+        assertEquals(
+            listOf("/api/v1/trips/t/media:presign", "/r2/poster", "/r2/put", "/api/v1/trips/t/media:confirm"),
+            requests.map { it.path },
+        )
+        val presign = requests[0].body.readUtf8()
+        assert(presign.contains(""""poster":{"mime_type":"image/webp","byte_size":6}""")) { presign }
+        assertEquals("image/webp", requests[1].getHeader("Content-Type"))
+        assertEquals(6L, requests[1].bodySize)
+        assertEquals(null, requests[1].getHeader("Authorization"))
+        assertEquals(64L, requests[2].bodySize)
+        val confirm = requests[3].body.readUtf8()
+        assert(confirm.contains(""""poster_object_key":"trips/t/m-vid.poster.webp"""")) { confirm }
+        assertEquals(UploadState.DONE, store.items["v1"]!!.state)
+        assertEquals(1, posters.calls)
+        // 끝나면 포스터 임시 파일을 지운다.
+        assertEquals(false, UploadProcessor.posterFile(store.items["v1"]!!, file).exists())
+    }
+
+    @Test
+    fun `포스터 업로드가 실패하면 대기열에 남기고 다음 시도에서 같은 포스터를 다시 쓴다`() = runTest {
+        val file = photo("v.mp4", ByteArray(64) { it.toByte() })
+        val store = MemoryStore().apply { save(video("v1", file)) }
+        val posters = CountingPoster()
+        posterPutStatus = 503
+        assertEquals(UploadOutcome.RETRY, processor(store, posters).processAll())
+        assertEquals(UploadState.QUEUED, store.items["v1"]!!.state)
+        assert(UploadProcessor.posterFile(store.items["v1"]!!, file).exists())
+
+        posterPutStatus = 200
+        requests.clear()
+        assertEquals(UploadOutcome.DONE, processor(store, posters).processAll())
+        assertEquals(
+            listOf("/api/v1/trips/t/media:presign", "/r2/poster", "/r2/put", "/api/v1/trips/t/media:confirm"),
+            requests.map { it.path },
+        )
+        assertEquals(1, posters.calls)
+        assertEquals(UploadState.DONE, store.items["v1"]!!.state)
+    }
+
+    @Test
+    fun `포스터를 만들지 못한 동영상은 서버에 묻지 않고 실패로 둔다`() = runTest {
+        val file = photo("v.mp4", ByteArray(64) { it.toByte() })
+        val store = MemoryStore().apply { save(video("v1", file)) }
+        processor(store, CountingPoster(ok = false)).processAll()
+        assertEquals(emptyList<String>(), requests.map { it.path })
+        assertEquals(UploadState.FAILED, store.items["v1"]!!.state)
+    }
+
+    @Test
+    fun `사진은 poster 필드를 보내지 않는다`() = runTest {
+        val store = MemoryStore().apply { save(entity("u1", photo("a.jpg"))) }
+        processor(store).processAll()
+        val presign = requests[0].body.readUtf8()
+        assert(!presign.contains("poster")) { presign }
+        assert(!requests.last().body.readUtf8().contains("poster_object_key"))
     }
 }
