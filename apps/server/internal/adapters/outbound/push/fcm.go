@@ -146,18 +146,57 @@ func (a *FCMAdapter) SendToToken(ctx context.Context, token string, message port
 		return "", err
 	}
 	input := map[string]any{"message": map[string]any{"token": token, "notification": map[string]string{"title": message.Title, "body": message.Body}, "data": message.Data}}
-	var out struct{ Name string }
-	err = a.http.Request(ctx, http.MethodPost, "/v1/projects/"+url.PathEscape(a.project)+"/messages:send", nil, http.Header{"Authorization": {"Bearer " + access}}, input, &out)
+	body, err := a.http.Do(ctx, http.MethodPost, "/v1/projects/"+url.PathEscape(a.project)+"/messages:send", nil, http.Header{"Authorization": {"Bearer " + access}}, input)
 	if err != nil {
-		if shared.Status(err) == http.StatusUnauthorized {
+		status := shared.Status(err)
+		if status == http.StatusUnauthorized {
 			a.invalidateToken(ctx, access)
+		}
+		if ctx.Err() == nil && isInvalidFCMRegistration(status, body) {
+			return "", domain.ErrNotFound
 		}
 		return "", err
 	}
-	if out.Name == "" {
+	var out struct{ Name string }
+	if json.Unmarshal(body, &out) != nil || out.Name == "" {
 		return "", shared.ErrUnavailable
 	}
 	return out.Name, nil
+}
+
+func isInvalidFCMRegistration(status int, body []byte) bool {
+	if status == http.StatusNotFound {
+		return true
+	}
+	if status < 400 || status >= 500 || status == http.StatusTooManyRequests {
+		return false
+	}
+	var response struct {
+		Error struct {
+			Message string
+			Details []struct {
+				Type string `json:"@type"`
+				Code string `json:"errorCode"`
+			}
+		}
+	}
+	if json.Unmarshal(body, &response) != nil {
+		return false
+	}
+	for _, detail := range response.Error.Details {
+		if detail.Type != "type.googleapis.com/google.firebase.fcm.v1.FcmError" {
+			continue
+		}
+		if detail.Code == "UNREGISTERED" {
+			return true
+		}
+		// INVALID_ARGUMENT also covers payload errors. Require Firebase's token-specific message.
+		if status == http.StatusBadRequest && detail.Code == "INVALID_ARGUMENT" &&
+			response.Error.Message == "The registration token is not a valid FCM registration token" {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *FCMAdapter) SendPush(ctx context.Context, userSub string, message ports.PushMessage) error {

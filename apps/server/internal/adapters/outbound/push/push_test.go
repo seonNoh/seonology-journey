@@ -47,7 +47,7 @@ func TestFCMHTTPv1AndServiceAccountOAuth(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/token" {
-			refreshes.Add(1)
+			refresh := refreshes.Add(1)
 			if r.Method != "POST" || r.ParseForm() != nil || r.Form.Get("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer" {
 				t.Error("service account grant")
 			}
@@ -65,6 +65,10 @@ func TestFCMHTTPv1AndServiceAccountOAuth(t *testing.T) {
 			hash := sha256.Sum256([]byte(jwt[0] + "." + jwt[1]))
 			if rsa.VerifyPKCS1v15(&privateKey.PublicKey, crypto.SHA256, hash[:], sig) != nil {
 				t.Error("JWT signature")
+			}
+			if refresh == 1 {
+				w.WriteHeader(http.StatusNotFound)
+				return
 			}
 			providertest.Write(w, []byte(`{"access_token":"fixture-bearer","expires_in":3600,"token_type":"Bearer"}`))
 			return
@@ -89,6 +93,17 @@ func TestFCMHTTPv1AndServiceAccountOAuth(t *testing.T) {
 			w.WriteHeader(401)
 		case 4:
 			w.WriteHeader(503)
+		case 5:
+			w.WriteHeader(http.StatusNotFound)
+		case 6:
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}`)
+		case 7:
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"message":"The registration token is not a valid FCM registration token","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"INVALID_ARGUMENT"}]}}`)
+		case 8:
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"message":"Invalid data key","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"INVALID_ARGUMENT"}]}}`)
 		default:
 			providertest.Write(w, raw)
 		}
@@ -98,13 +113,18 @@ func TestFCMHTTPv1AndServiceAccountOAuth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []error{nil, shared.ErrRateLimited, shared.ErrUnavailable, shared.ErrUnavailable} {
+	if _, err := a.SendToToken(t.Context(), "fixture-device", ports.PushMessage{}); shared.Status(err) != http.StatusNotFound ||
+		!errors.Is(err, shared.ErrUnavailable) || calls.Load() != 0 {
+		t.Fatalf("OAuth 404: got %v after %d send requests", err, calls.Load())
+	}
+	for _, want := range []error{nil, shared.ErrRateLimited, shared.ErrUnavailable, shared.ErrUnavailable,
+		domain.ErrNotFound, domain.ErrNotFound, domain.ErrNotFound, shared.ErrUnavailable} {
 		id, err := a.SendToToken(t.Context(), "fixture-device", ports.PushMessage{Title: "FCM Message", Body: "This is an FCM notification message!", Data: map[string]string{"trip": "test"}})
 		if !errors.Is(err, want) || (want == nil && !strings.HasPrefix(id, "projects/myproject-b5ae1/messages/")) {
-			t.Fatalf("FCM response %q %v", id, err)
+			t.Errorf("FCM response %d: got %q %v, want %v", calls.Load(), id, err, want)
 		}
 	}
-	if refreshes.Load() != 2 || calls.Load() != 4 {
+	if refreshes.Load() != 3 || calls.Load() != 8 {
 		t.Fatalf("token requests %d message requests %d", refreshes.Load(), calls.Load())
 	}
 }

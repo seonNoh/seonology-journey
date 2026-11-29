@@ -660,7 +660,10 @@ export interface paths {
       }
       cookie?: never
     }
-    /** 여정 실시간 방 연결 */
+    /**
+     * 여정 실시간 방 연결
+     * @description Origin 헤더가 있으면 요청 Host 또는 `JOURNEY_WS_ORIGIN_PATTERNS`에 지정한 패턴(기본값 `journey.seonology.com`)과 일치해야 한다. 헤더는 생략할 수 있다.
+     */
     get: operations['openTripRoom']
     put?: never
     post?: never
