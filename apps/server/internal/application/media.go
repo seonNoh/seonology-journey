@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 const signedURLTTL = 15 * time.Minute
 const mediaAnalysisJob = "media.analyze"
 const mediaDeleteJob = "media.delete_objects"
+const quickTimeMIME = "video/quicktime"
 
 func mediaExtension(mediaType domain.MediaType, mime string) string {
 	switch mediaType {
@@ -37,6 +39,8 @@ func mediaExtension(mediaType domain.MediaType, mime string) string {
 			return "mp4"
 		case "video/webm":
 			return "webm"
+		case quickTimeMIME:
+			return "mov"
 		}
 	case domain.MediaVoucher:
 		switch mime {
@@ -49,6 +53,26 @@ func mediaExtension(mediaType domain.MediaType, mime string) string {
 		}
 	}
 	return ""
+}
+
+func matchesUploadMIME(header []byte, mime string) bool {
+	if mime != quickTimeMIME {
+		return http.DetectContentType(header) == mime
+	}
+	// Go's MIME sniffer does not recognize the QuickTime file type box.
+	if len(header) < 20 || string(header[4:8]) != "ftyp" {
+		return false
+	}
+	boxSize := int64(binary.BigEndian.Uint32(header[:4]))
+	if boxSize < 20 || boxSize%4 != 0 || boxSize > int64(len(header)) {
+		return false
+	}
+	for offset := 16; offset < int(boxSize); offset += 4 {
+		if string(header[offset:offset+4]) == "qt  " {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) validateUpload(in ports.MediaUploadInput) (string, error) {
@@ -71,12 +95,13 @@ func (s *Service) PresignMediaUpload(ctx context.Context, _ string, tripID domai
 	if err != nil {
 		return result, err
 	}
-	if in.MediaType == domain.MediaVideo {
-		if err := validatePoster(in.Poster); err != nil {
+	if in.Poster != nil {
+		if in.MediaType != domain.MediaVideo {
+			return result, domain.ErrValidation
+		}
+		if err := validatePoster(*in.Poster); err != nil {
 			return result, err
 		}
-	} else if in.Poster != nil {
-		return result, domain.ErrValidation
 	}
 	if _, err := s.Trips.Get(ctx, tripID); err != nil {
 		return result, err
@@ -96,8 +121,17 @@ func (s *Service) PresignMediaUpload(ctx context.Context, _ string, tripID domai
 	}
 	prefix := mediaPrefix(tripID, id)
 	key := prefix + "/original." + ext
+	var metadata map[string]string
+	if in.MediaType == domain.MediaVideo {
+		mode := posterOmitted
+		if in.Poster != nil {
+			mode = posterRequired
+		}
+		metadata = map[string]string{posterModeMetadata: mode}
+	}
 	url, err := providerCall(ctx, s, "storage", func(ctx context.Context) (ports.SignedURL, error) {
-		return s.Storage.PresignUpload(ctx, ports.ObjectUpload{Key: key, MIMEType: in.MIMEType, ByteSize: in.ByteSize, SHA256Hex: in.SHA256Hex, TTL: signedURLTTL})
+		return s.Storage.PresignUpload(ctx, ports.ObjectUpload{Key: key, MIMEType: in.MIMEType, ByteSize: in.ByteSize,
+			SHA256Hex: in.SHA256Hex, TTL: signedURLTTL, Metadata: metadata})
 	})
 	if err != nil {
 		return result, err
@@ -131,7 +165,8 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 	}
 	isVideo := in.MediaType == domain.MediaVideo
 	poster := posterKey(prefix)
-	if isVideo && (in.PosterObjectKey == nil || *in.PosterObjectKey != poster) {
+	hasPoster := in.PosterObjectKey != nil
+	if hasPoster && (!isVideo || *in.PosterObjectKey != poster) {
 		return result, domain.ErrValidation
 	}
 	trip, err := s.Trips.Get(ctx, tripID)
@@ -140,6 +175,9 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 	}
 	existing, err := s.Media.GetByTripSHA256(ctx, tripID, in.SHA256Hex)
 	if err == nil && (!isVideo || existing.ID == in.MediaID) {
+		if isVideo && hasPoster != (existing.R2ThumbSMKey != nil || existing.R2ThumbLGKey != nil) {
+			return result, domain.ErrValidation
+		}
 		return s.mediaView(ctx, existing)
 	}
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
@@ -152,12 +190,17 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	finish := s.measure("range_read")
-	header, err := s.Storage.GetObjectBytes(ctx, key, &ports.ByteRange{Start: 0, End: min(in.ByteSize, photoHeaderBytes-1)})
+	original, err := s.Storage.GetObjectContent(ctx, key, &ports.ByteRange{Start: 0, End: min(in.ByteSize, photoHeaderBytes-1)}, photoHeaderBytes)
 	finish()
 	if err := s.recordProvider("storage", err); err != nil {
 		return result, providerError(err)
 	}
-	if len(header) == 0 || http.DetectContentType(header) != in.MIMEType {
+	// Video uploads issued before poster mode was stored always required a poster.
+	if hasPoster != (isVideo && original.Metadata[posterModeMetadata] != posterOmitted) {
+		return result, domain.ErrValidation
+	}
+	header := original.Bytes
+	if len(header) == 0 || !matchesUploadMIME(header, in.MIMEType) {
 		return result, domain.ErrValidation
 	}
 	orientation := 1
@@ -202,7 +245,7 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 		w, h := source.Bounds().Dx(), source.Bounds().Dy()
 		media.WidthPx, media.HeightPx = &w, &h
 		media.AIStatus = domain.AIPending
-	} else if isVideo {
+	} else if hasPoster {
 		source, err = s.readVideoPoster(ctx, poster)
 		if errors.Is(err, domain.ErrNotFound) {
 			// A concurrent confirmation may already have committed and deleted the poster.
@@ -225,7 +268,7 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 	}
 
 	var view ports.MediaView
-	if !isVideo {
+	if !hasPoster {
 		if source != nil {
 			if err := s.storeThumbnails(ctx, source, orientation, sm, lg); err != nil {
 				return result, err
@@ -243,7 +286,7 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 		}
 		existing, err := s.Media.GetByTripSHA256(ctx, tripID, in.SHA256Hex)
 		if err == nil {
-			if isVideo && existing.ID != media.ID {
+			if hasPoster && existing.ID != media.ID {
 				if err := s.enqueuePosterDeletion(ctx, tripID, media.ID, poster); err != nil {
 					return err
 				}
@@ -255,7 +298,7 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 		if !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
-		if isVideo {
+		if hasPoster {
 			if err := s.storeThumbnails(ctx, source, orientation, sm, lg); err != nil {
 				return err
 			}

@@ -77,8 +77,8 @@ type StoragePort interface {
 	PresignDownload(ctx context.Context, key string, ttl time.Duration) (SignedURL, error)
 	// GetObjectBytes는 전체 객체 또는 지정한 바이트 구간을 읽는다.
 	GetObjectBytes(ctx context.Context, key string, byteRange *ByteRange) ([]byte, error)
-	// GetObjectContent는 크기 한도 안에서 객체의 바이트와 메타데이터를 함께 읽는다.
-	GetObjectContent(ctx context.Context, key string, maxBytes int64) (ObjectContent, error)
+	// GetObjectContent는 전체 객체 또는 지정한 바이트 구간을 크기 한도 안에서 메타데이터와 함께 읽는다.
+	GetObjectContent(ctx context.Context, key string, byteRange *ByteRange, maxBytes int64) (ObjectContent, error)
 	// PutObject는 읽기 스트림을 객체로 저장한다.
 	PutObject(ctx context.Context, key string, mimeType string, body io.Reader) error
 	// DeleteObject는 지정한 객체를 삭제한다.

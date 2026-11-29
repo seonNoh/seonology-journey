@@ -111,11 +111,11 @@ func (a *CloudflareR2Adapter) GetObjectBytes(ctx context.Context, key string, by
 	return content.Bytes, err
 }
 
-func (a *CloudflareR2Adapter) GetObjectContent(ctx context.Context, key string, maxBytes int64) (ports.ObjectContent, error) {
+func (a *CloudflareR2Adapter) GetObjectContent(ctx context.Context, key string, byteRange *ports.ByteRange, maxBytes int64) (ports.ObjectContent, error) {
 	if maxBytes < 1 {
 		return ports.ObjectContent{}, domain.ErrValidation
 	}
-	return a.getObject(ctx, key, nil, maxBytes)
+	return a.getObject(ctx, key, byteRange, maxBytes)
 }
 
 func (a *CloudflareR2Adapter) getObject(ctx context.Context, key string, byteRange *ports.ByteRange, maxBytes int64) (ports.ObjectContent, error) {

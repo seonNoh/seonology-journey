@@ -1136,7 +1136,7 @@ export interface components {
       card_id?: components['schemas']['ID'] | null
       is_favorite?: boolean
     }
-    /** @description media_type이 video이면 poster가 필수이고, 다른 종류에서는 보내지 않는다. */
+    /** @description 동영상은 poster를 보낼 수 있다. 다른 종류에서는 poster를 보내지 않는다. 포스터가 없는 동영상은 썸네일 없이 등록된다. */
     PresignUploadRequest: {
       media_type: components['schemas']['MediaType']
       sha256_hex: components['schemas']['SHA256']
@@ -1152,7 +1152,7 @@ export interface components {
       /** Format: int64 */
       byte_size: number
     }
-    /** @description 동영상 업로드이면 poster_upload가 함께 온다. */
+    /** @description 포스터를 요청한 동영상의 업로드 응답에 poster_upload가 포함된다. */
     PresignedUpload: {
       media_id: components['schemas']['ID']
       object_key: string
@@ -1190,7 +1190,7 @@ export interface components {
       mime_type: string
       /** Format: int64 */
       byte_size: number
-      /** @description media_type이 video이면 필수이다. presign 응답의 poster_upload.object_key를 그대로 보낸다. */
+      /** @description presign 때 포스터를 요청한 동영상이면 필수이다. presign 응답의 poster_upload.object_key를 그대로 보낸다. */
       poster_object_key?: string
     }
     Expense: {

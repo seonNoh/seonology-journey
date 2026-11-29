@@ -1168,7 +1168,7 @@ type MediaConfirmRequest struct {
 	MimeType  string    `json:"mime_type"`
 	ObjectKey string    `json:"object_key"`
 
-	// PosterObjectKey media_type이 video이면 필수이다. presign 응답의 poster_upload.object_key를 그대로 보낸다.
+	// PosterObjectKey presign 때 포스터를 요청한 동영상이면 필수이다. presign 응답의 poster_upload.object_key를 그대로 보낸다.
 	PosterObjectKey *string `json:"poster_object_key,omitempty"`
 	Sha256Hex       SHA256  `json:"sha256_hex"`
 }
@@ -1432,7 +1432,7 @@ type PosterUploadRequest struct {
 // PosterUploadRequestMimeType defines model for PosterUploadRequest.MimeType.
 type PosterUploadRequestMimeType string
 
-// PresignUploadRequest media_type이 video이면 poster가 필수이고, 다른 종류에서는 보내지 않는다.
+// PresignUploadRequest 동영상은 poster를 보낼 수 있다. 다른 종류에서는 poster를 보내지 않는다. 포스터가 없는 동영상은 썸네일 없이 등록된다.
 type PresignUploadRequest struct {
 	ByteSize  int64     `json:"byte_size"`
 	MediaType MediaType `json:"media_type"`
@@ -1450,7 +1450,7 @@ type PresignUploadResponse struct {
 
 // PresignUploadResponse0 defines model for PresignUploadResponse.0.
 type PresignUploadResponse0 struct {
-	// Upload 동영상 업로드이면 poster_upload가 함께 온다.
+	// Upload 포스터를 요청한 동영상의 업로드 응답에 poster_upload가 포함된다.
 	Upload PresignedUpload `json:"upload"`
 }
 
@@ -1459,7 +1459,7 @@ type PresignUploadResponse1 struct {
 	Media MediaItem `json:"media"`
 }
 
-// PresignedUpload 동영상 업로드이면 poster_upload가 함께 온다.
+// PresignedUpload 포스터를 요청한 동영상의 업로드 응답에 poster_upload가 포함된다.
 type PresignedUpload struct {
 	ExpiresAt time.Time         `json:"expires_at"`
 	Headers   map[string]string `json:"headers"`

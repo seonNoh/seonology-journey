@@ -239,7 +239,7 @@ func (unavailableProvider) GetObjectBytes(_ context.Context, _ string, _ *ports.
 	return zero, domain.ErrProviderUnavailable
 }
 
-func (unavailableProvider) GetObjectContent(context.Context, string, int64) (ports.ObjectContent, error) {
+func (unavailableProvider) GetObjectContent(context.Context, string, *ports.ByteRange, int64) (ports.ObjectContent, error) {
 	return ports.ObjectContent{}, domain.ErrProviderUnavailable
 }
 

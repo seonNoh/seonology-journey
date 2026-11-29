@@ -43,7 +43,7 @@ func loadConfig() (config, error) {
 		},
 		AdminSubs:  setOf(os.Getenv("JOURNEY_ALLOWED_ADMIN_SUBS")),
 		Origins:    setOf(env("JOURNEY_ALLOWED_ORIGINS", "https://journey.seonology.com")),
-		UploadMIME: setOf(env("JOURNEY_UPLOAD_MIME_TYPES", "image/jpeg,image/png,video/mp4,video/webm,application/pdf")),
+		UploadMIME: setOf(env("JOURNEY_UPLOAD_MIME_TYPES", "image/jpeg,image/png,video/mp4,video/webm,video/quicktime,application/pdf")),
 	}
 	for pattern := range setOf(env("JOURNEY_WS_ORIGIN_PATTERNS", "journey.seonology.com")) {
 		cfg.WSOriginPatterns = append(cfg.WSOriginPatterns, pattern)

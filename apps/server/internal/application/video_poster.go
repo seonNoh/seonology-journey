@@ -11,13 +11,16 @@ import (
 )
 
 const (
-	maxPosterBytes = 2 << 20
-	posterByteSize = "poster-byte-size"
-	posterMIMEType = "poster-mime-type"
+	maxPosterBytes     = 2 << 20
+	posterByteSize     = "poster-byte-size"
+	posterMIMEType     = "poster-mime-type"
+	posterModeMetadata = "poster-mode"
+	posterRequired     = "required"
+	posterOmitted      = "omitted"
 )
 
-func validatePoster(poster *ports.PosterUploadInput) error {
-	if poster == nil || poster.ByteSize < 1 || poster.ByteSize > maxPosterBytes ||
+func validatePoster(poster ports.PosterUploadInput) error {
+	if poster.ByteSize < 1 || poster.ByteSize > maxPosterBytes ||
 		(poster.MIMEType != "image/jpeg" && poster.MIMEType != "image/webp") {
 		return domain.ErrValidation
 	}
@@ -38,13 +41,13 @@ func (s *Service) presignVideoPoster(ctx context.Context, prefix string, poster 
 }
 
 func (s *Service) readVideoPoster(ctx context.Context, key string) (image.Image, error) {
-	content, err := s.Storage.GetObjectContent(ctx, key, maxPosterBytes)
+	content, err := s.Storage.GetObjectContent(ctx, key, nil, maxPosterBytes)
 	if err := s.recordProvider("storage", err); err != nil {
 		return nil, providerError(err)
 	}
 	size, err := strconv.ParseInt(content.Metadata[posterByteSize], 10, 64)
 	declared := ports.PosterUploadInput{MIMEType: content.Metadata[posterMIMEType], ByteSize: size}
-	if err != nil || validatePoster(&declared) != nil || int64(len(content.Bytes)) != declared.ByteSize ||
+	if err != nil || validatePoster(declared) != nil || int64(len(content.Bytes)) != declared.ByteSize ||
 		content.MIMEType != declared.MIMEType || http.DetectContentType(content.Bytes) != declared.MIMEType {
 		return nil, domain.ErrValidation
 	}

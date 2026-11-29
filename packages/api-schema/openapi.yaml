@@ -2702,7 +2702,7 @@ components:
           minimum: 1
         poster:
           $ref: '#/components/schemas/PosterUploadRequest'
-      description: media_type이 video이면 poster가 필수이고, 다른 종류에서는 보내지 않는다.
+      description: 동영상은 poster를 보낼 수 있다. 다른 종류에서는 poster를 보내지 않는다. 포스터가 없는 동영상은 썸네일 없이 등록된다.
     PosterUploadRequest:
       type: object
       required:
@@ -2746,7 +2746,7 @@ components:
           format: date-time
         poster_upload:
           $ref: '#/components/schemas/PosterUpload'
-      description: 동영상 업로드이면 poster_upload가 함께 온다.
+      description: 포스터를 요청한 동영상의 업로드 응답에 poster_upload가 포함된다.
     PosterUpload:
       type: object
       required:
@@ -2810,7 +2810,7 @@ components:
           minimum: 1
         poster_object_key:
           type: string
-          description: media_type이 video이면 필수이다. presign 응답의 poster_upload.object_key를 그대로 보낸다.
+          description: presign 때 포스터를 요청한 동영상이면 필수이다. presign 응답의 poster_upload.object_key를 그대로 보낸다.
     Expense:
       type: object
       required:

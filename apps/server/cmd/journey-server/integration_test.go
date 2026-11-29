@@ -137,11 +137,20 @@ func newS3(endpoint, user, password string) (s3Storage, error) {
 }
 
 func (s s3Storage) PresignUpload(ctx context.Context, req ports.ObjectUpload) (ports.SignedURL, error) {
-	u, err := s.client.PresignedPutObject(ctx, bucket, req.Key, req.TTL)
+	headers := make(map[string]string, len(req.Metadata)+1)
+	headers["Content-Type"] = req.MIMEType
+	signedHeaders := make(http.Header, len(headers))
+	signedHeaders.Set("Content-Type", req.MIMEType)
+	for name, value := range req.Metadata {
+		header := "X-Amz-Meta-" + name
+		headers[header] = value
+		signedHeaders.Set(header, value)
+	}
+	u, err := s.client.PresignHeader(ctx, http.MethodPut, bucket, req.Key, req.TTL, nil, signedHeaders)
 	if err != nil {
 		return ports.SignedURL{}, err
 	}
-	return ports.SignedURL{URL: u.String(), Headers: map[string]string{"Content-Type": req.MIMEType}, ExpiresAt: time.Now().UTC().Add(req.TTL)}, nil
+	return ports.SignedURL{URL: u.String(), Headers: headers, ExpiresAt: time.Now().UTC().Add(req.TTL)}, nil
 }
 func (s s3Storage) PresignDownload(ctx context.Context, key string, ttl time.Duration) (ports.SignedURL, error) {
 	u, err := s.client.PresignedGetObject(ctx, bucket, key, ttl, url.Values{})
@@ -164,24 +173,34 @@ func (s s3Storage) GetObjectBytes(ctx context.Context, key string, r *ports.Byte
 	defer func() { _ = object.Close() }()
 	return io.ReadAll(object)
 }
-func (s s3Storage) GetObjectContent(ctx context.Context, key string, maxBytes int64) (ports.ObjectContent, error) {
-	object, err := s.client.GetObject(ctx, bucket, key, minio.GetObjectOptions{})
+func (s s3Storage) GetObjectContent(ctx context.Context, key string, r *ports.ByteRange, maxBytes int64) (ports.ObjectContent, error) {
+	opts := minio.GetObjectOptions{}
+	if r != nil {
+		if err := opts.SetRange(r.Start, r.End); err != nil {
+			return ports.ObjectContent{}, err
+		}
+	}
+	object, err := s.client.GetObject(ctx, bucket, key, opts)
 	if err != nil {
 		return ports.ObjectContent{}, err
 	}
 	defer func() { _ = object.Close() }()
-	info, err := object.Stat()
+	// Reading first preserves the range and caches its response metadata.
+	data, err := io.ReadAll(io.LimitReader(object, maxBytes+1))
 	if minio.ToErrorResponse(err).Code == "NoSuchKey" {
 		return ports.ObjectContent{}, domain.ErrNotFound
 	}
 	if err != nil {
 		return ports.ObjectContent{}, err
 	}
-	data, err := io.ReadAll(io.LimitReader(object, maxBytes+1))
 	if int64(len(data)) > maxBytes {
 		return ports.ObjectContent{}, domain.ErrValidation
 	}
-	return ports.ObjectContent{Bytes: data, MIMEType: info.ContentType, Metadata: info.UserMetadata}, err
+	info, err := object.Stat()
+	if err != nil {
+		return ports.ObjectContent{}, err
+	}
+	return ports.ObjectContent{Bytes: data, MIMEType: info.ContentType, Metadata: info.UserMetadata}, nil
 }
 
 func (s s3Storage) PutObject(ctx context.Context, key, mime string, data io.Reader) error {
