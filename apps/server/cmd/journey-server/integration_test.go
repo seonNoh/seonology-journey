@@ -33,6 +33,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 	"github.com/testcontainers/testcontainers-go"
@@ -68,7 +69,9 @@ func startPostgres(t *testing.T, ctx context.Context) string {
 			HostConfigModifier: func(config *container.HostConfig) {
 				config.PortBindings = nat.PortMap{"5432/tcp": {{HostIP: "127.0.0.1"}}}
 			},
-			WaitingFor: wait.ForListeningPort("5432/tcp"),
+			WaitingFor: wait.ForSQL("5432/tcp", "pgx", func(host string, port nat.Port) string {
+				return "postgres://postgres@" + net.JoinHostPort(host, port.Port()) + "/postgres?sslmode=disable"
+			}),
 		}, Started: true,
 	})
 	must(t, err)
@@ -180,22 +183,36 @@ func TestServerProcess(t *testing.T) {
 	}
 	cfg, err := loadConfig()
 	must(t, err)
-	storage, err := newS3(os.Getenv("JOURNEY_TEST_S3_ENDPOINT"), os.Getenv("JOURNEY_TEST_S3_USER"), os.Getenv("JOURNEY_TEST_S3_PASSWORD"))
-	must(t, err)
+	var override func(*application.Providers)
+	if endpoint := os.Getenv("JOURNEY_TEST_S3_ENDPOINT"); endpoint != "" {
+		storage, err := newS3(endpoint, os.Getenv("JOURNEY_TEST_S3_USER"), os.Getenv("JOURNEY_TEST_S3_PASSWORD"))
+		must(t, err)
+		override = func(p *application.Providers) { p.Storage = storage }
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	must(t, run(ctx, cfg, slog.New(slog.NewJSONHandler(os.Stdout, nil)), func(p *application.Providers) { p.Storage = storage }))
+	must(t, run(ctx, cfg, slog.New(slog.NewJSONHandler(os.Stdout, nil)), override))
 }
 
-func launchServer(t *testing.T, ctx context.Context, dsn, issuer string, fixture minioFixture) (string, string) {
+func launchServer(t *testing.T, ctx context.Context, dsn, issuer string, fixture minioFixture, settings ...string) (string, string) {
 	t.Helper()
 	web, metrics := freePort(t), freePort(t)
 	binary, err := os.Executable()
 	must(t, err)
-	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestServerProcess$")
-	cmd.Env = append(os.Environ(), "JOURNEY_TEST_SERVER_PROCESS=1", "JOURNEY_DATABASE_URL="+dsn, "JOURNEY_ISSUER_URL="+issuer,
+	useProduction := fixture.endpoint == "" && os.Getenv("JOURNEY_TEST_SERVER_BINARY") != ""
+	args := []string{"-test.run=^TestServerProcess$"}
+	if useProduction {
+		binary, args = os.Getenv("JOURNEY_TEST_SERVER_BINARY"), nil
+	}
+	cmd := exec.CommandContext(ctx, binary, args...)
+	environment := os.Environ()
+	if fixture.endpoint == "" {
+		environment = slices.DeleteFunc(environment, func(value string) bool { return strings.HasPrefix(value, "JOURNEY_") })
+	}
+	cmd.Env = append(environment, "JOURNEY_TEST_SERVER_PROCESS=1", "JOURNEY_DATABASE_URL="+dsn, "JOURNEY_ISSUER_URL="+issuer,
 		"JOURNEY_ALLOWED_ADMIN_SUBS=admin-1,admin-2", "JOURNEY_HTTP_ADDR="+web, "JOURNEY_METRICS_ADDR="+metrics,
 		"JOURNEY_TEST_S3_ENDPOINT="+fixture.endpoint, "JOURNEY_TEST_S3_USER="+fixture.user, "JOURNEY_TEST_S3_PASSWORD="+fixture.password)
+	cmd.Env = append(cmd.Env, settings...)
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs
 	must(t, cmd.Start())
@@ -277,6 +294,11 @@ type apiClient struct {
 
 func (api apiClient) request(method, path string, in any, status int, out any) {
 	api.t.Helper()
+	api.requestWithLanguage(method, path, in, status, out, "")
+}
+
+func (api apiClient) requestWithLanguage(method, path string, in any, status int, out any, language string) {
+	api.t.Helper()
 	var body io.Reader
 	if in != nil {
 		data, err := json.Marshal(in)
@@ -287,6 +309,9 @@ func (api apiClient) request(method, path string, in any, status int, out any) {
 	must(api.t, err)
 	req.Header.Set("Authorization", "Bearer "+api.token)
 	req.Header.Set("Content-Type", "application/json")
+	if language != "" {
+		req.Header.Set("Accept-Language", language)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	must(api.t, err)
 	defer func() { _ = resp.Body.Close() }()

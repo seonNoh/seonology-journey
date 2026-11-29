@@ -111,11 +111,19 @@ func (a *GoogleCalendarV3Adapter) DecryptRefreshToken(encrypted []byte) (string,
 }
 
 func (a *GoogleCalendarV3Adapter) AuthorizationURL(state string) (string, error) {
+	return a.AuthorizationURLWithChallenge(state, "")
+}
+
+func (a *GoogleCalendarV3Adapter) AuthorizationURLWithChallenge(state, challenge string) (string, error) {
 	if state == "" {
 		return "", domain.ErrValidation
 	}
 	q := url.Values{"client_id": {a.clientID}, "redirect_uri": {RedirectURI}, "response_type": {"code"}, "scope": {EventsScope + " " + CalendarListScope},
 		"access_type": {"offline"}, "prompt": {"consent"}, "state": {state}}
+	if challenge != "" {
+		q.Set("code_challenge", challenge)
+		q.Set("code_challenge_method", "S256")
+	}
 	return "https://accounts.google.com/o/oauth2/v2/auth?" + q.Encode(), nil
 }
 
@@ -125,10 +133,17 @@ type tokenResponse struct {
 }
 
 func (a *GoogleCalendarV3Adapter) ExchangeCode(ctx context.Context, code string) (ports.CalendarCredentials, error) {
+	return a.ExchangeCodeWithVerifier(ctx, code, "")
+}
+
+func (a *GoogleCalendarV3Adapter) ExchangeCodeWithVerifier(ctx context.Context, code, verifier string) (ports.CalendarCredentials, error) {
 	if code == "" {
 		return ports.CalendarCredentials{}, domain.ErrValidation
 	}
 	q := url.Values{"code": {code}, "redirect_uri": {RedirectURI}, "grant_type": {"authorization_code"}}
+	if verifier != "" {
+		q.Set("code_verifier", verifier)
+	}
 	token, err := a.token(ctx, q)
 	if err != nil {
 		return ports.CalendarCredentials{}, err
@@ -219,6 +234,13 @@ func (a *GoogleCalendarV3Adapter) event(card domain.PlanCard) (eventInput, error
 		}
 		start = start.In(location)
 	}
+	if card.EndAt == nil && !card.AllDay {
+		if lodging, ok := card.Details.(*domain.LodgingDetails); ok && lodging != nil && lodging.CheckInTime != nil {
+			if clock, err := time.Parse("15:04", *lodging.CheckInTime); err == nil {
+				start = time.Date(start.Year(), start.Month(), start.Day(), clock.Hour(), clock.Minute(), 0, 0, start.Location())
+			}
+		}
+	}
 	var end time.Time
 	switch {
 	case card.EndAt != nil:
@@ -227,6 +249,9 @@ func (a *GoogleCalendarV3Adapter) event(card domain.PlanCard) (eventInput, error
 		end = start.AddDate(0, 0, 1)
 	default:
 		duration := a.defaultDurations[card.Category]
+		if transit, ok := card.Details.(*domain.TransitDetails); ok && transit != nil {
+			duration = transitDuration(transit, duration)
+		}
 		if duration <= 0 {
 			return input, ErrNotConfigured
 		}
@@ -274,7 +299,7 @@ func defaultAlarms(card domain.PlanCard) []int {
 			switch *details.Mode {
 			case domain.TransitFlight:
 				return []int{180}
-			case domain.TransitRail, domain.TransitShinkansen:
+			case domain.TransitRail, domain.TransitShinkansen, domain.TransitSubway:
 				return []int{60}
 			}
 		}
@@ -372,4 +397,33 @@ func (a *GoogleCalendarV3Adapter) ListCalendars(ctx context.Context, credentials
 	}
 	result.Items, result.NextCursor = out.Items, shared.Text(out.NextPageToken)
 	return result, nil
+}
+
+func (a *GoogleCalendarV3Adapter) PrimaryAccount(ctx context.Context, credentials ports.CalendarCredentials) (string, error) {
+	var entry struct {
+		ID string
+	}
+	err := a.authorized(ctx, credentials, http.MethodGet, "/calendar/v3/users/me/calendarList/primary", nil, nil, nil, &entry)
+	if err == nil && entry.ID == "" {
+		err = shared.ErrUnavailable
+	}
+	return entry.ID, err
+}
+
+func transitDuration(details *domain.TransitDetails, fallback time.Duration) time.Duration {
+	for _, minutes := range []*int{details.DurationMin, details.WalkingDurationMin} {
+		if minutes != nil && *minutes > 0 {
+			return time.Duration(*minutes) * time.Minute
+		}
+	}
+	var total time.Duration
+	for _, segment := range details.Segments {
+		if segment.DurationMin != nil && *segment.DurationMin > 0 {
+			total += time.Duration(*segment.DurationMin) * time.Minute
+		}
+	}
+	if total > 0 {
+		return total
+	}
+	return fallback
 }

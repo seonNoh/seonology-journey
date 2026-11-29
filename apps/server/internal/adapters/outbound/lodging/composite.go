@@ -265,7 +265,11 @@ func NewGooglePlacesLodgingAdapter(cfg GooglePlacesLodgingConfig, google *places
 	return &GooglePlacesLodgingAdapter{cfg, google}, nil
 }
 func (a *GooglePlacesLodgingAdapter) SearchLodging(ctx context.Context, q ports.PlaceSearchQuery) (ports.Page[domain.LodgingCandidate], error) {
-	out, err := a.places.SearchLodgingPlaces(ctx, q, a.cfg.LanguageCode)
+	language := q.Language
+	if language == "" {
+		language = a.cfg.LanguageCode
+	}
+	out, err := a.places.SearchLodgingPlaces(ctx, q, language)
 	page := ports.Page[domain.LodgingCandidate]{Items: make([]domain.LodgingCandidate, 0, len(out.Items)), NextCursor: out.NextCursor}
 	for _, place := range out.Items {
 		page.Items = append(page.Items, domain.LodgingCandidate{Place: place})

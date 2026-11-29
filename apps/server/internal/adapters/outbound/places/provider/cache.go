@@ -15,6 +15,7 @@ import (
 type Cache struct {
 	Repository ports.ProviderCacheRepository
 	Now        func() time.Time
+	Observe    func(provider, outcome string)
 }
 
 func (c Cache) Time() time.Time {
@@ -48,7 +49,13 @@ func CachedUntil[T any](ctx context.Context, cache Cache, name, operation string
 		return result, err
 	}
 	if err == nil && now.Before(entry.ExpiresAt) && json.Unmarshal(entry.Payload, &result) == nil {
+		if cache.Observe != nil {
+			cache.Observe(name, "cache_hit")
+		}
 		return result, nil
+	}
+	if cache.Observe != nil {
+		cache.Observe(name, "cache_miss")
 	}
 	result, err = load()
 	if err != nil {

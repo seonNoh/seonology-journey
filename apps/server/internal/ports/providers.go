@@ -108,6 +108,7 @@ type TransitSearchQuery struct {
 type PlaceSearchQuery struct {
 	PageRequest
 	Query       string
+	Language    string
 	CountryCode *domain.CountryCode
 }
 
@@ -125,8 +126,9 @@ type RealtimeStatus struct {
 }
 
 type Document struct {
-	MIMEType string
-	Body     io.Reader
+	MIMEType  string
+	ObjectKey string
+	Body      io.Reader
 }
 
 type PhotoAnalysis struct {
@@ -135,6 +137,8 @@ type PhotoAnalysis struct {
 	Caption string
 	Score   float32
 }
+
+const AlbumCurationMaxPhotos = 1000
 
 type AlbumCurationRequest struct {
 	TripID domain.ID
@@ -150,6 +154,7 @@ type AlbumCurationResult struct {
 	Status         domain.OutboxStatus
 	HighlightIDs   []domain.ID
 	CoverCandidate *domain.ID
+	FailedMediaIDs []domain.ID
 }
 
 type CalendarCredentials struct {
@@ -187,4 +192,9 @@ type PushMessage struct {
 	Title string
 	Body  string
 	Data  map[string]string
+}
+
+type CalendarTransitionEvent struct {
+	TripID  domain.ID
+	Mapping domain.CalendarEventMapping
 }

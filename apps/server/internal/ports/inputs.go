@@ -66,6 +66,7 @@ type CardCreateInput struct {
 	PlaceName        *string
 	PlaceNameLocal   *string
 	Address          *string
+	Phone            *string
 	Geom             *domain.Point
 	GeofenceRadiusM  *int
 	ExternalProvider *string
@@ -95,6 +96,7 @@ type CardPatchInput struct {
 	PlaceName        PatchField[string]
 	PlaceNameLocal   PatchField[string]
 	Address          PatchField[string]
+	Phone            PatchField[string]
 	Geom             PatchField[domain.Point]
 	GeofenceRadiusM  *int
 	ExternalProvider PatchField[string]

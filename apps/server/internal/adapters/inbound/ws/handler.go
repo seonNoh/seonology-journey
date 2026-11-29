@@ -16,11 +16,13 @@ import (
 )
 
 type Handler struct {
-	Auth    *api.Authenticator
-	Hub     *Hub
-	Origins map[string]bool
-	Context context.Context
-	Here    ports.ContextUseCase
+	Auth         *api.Authenticator
+	Hub          *Hub
+	Origins      map[string]bool
+	Context      context.Context
+	Here         ports.ContextUseCase
+	Alert        func(context.Context, string, domain.ID, domain.ContextAlert) error
+	PushSessions ports.PushDeviceRepository
 }
 
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +49,18 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, err)
 		return
 	}
+	var device *domain.ID
+	if raw := r.URL.Query().Get("deviceId"); raw != "" && h.PushSessions != nil {
+		id, err := domain.ParseID(raw)
+		if err == nil {
+			_, err = h.PushSessions.GetDevice(r.Context(), user.Sub, id)
+		}
+		if err != nil {
+			api.WriteError(w, r, err)
+			return
+		}
+		device = &id
+	}
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"bearer"}, InsecureSkipVerify: true})
 	if err != nil {
 		return
@@ -61,6 +75,17 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id, err := h.Hub.join(ctx, trip, c)
 	if err != nil {
 		return
+	}
+	if device != nil {
+		if err := h.PushSessions.SetPushSession(ctx, user.Sub, *device, id, time.Now().Add(2*heartbeat)); err != nil {
+			h.Hub.remove(trip, id)
+			return
+		}
+		defer func() {
+			cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = h.PushSessions.DeletePushSession(cleanup, *device, id)
+		}()
 	}
 	defer func() {
 		h.Hub.remove(trip, id)
@@ -87,6 +112,9 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case <-ping.C:
 			pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			err := conn.Ping(pingCtx)
+			if err == nil && device != nil {
+				err = h.PushSessions.SetPushSession(pingCtx, user.Sub, *device, id, time.Now().Add(2*heartbeat))
+			}
 			cancel()
 			if err != nil {
 				return
@@ -146,6 +174,9 @@ func (h Handler) contextAlerts(ctx context.Context, trip domain.ID, c *client, p
 		data, err := api.EncodeEvent(domain.TripEvent{Type: domain.EventContextAlert, Data: alert, SentAt: time.Now().UTC()})
 		if err == nil {
 			h.Hub.deliver(c, data)
+		}
+		if h.Alert != nil && h.Alert(ctx, c.user.Sub, trip, alert) != nil {
+			h.Hub.log.Warn("context push enqueue failed")
 		}
 	}
 	if result.NextDeparture != nil {

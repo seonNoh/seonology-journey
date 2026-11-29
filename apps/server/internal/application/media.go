@@ -210,7 +210,7 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 		}
 		if media.MediaType == domain.MediaPhoto {
 			key := media.ID.String()
-			if err := s.enqueue(ctx, mediaAnalysisJob, &key, media.ID); err != nil {
+			if err := s.enqueue(ctx, &tripID, mediaAnalysisJob, &key, media.ID); err != nil {
 				return err
 			}
 		}
@@ -371,7 +371,7 @@ func (s *Service) DeleteMedia(ctx context.Context, _ string, id domain.ID) error
 			}
 		}
 		key := "delete:" + id.String()
-		if err := s.enqueue(ctx, mediaDeleteJob, &key, keys); err != nil {
+		if err := s.enqueue(ctx, item.TripID, mediaDeleteJob, &key, keys); err != nil {
 			return err
 		}
 		return s.Media.Delete(ctx, id)

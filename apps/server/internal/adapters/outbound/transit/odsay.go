@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -181,6 +182,7 @@ type odsayPath struct {
 	Info struct {
 		MapObj                                            string
 		TotalTime                                         int
+		TotalDistance                                     *float64
 		Payment, TotalPayment                             *int64
 		BusTransitCount, SubwayTransitCount, TransitCount int
 	}
@@ -294,6 +296,9 @@ func (a *ODsayTransitAdapter) path(ctx context.Context, start, end domain.Point,
 
 func (a *ODsayTransitAdapter) mapRoute(ctx context.Context, p odsayPath, intercity bool) (odsayMappedRoute, error) {
 	out := odsayMappedRoute{ODsayRoute: ODsayRoute{TransitRoute: domain.TransitRoute{Provider: odsayProvider, DurationMin: shared.Ptr(p.Info.TotalTime)}}}
+	if meters := p.Info.TotalDistance; meters != nil && *meters >= 0 && *meters <= math.MaxInt32 {
+		out.DistanceM = shared.Ptr(int(math.Round(*meters)))
+	}
 	fare := p.Info.Payment
 	out.boardings = p.Info.BusTransitCount + p.Info.SubwayTransitCount
 	if intercity {
@@ -392,6 +397,7 @@ func (a *ODsayTransitAdapter) connect(ctx context.Context, q ports.TransitSearch
 	middle.TotalFare = sumValues(before.TotalFare, middle.TotalFare, after.TotalFare)
 	// ODsay does not supply geometry for the intercity part. Keep each local shape
 	// on its own segment so a line is not drawn straight between cities.
+	middle.DistanceM = sumValues(before.DistanceM, middle.DistanceM, after.DistanceM)
 	middle.Polyline = nil
 	middle.ConnectorPolylines = [2]*string{before.Polyline, after.Polyline}
 	return middle, nil
@@ -413,7 +419,7 @@ func sumValues[T ~int | ~int64](values ...*T) *T {
 
 func (a *ODsayTransitAdapter) connector(ctx context.Context, q ports.TransitSearchQuery, start, end domain.Point) (odsayMappedRoute, error) {
 	if start == end {
-		return odsayMappedRoute{ODsayRoute: ODsayRoute{TransitRoute: domain.TransitRoute{DurationMin: shared.Ptr(0)}, TotalFare: shared.Ptr(domain.Amount(0))}}, nil
+		return odsayMappedRoute{ODsayRoute: ODsayRoute{TransitRoute: domain.TransitRoute{DurationMin: shared.Ptr(0), DistanceM: shared.Ptr(0)}, TotalFare: shared.Ptr(domain.Amount(0))}}, nil
 	}
 	res, err := a.path(ctx, start, end, "0", nil)
 	if errors.Is(err, ErrShortDistance) {

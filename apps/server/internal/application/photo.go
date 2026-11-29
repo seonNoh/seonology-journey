@@ -47,6 +47,38 @@ func jpegEXIF(data []byte) []byte {
 	return nil
 }
 
+func photoEXIF(data []byte) []byte {
+	switch {
+	case len(data) >= 8 && string(data[:8]) == "\x89PNG\r\n\x1a\n":
+		for chunks := data[8:]; len(chunks) >= 12; {
+			size := uint64(binary.BigEndian.Uint32(chunks[:4]))
+			if size > uint64(len(chunks)-12) {
+				break
+			}
+			end := 8 + int(size)
+			if string(chunks[4:8]) == "eXIf" {
+				return chunks[8:end]
+			}
+			chunks = chunks[end+4:]
+		}
+	case len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP":
+		for chunks := data[12:]; len(chunks) >= 8; {
+			size := uint64(binary.LittleEndian.Uint32(chunks[4:8]))
+			padded := size + size%2
+			if padded > uint64(len(chunks)-8) {
+				break
+			}
+			if string(chunks[:4]) == "EXIF" {
+				return bytes.TrimPrefix(chunks[8:8+int(size)], []byte("Exif\x00\x00"))
+			}
+			chunks = chunks[8+int(padded):]
+		}
+	default:
+		return jpegEXIF(data)
+	}
+	return nil
+}
+
 type exifReader struct {
 	raw   []byte
 	order binary.ByteOrder
@@ -123,7 +155,7 @@ func (r exifReader) degrees(rationals []byte, sign string) float64 {
 func exifString(raw []byte) string { return strings.TrimRight(string(raw), "\x00") }
 
 func extractPhotoMetadata(media *domain.MediaItem, header []byte, location *time.Location) int {
-	raw := jpegEXIF(header)
+	raw := photoEXIF(header)
 	if len(raw) < 8 {
 		return 1
 	}

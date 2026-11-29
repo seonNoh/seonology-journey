@@ -29,11 +29,17 @@ type PresenceReader interface {
 }
 
 type CalendarJobs interface {
+	LockCalendarTransitions(context.Context) error
+	LockCalendarSync(context.Context) error
+	ListCalendarConnections(context.Context) ([]domain.CalendarConnection, error)
+	ListCalendarEvents(context.Context, string) ([]ports.CalendarTransitionEvent, error)
+	CalendarTransitionPending(context.Context, domain.ID) (bool, error)
 	LockCalendarCard(context.Context, domain.ID) error
 	UpdateCalendarSettings(context.Context, string, ports.CalendarPatchInput, time.Time) (domain.CalendarConnection, error)
 }
 
 type CalendarOAuth interface {
+	Authorize(context.Context, string) (string, error)
 	// Exchange verifies state for the authenticated subject before exchanging the code.
 	Exchange(context.Context, string, ports.CalendarConnectInput) (email, refreshToken string, err error)
 }
@@ -51,6 +57,9 @@ type Repositories struct {
 	CalendarJobs        CalendarJobs
 	Cache               ports.ProviderCacheRepository
 	Outbox              ports.OutboxRepository
+	JobFailures         JobFailures
+	PushDevices         ports.PushDeviceRepository
+	Highlights          HighlightRepository
 	Tx                  ports.TxManager
 	TripLocker          TripLocker
 	PhotoMatcher        PhotoMatcher
@@ -69,6 +78,7 @@ type Providers struct {
 	OAuth     CalendarOAuth
 	Storage   ports.StoragePort
 	Events    ports.NotificationPort
+	Push      ports.PushDelivery
 }
 
 type Config struct {
@@ -151,7 +161,7 @@ func (s *Service) GetMe(ctx context.Context, sub string) (ports.Me, error) {
 	return me, nil
 }
 
-func (s *Service) enqueue(ctx context.Context, jobType string, key *string, payload any) error {
+func (s *Service) enqueue(ctx context.Context, trip *domain.ID, jobType string, key *string, payload any) error {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return err
@@ -161,8 +171,8 @@ func (s *Service) enqueue(ctx context.Context, jobType string, key *string, payl
 		return err
 	}
 	at := now()
-	return s.Outbox.Enqueue(ctx, domain.OutboxJob{ID: id, JobType: jobType, DedupKey: key, Payload: data,
-		Status: domain.OutboxQueued, MaxAttempts: 5, NextRunAt: at, CreatedAt: at, UpdatedAt: at})
+	return s.Outbox.Enqueue(ctx, domain.OutboxJob{ID: id, TripID: trip, JobType: jobType, DedupKey: key, Payload: data,
+		Status: domain.OutboxQueued, MaxAttempts: 6, NextRunAt: at, CreatedAt: at, UpdatedAt: at})
 }
 
 func (s *Service) broadcast(ctx context.Context, tripID domain.ID, kind domain.TripEventType, value domain.TripEventData) error {

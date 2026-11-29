@@ -136,6 +136,7 @@ func cardCreateInput(body gen.PlanCardCreateRequest) (ports.CardCreateInput, err
 		PlaceName:        mapPatch(body.PlaceName, identity[string]).Value,
 		PlaceNameLocal:   mapPatch(body.PlaceNameLocal, identity[string]).Value,
 		Address:          mapPatch(body.Address, identity[string]).Value,
+		Phone:            mapPatch(body.Phone, identity[string]).Value,
 		Geom:             mapPatch(body.Geom, func(value gen.Coordinates) domain.Point { return domain.Point(value) }).Value,
 		GeofenceRadiusM:  body.GeofenceRadiusM,
 		ExternalProvider: mapPatch(body.ExternalProvider, identity[string]).Value,
@@ -175,6 +176,7 @@ func cardPatchInput(body gen.PlanCardPatchRequest) (ports.CardPatchInput, error)
 		PlaceName:        mapPatch(body.PlaceName, identity[string]),
 		PlaceNameLocal:   mapPatch(body.PlaceNameLocal, identity[string]),
 		Address:          mapPatch(body.Address, identity[string]),
+		Phone:            mapPatch(body.Phone, identity[string]),
 		Geom:             mapPatch(body.Geom, func(value gen.Coordinates) domain.Point { return domain.Point(value) }),
 		GeofenceRadiusM:  body.GeofenceRadiusM,
 		ExternalProvider: mapPatch(body.ExternalProvider, identity[string]),
@@ -281,12 +283,11 @@ func mediaUploadInput(body gen.PresignUploadRequest) ports.MediaUploadInput {
 }
 
 func calendarConnectInput(body gen.CalendarConnectRequest) ports.CalendarConnectInput {
-
-	return ports.CalendarConnectInput{
-		Code:        body.Code,
-		State:       body.State,
-		RedirectURI: body.RedirectUri,
+	input := ports.CalendarConnectInput{Code: body.Code, State: body.State}
+	if body.RedirectUri != nil {
+		input.RedirectURI = *body.RedirectUri
 	}
+	return input
 }
 
 func calendarPatchInput(body gen.CalendarPatchRequest) ports.CalendarPatchInput {

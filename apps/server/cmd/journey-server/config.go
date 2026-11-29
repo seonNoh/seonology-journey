@@ -21,22 +21,23 @@ type config struct {
 	JSONLimit             int64
 	UploadLimit           int64
 	UploadMIME            map[string]bool
-	CalendarRedirectURI   string
 	CalendarEncryptionKey []byte
+	CalendarStateKey      []byte
+	ProviderEnv           providerEnvironment
 }
 
 func loadConfig() (config, error) {
 	issuer := strings.TrimRight(env("JOURNEY_ISSUER_URL", "https://auth.seonology.com/realms/seonology-journey"), "/")
 	cfg := config{
+		ProviderEnv: providerEnv,
 		DatabaseURL: os.Getenv("JOURNEY_DATABASE_URL"),
 		HTTPAddr:    env("JOURNEY_HTTP_ADDR", ":8080"),
 		MetricsAddr: env("JOURNEY_METRICS_ADDR", ":9090"),
 		Issuer:      issuer, JWKSURL: env("JOURNEY_JWKS_URL", issuer+"/protocol/openid-connect/certs"),
-		Audiences:           []string{env("JOURNEY_WEB_CLIENT_ID", "journey-web"), env("JOURNEY_ANDROID_CLIENT_ID", "journey-android")},
-		AdminSubs:           setOf(os.Getenv("JOURNEY_ALLOWED_ADMIN_SUBS")),
-		Origins:             setOf(env("JOURNEY_ALLOWED_ORIGINS", "https://journey.seonology.com")),
-		UploadMIME:          setOf(env("JOURNEY_UPLOAD_MIME_TYPES", "image/jpeg,image/png,video/mp4,video/webm,application/pdf")),
-		CalendarRedirectURI: env("JOURNEY_CALENDAR_REDIRECT_URI", "https://journey.seonology.com/settings/calendar/callback"),
+		Audiences:  []string{env("JOURNEY_WEB_CLIENT_ID", "journey-web"), env("JOURNEY_ANDROID_CLIENT_ID", "journey-android")},
+		AdminSubs:  setOf(os.Getenv("JOURNEY_ALLOWED_ADMIN_SUBS")),
+		Origins:    setOf(env("JOURNEY_ALLOWED_ORIGINS", "https://journey.seonology.com")),
+		UploadMIME: setOf(env("JOURNEY_UPLOAD_MIME_TYPES", "image/jpeg,image/png,video/mp4,video/webm,application/pdf")),
 	}
 	if cfg.DatabaseURL == "" {
 		return config{}, errors.New("JOURNEY_DATABASE_URL")
@@ -64,6 +65,12 @@ func loadConfig() (config, error) {
 		cfg.CalendarEncryptionKey, err = base64.StdEncoding.DecodeString(raw)
 		if err != nil || len(cfg.CalendarEncryptionKey) != 32 {
 			return config{}, errors.New("JOURNEY_CALENDAR_TOKEN_ENC_KEY")
+		}
+	}
+	if raw := os.Getenv("JOURNEY_CALENDAR_STATE_KEY"); raw != "" {
+		cfg.CalendarStateKey, err = base64.StdEncoding.DecodeString(raw)
+		if err != nil || len(cfg.CalendarStateKey) < 32 {
+			return config{}, errors.New("JOURNEY_CALENDAR_STATE_KEY")
 		}
 	}
 	return cfg, nil

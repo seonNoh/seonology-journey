@@ -42,7 +42,7 @@ func TestRepositoryIntegration(t *testing.T) {
 	var owner bool
 	must(t, conn.QueryRow(ctx, "SELECT count(*) FROM journey_schema_migrations").Scan(&count))
 	must(t, conn.QueryRow(ctx, "SELECT rolsuper FROM pg_roles WHERE rolname=current_user").Scan(&owner))
-	if count != 2 || owner {
+	if count != 5 || owner {
 		t.Fatalf("migration count %d, superuser %t", count, owner)
 	}
 	r := stores[0]

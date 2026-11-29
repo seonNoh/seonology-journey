@@ -6,8 +6,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-
-	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
 )
 
 func main() {
@@ -19,7 +17,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, cfg, log, func(p *application.Providers) { configureProviders(cfg, p) }); err != nil {
+	if err := run(ctx, cfg, log, nil); err != nil {
 		log.Error("server stopped", "reason", err.Error())
 		os.Exit(1)
 	}

@@ -478,6 +478,125 @@ export interface paths {
     patch: operations['patchGoogleCalendar']
     trace?: never
   }
+  '/api/v1/integrations/google-calendar:authorize': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Google 캘린더 인증 주소 발급 */
+    post: operations['authorizeGoogleCalendar']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/jobs/failed': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 여정의 실패 작업 목록 */
+    get: operations['listFailedJobs']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/jobs/{jobId}/retry': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 여정의 실패 작업 재시도 */
+    post: operations['retryFailedJob']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/media/highlights': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 여정의 하이라이트 사진 목록 */
+    get: operations['listTripHighlights']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/push/devices': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** FCM 토큰 또는 Web Push 구독 등록 */
+    post: operations['registerPushDevice']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/push/devices/{deviceId}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** 기기 푸시 등록 삭제 */
+    delete: operations['deletePushDevice']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/push/vapid-public-key': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Web Push VAPID 공개키 조회 */
+    get: operations['getVAPIDPublicKey']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/healthz': {
     parameters: {
       query?: never
@@ -644,6 +763,7 @@ export interface components {
       /** Format: date-time */
       end_at?: string
       duration_min?: number
+      distance_m?: number
       transfer_count?: number
       /** Format: double */
       ic_card_fare?: number
@@ -695,6 +815,9 @@ export interface components {
       transfer_count?: number
       polyline?: string
       segments?: components['schemas']['TransitSegment'][]
+      duration_min?: number
+      walking_duration_min?: number
+      walking_distance_m?: number
       delay_status?: string
     }
     LodgingDetails: {
@@ -866,6 +989,7 @@ export interface components {
       place_name?: string | null
       place_name_local?: string | null
       address?: string | null
+      phone?: string | null
       geom?: components['schemas']['Coordinates'] | null
       geofence_radius_m: number
       external_provider?: string | null
@@ -905,6 +1029,7 @@ export interface components {
       place_name?: string | null
       place_name_local?: string | null
       address?: string | null
+      phone?: string | null
       geom?: components['schemas']['Coordinates'] | null
       geofence_radius_m?: number
       external_provider?: string | null
@@ -938,6 +1063,7 @@ export interface components {
       place_name?: string | null
       place_name_local?: string | null
       address?: string | null
+      phone?: string | null
       geom?: components['schemas']['Coordinates'] | null
       geofence_radius_m?: number
       external_provider?: string | null
@@ -1141,8 +1267,11 @@ export interface components {
     CalendarConnectRequest: {
       code: string
       state: string
-      /** Format: uri */
-      redirectUri: string
+      /**
+       * Format: uri
+       * @description Optional for older clients. If provided, must match the registered Journey callback.
+       */
+      redirectUri?: string
     }
     CalendarPatchRequest: {
       targetCalendarId?: string
@@ -1260,6 +1389,48 @@ export interface components {
       items: components['schemas']['Station'][]
       /** @description 마지막 페이지에는 null을 반환한다. */
       nextCursor: string | null
+    }
+    CalendarAuthorization: {
+      /** Format: uri */
+      authorizationUrl: string
+    }
+    FailedJob: {
+      id: components['schemas']['ID']
+      jobType: string
+      /** @enum {string} */
+      reason:
+        | 'PROVIDER_UNAVAILABLE'
+        | 'RATE_LIMITED'
+        | 'DEADLINE_EXCEEDED'
+        | 'VALIDATION_FAILED'
+        | 'WORKER_LEASE_EXPIRED'
+        | 'JOB_FAILED'
+      attempts: number
+      /** Format: date-time */
+      updatedAt: string
+    }
+    FailedJobPage: {
+      items: components['schemas']['FailedJob'][]
+      nextCursor: string | null
+    }
+    PushDeviceRequest: {
+      /** @enum {string} */
+      provider: 'fcm' | 'web_push'
+      /** @description FCM 등록 토큰 */
+      token?: string
+      /**
+       * Format: uri
+       * @description Web Push 구독 주소
+       */
+      endpoint?: string
+      p256dh?: string
+      auth?: string
+    }
+    PushDeviceRegistration: {
+      deviceId: components['schemas']['ID']
+    }
+    VAPIDPublicKey: {
+      publicKey: string
     }
     TransitRoutePage: {
       items: components['schemas']['TransitRoute'][]
@@ -1996,7 +2167,10 @@ export interface operations {
         /** @description 한 페이지에 요청할 항목 수 */
         limit?: components['parameters']['Limit']
       }
-      header?: never
+      header?: {
+        /** @description 한국어와 일본어를 지원한다. 기본값은 ko이다. */
+        'Accept-Language'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -2031,7 +2205,10 @@ export interface operations {
         /** @description 한 페이지에 요청할 항목 수 */
         limit?: components['parameters']['Limit']
       }
-      header?: never
+      header?: {
+        /** @description 한국어와 일본어를 지원한다. 기본값은 ko이다. */
+        'Accept-Language'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -2625,6 +2802,184 @@ export interface operations {
       503: components['responses']['ProviderUnavailable']
     }
   }
+  authorizeGoogleCalendar: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 인증 주소 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CalendarAuthorization']
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      503: components['responses']['ProviderUnavailable']
+    }
+  }
+  listFailedJobs: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path: {
+        tripId: components['parameters']['TripId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 실패 작업 목록 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FailedJobPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  retryFailedJob: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        tripId: components['parameters']['TripId']
+        jobId: components['schemas']['ID']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 재시도 접수 */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  listTripHighlights: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        tripId: components['parameters']['TripId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 선별 순서대로 정렬한 하이라이트 사진 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MediaItem'][]
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      503: components['responses']['ProviderUnavailable']
+    }
+  }
+  registerPushDevice: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PushDeviceRequest']
+      }
+    }
+    responses: {
+      /** @description 등록 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PushDeviceRegistration']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+    }
+  }
+  deletePushDevice: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        deviceId: components['schemas']['ID']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 삭제 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  getVAPIDPublicKey: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description VAPID 공개키 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VAPIDPublicKey']
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      503: components['responses']['ProviderUnavailable']
+    }
+  }
   getHealth: {
     parameters: {
       query?: never
@@ -2699,7 +3054,10 @@ export interface operations {
   }
   openTripRoom: {
     parameters: {
-      query?: never
+      query?: {
+        /** @description 현재 기기의 푸시 등록 ID */
+        deviceId?: components['schemas']['ID']
+      }
       header?: never
       path: {
         tripId: components['parameters']['TripId']

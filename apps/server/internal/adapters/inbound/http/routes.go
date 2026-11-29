@@ -108,7 +108,7 @@ func (a *API) ConnectGoogleCalendar(ctx context.Context, req gen.ConnectGoogleCa
 
 func (a *API) SearchLodging(ctx context.Context, req gen.SearchLodgingRequestObject) (gen.SearchLodgingResponseObject, error) {
 
-	value, err := a.Service.SearchLodging(ctx, ports.PlaceSearchQuery{PageRequest: ports.PageRequest{Cursor: req.Params.Cursor, Limit: req.Params.Limit}, Query: req.Params.Q, CountryCode: (*domain.CountryCode)(req.Params.Country)})
+	value, err := a.Service.SearchLodging(ctx, ports.PlaceSearchQuery{PageRequest: ports.PageRequest{Cursor: req.Params.Cursor, Limit: req.Params.Limit}, Query: req.Params.Q, Language: requestLanguage(req.Params.AcceptLanguage), CountryCode: (*domain.CountryCode)(req.Params.Country)})
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func (a *API) SearchLodging(ctx context.Context, req gen.SearchLodgingRequestObj
 
 func (a *API) SearchPlaces(ctx context.Context, req gen.SearchPlacesRequestObject) (gen.SearchPlacesResponseObject, error) {
 
-	value, err := a.Service.SearchPlaces(ctx, ports.PlaceSearchQuery{PageRequest: ports.PageRequest{Cursor: req.Params.Cursor, Limit: req.Params.Limit}, Query: req.Params.Q, CountryCode: (*domain.CountryCode)(req.Params.Country)})
+	value, err := a.Service.SearchPlaces(ctx, ports.PlaceSearchQuery{PageRequest: ports.PageRequest{Cursor: req.Params.Cursor, Limit: req.Params.Limit}, Query: req.Params.Q, Language: requestLanguage(req.Params.AcceptLanguage), CountryCode: (*domain.CountryCode)(req.Params.Country)})
 	if err != nil {
 		return nil, err
 	}
@@ -294,6 +294,17 @@ func (a *API) GetHereContext(ctx context.Context, req gen.GetHereContextRequestO
 	value, err := a.Service.GetHereContext(ctx, sub(ctx), domain.ID(req.TripId), domain.Point{Lat: req.Params.Lat, Lng: req.Params.Lng})
 	if err != nil {
 		return nil, err
+	}
+	trip := domain.ID(req.TripId)
+	if value.NextDeparture != nil {
+		if err := a.Service.QueueContextAlert(ctx, sub(ctx), trip, domain.ContextAlert{Departure: value.NextDeparture}); err != nil {
+			return nil, err
+		}
+	}
+	for _, nearby := range value.NearbyCards {
+		if err := a.Service.QueueContextAlert(ctx, sub(ctx), trip, domain.ContextAlert{NearbyCard: &nearby}); err != nil {
+			return nil, err
+		}
 	}
 	return gen.GetHereContext200JSONResponse(hereContextModel(value)), nil
 }

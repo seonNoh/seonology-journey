@@ -152,6 +152,7 @@ func tripDayModel(value domain.TripDay) gen.TripDay {
 func planCardModel(value domain.PlanCard) gen.PlanCard {
 	return gen.PlanCard{
 		Address:          nullableValue(value.Address),
+		Phone:            nullableValue(value.Phone),
 		AlarmMinutes:     nonNil(value.AlarmMinutes),
 		AllDay:           value.AllDay,
 		BookingRef:       nullableValue(value.BookingRef),
@@ -353,6 +354,7 @@ func stationModel(value domain.Station) gen.Station {
 
 func transitRouteModel(value domain.TransitRoute) gen.TransitRoute {
 	return gen.TransitRoute{
+		DistanceM:     value.DistanceM,
 		Currency:      mapPointer(value.Currency, func(value domain.Currency) gen.Currency { return gen.Currency(value) }),
 		DurationMin:   mapPointer(value.DurationMin, func(value int) int { return value }),
 		EndAt:         value.EndAt,

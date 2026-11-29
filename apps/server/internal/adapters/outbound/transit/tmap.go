@@ -71,6 +71,7 @@ func (a *TmapPedestrianAdapter) SearchRoutes(ctx context.Context, q ports.Transi
 	page.Items = []domain.TransitRoute{{
 		Provider:    tmapProvider,
 		DurationMin: &duration,
+		DistanceM:   &route.Summary.DistanceMeters,
 		Polyline:    route.Polyline,
 		Segments:    []domain.TransitSegment{{Mode: domain.TransitWalk, DurationMin: &duration}},
 	}}

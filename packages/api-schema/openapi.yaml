@@ -26,6 +26,8 @@ tags:
     description: 체크리스트
   - name: Calendar
     description: Google 캘린더
+  - name: Push
+    description: 기기 푸시
   - name: Operations
     description: 운영
   - name: Realtime
@@ -494,6 +496,11 @@ paths:
         - Search
       summary: 숙소 검색
       parameters:
+        - name: Accept-Language
+          in: header
+          schema:
+            type: string
+          description: 한국어와 일본어를 지원한다. 기본값은 ko이다.
         - $ref: '#/components/parameters/SearchQuery'
         - $ref: '#/components/parameters/SearchCountry'
         - $ref: '#/components/parameters/Cursor'
@@ -524,6 +531,11 @@ paths:
         - Search
       summary: 장소 검색
       parameters:
+        - name: Accept-Language
+          in: header
+          schema:
+            type: string
+          description: 한국어와 일본어를 지원한다. 기본값은 ko이다.
         - $ref: '#/components/parameters/SearchQuery'
         - $ref: '#/components/parameters/SearchCountry'
         - $ref: '#/components/parameters/Cursor'
@@ -1119,6 +1131,157 @@ paths:
           $ref: '#/components/responses/Internal'
         '503':
           $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/integrations/google-calendar:authorize:
+    post:
+      operationId: authorizeGoogleCalendar
+      tags: [Calendar]
+      summary: Google 캘린더 인증 주소 발급
+      responses:
+        '200':
+          description: 인증 주소
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarAuthorization'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/trips/{tripId}/jobs/failed:
+    get:
+      operationId: listFailedJobs
+      tags: [Trips]
+      summary: 여정의 실패 작업 목록
+      parameters:
+        - $ref: '#/components/parameters/TripId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 실패 작업 목록
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FailedJobPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/trips/{tripId}/jobs/{jobId}/retry:
+    post:
+      operationId: retryFailedJob
+      tags: [Trips]
+      summary: 여정의 실패 작업 재시도
+      parameters:
+        - $ref: '#/components/parameters/TripId'
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ID'
+      responses:
+        '202':
+          description: 재시도 접수
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/trips/{tripId}/media/highlights:
+    get:
+      operationId: listTripHighlights
+      tags: [Media]
+      summary: 여정의 하이라이트 사진 목록
+      parameters:
+        - $ref: '#/components/parameters/TripId'
+      responses:
+        '200':
+          description: 선별 순서대로 정렬한 하이라이트 사진
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MediaItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/push/devices:
+    post:
+      operationId: registerPushDevice
+      tags: [Push]
+      summary: FCM 토큰 또는 Web Push 구독 등록
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushDeviceRequest'
+      responses:
+        '201':
+          description: 등록 완료
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushDeviceRegistration'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/push/devices/{deviceId}:
+    delete:
+      operationId: deletePushDevice
+      tags: [Push]
+      summary: 기기 푸시 등록 삭제
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ID'
+      responses:
+        '204':
+          description: 삭제 완료
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/push/vapid-public-key:
+    get:
+      operationId: getVAPIDPublicKey
+      tags: [Push]
+      summary: Web Push VAPID 공개키 조회
+      responses:
+        '200':
+          description: VAPID 공개키
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VAPIDPublicKey'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
   /healthz:
     get:
       operationId: getHealth
@@ -1184,6 +1347,12 @@ paths:
       tags:
         - Realtime
       summary: 여정 실시간 방 연결
+      parameters:
+        - name: deviceId
+          in: query
+          schema:
+            $ref: '#/components/schemas/ID'
+          description: 현재 기기의 푸시 등록 ID
       security:
         - websocketBearerAuth: []
       responses:
@@ -1569,6 +1738,9 @@ components:
         duration_min:
           type: integer
           minimum: 0
+        distance_m:
+          type: integer
+          minimum: 0
         transfer_count:
           type: integer
           minimum: 0
@@ -1674,6 +1846,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TransitSegment'
+        duration_min:
+          type: integer
+          minimum: 0
+        walking_duration_min:
+          type: integer
+          minimum: 0
+        walking_distance_m:
+          type: integer
+          minimum: 0
         delay_status:
           type: string
       additionalProperties: false
@@ -2096,6 +2277,10 @@ components:
           type:
             - string
             - 'null'
+        phone:
+          type:
+            - string
+            - 'null'
         geom:
           anyOf:
             - $ref: '#/components/schemas/Coordinates'
@@ -2205,6 +2390,10 @@ components:
           type:
             - string
             - 'null'
+        phone:
+          type:
+            - string
+            - 'null'
         geom:
           anyOf:
             - $ref: '#/components/schemas/Coordinates'
@@ -2299,6 +2488,10 @@ components:
             - string
             - 'null'
         address:
+          type:
+            - string
+            - 'null'
+        phone:
           type:
             - string
             - 'null'
@@ -2814,7 +3007,6 @@ components:
       required:
         - code
         - state
-        - redirectUri
       properties:
         code:
           type: string
@@ -2825,6 +3017,7 @@ components:
         redirectUri:
           type: string
           format: uri
+          description: Optional for older clients. If provided, must match the registered Journey callback.
     CalendarPatchRequest:
       type: object
       minProperties: 1
@@ -3135,6 +3328,71 @@ components:
             - string
             - 'null'
           description: 마지막 페이지에는 null을 반환한다.
+    CalendarAuthorization:
+      type: object
+      required: [authorizationUrl]
+      properties:
+        authorizationUrl:
+          type: string
+          format: uri
+    FailedJob:
+      type: object
+      required: [id, jobType, reason, attempts, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/ID'
+        jobType:
+          type: string
+        reason:
+          type: string
+          enum: [PROVIDER_UNAVAILABLE, RATE_LIMITED, DEADLINE_EXCEEDED, VALIDATION_FAILED, WORKER_LEASE_EXPIRED, JOB_FAILED]
+        attempts:
+          type: integer
+          minimum: 0
+        updatedAt:
+          type: string
+          format: date-time
+    FailedJobPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FailedJob'
+        nextCursor:
+          type: [string, 'null']
+    PushDeviceRequest:
+      type: object
+      required: [provider]
+      properties:
+        provider:
+          type: string
+          enum: [fcm, web_push]
+        token:
+          type: string
+          description: FCM 등록 토큰
+        endpoint:
+          type: string
+          format: uri
+          description: Web Push 구독 주소
+        p256dh:
+          type: string
+        auth:
+          type: string
+      additionalProperties: false
+    PushDeviceRegistration:
+      type: object
+      required: [deviceId]
+      properties:
+        deviceId:
+          $ref: '#/components/schemas/ID'
+    VAPIDPublicKey:
+      type: object
+      required: [publicKey]
+      properties:
+        publicKey:
+          type: string
     TransitRoutePage:
       type: object
       required:

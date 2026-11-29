@@ -21,20 +21,23 @@ type ScheduleDetails struct {
 }
 
 type TransitDetails struct {
-	Mode            *TransitMode     `json:"mode,omitempty"`
-	Operator        *string          `json:"operator,omitempty"`
-	LineName        *string          `json:"line_name,omitempty"`
-	TrainOrFlightNo *string          `json:"train_or_flight_no,omitempty"`
-	DepStation      *string          `json:"dep_station,omitempty"`
-	ArrStation      *string          `json:"arr_station,omitempty"`
-	DepPlatform     *string          `json:"dep_platform,omitempty"`
-	ArrPlatform     *string          `json:"arr_platform,omitempty"`
-	SeatInfo        *string          `json:"seat_info,omitempty"`
-	ICCardFare      *Amount          `json:"ic_card_fare,omitempty"`
-	TransferCount   *int             `json:"transfer_count,omitempty"`
-	Polyline        *string          `json:"polyline,omitempty"`
-	Segments        []TransitSegment `json:"segments,omitempty"`
-	DelayStatus     *string          `json:"delay_status,omitempty"`
+	Mode               *TransitMode     `json:"mode,omitempty"`
+	Operator           *string          `json:"operator,omitempty"`
+	LineName           *string          `json:"line_name,omitempty"`
+	TrainOrFlightNo    *string          `json:"train_or_flight_no,omitempty"`
+	DepStation         *string          `json:"dep_station,omitempty"`
+	ArrStation         *string          `json:"arr_station,omitempty"`
+	DepPlatform        *string          `json:"dep_platform,omitempty"`
+	ArrPlatform        *string          `json:"arr_platform,omitempty"`
+	SeatInfo           *string          `json:"seat_info,omitempty"`
+	ICCardFare         *Amount          `json:"ic_card_fare,omitempty"`
+	TransferCount      *int             `json:"transfer_count,omitempty"`
+	Polyline           *string          `json:"polyline,omitempty"`
+	Segments           []TransitSegment `json:"segments,omitempty"`
+	DurationMin        *int             `json:"duration_min,omitempty"`
+	WalkingDurationMin *int             `json:"walking_duration_min,omitempty"`
+	WalkingDistanceM   *int             `json:"walking_distance_m,omitempty"`
+	DelayStatus        *string          `json:"delay_status,omitempty"`
 }
 
 type LodgingDetails struct {
@@ -101,6 +104,11 @@ func (d *ScheduleDetails) Validate() error {
 func (d *TransitDetails) Validate() error {
 	if d == nil || !validOptional(d.Mode) || (d.TransferCount != nil && *d.TransferCount < 0) {
 		return fmt.Errorf("%w: transit details", ErrValidation)
+	}
+	for _, n := range []*int{d.DurationMin, d.WalkingDurationMin, d.WalkingDistanceM} {
+		if n != nil && *n < 0 {
+			return ErrValidation
+		}
 	}
 	for _, segment := range d.Segments {
 		if !segment.Mode.Valid() || !validOptional(segment.Currency) {

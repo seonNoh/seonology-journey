@@ -131,20 +131,8 @@ func origin(u *url.URL) string {
 func (a *WebPushAdapter) PublicKey() string { return a.publicKey }
 
 func (a *WebPushAdapter) SendToSubscription(ctx context.Context, target WebPushSubscription, message ports.PushMessage) error {
-	u, err := url.Parse(target.Endpoint)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.Fragment != "" || !a.origins[origin(u)] {
-		return domain.ErrValidation
-	}
-	p256, err := decodeKey(target.P256DH)
-	if err != nil {
-		return domain.ErrValidation
-	}
-	if _, err := ecdh.P256().NewPublicKey(p256); err != nil {
-		return domain.ErrValidation
-	}
-	auth, err := decodeKey(target.Auth)
-	if err != nil || len(auth) != 16 {
-		return domain.ErrValidation
+	if err := validateSubscription(target, func(host string) bool { return a.origins[host] }); err != nil {
+		return err
 	}
 	payload, err := json.Marshal(struct {
 		Title string            `json:"title"`
