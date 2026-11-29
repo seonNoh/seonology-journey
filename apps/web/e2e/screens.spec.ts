@@ -1,0 +1,270 @@
+import { expect, test, type Page } from '@playwright/test'
+import {
+  expectContractClean,
+  login,
+  mockIds,
+  mockStats,
+  ongoingTripId,
+  resetMock,
+  shot,
+} from './helpers'
+
+/** 설계서 8.3의 모든 화면을 시드 데이터로 열어 스크린숏을 남긴다. 데스크톱 1440x900, 모바일 390x844 */
+test.beforeEach(async ({ page, request }) => {
+  await resetMock(request)
+  await login(page, 'x509')
+})
+
+const vis = (page: Page, id: string) => page.locator(`[data-testid="${id}"]:visible`)
+
+test('홈: 진행·예정 여정과 갤러리 아카이브', async ({ page, request }, info) => {
+  await expect(page.getByTestId('trip-card')).toHaveCount(2)
+  await shot(page, info, 'home-current')
+  await vis(page, 'tab-archive').click()
+  await expect(page.getByTestId('archive')).toBeVisible()
+  await expect(page.getByTestId('archive').locator('img').first()).toBeVisible()
+  await shot(page, info, 'home-archive')
+  await vis(page, 'tab-current').click()
+  await page.getByTestId('new-trip').click()
+  await expect(page.getByTestId('trip-form')).toBeVisible()
+  await shot(page, info, 'home-new-trip')
+  await expectContractClean(request)
+})
+
+test('여정 플랜: 시간축·카테고리 보드·일자·후보', async ({ page, request }, info) => {
+  const id = await ongoingTripId(request)
+  await page.goto(`/trips/${id}`)
+  await expect(page.getByTestId('card-tile').first()).toBeVisible()
+  // 지도는 데스크톱 우측 40%에 고정된다. 모바일은 `주변 지도` 탭에서 본다
+  if (info.project.name === 'desktop') await expect(page.getByTestId('map')).toBeVisible()
+  await shot(page, info, 'plan-timeline')
+  await page.getByTestId('view-board').click()
+  await expect(page.getByTestId('board')).toBeVisible()
+  await shot(page, info, 'plan-board')
+  await page.getByTestId('view-timeline').click()
+  await page.getByTestId('day-2').click()
+  await expect(page.getByTestId('day-note')).toBeVisible()
+  await shot(page, info, 'plan-day2')
+  if (info.project.name === 'mobile') {
+    await page.getByTestId('trip-edit-mobile').click()
+    await expect(page.getByTestId('trip-form')).toBeVisible()
+    await page.getByRole('button', { name: '취소' }).click()
+  }
+  await page.getByTestId('cat-transit').click()
+  await expect(
+    page.locator('[data-testid="card-tile"][data-category="transit"]').first(),
+  ).toBeVisible()
+  await expect(page.getByTestId('odpt-notice').first()).toContainText('공공교통 오픈데이터센터')
+  await expect(page.getByTestId('odpt-notice').first()).toContainText('보증하지 않습니다')
+  await shot(page, info, 'plan-transit-odpt')
+  await page.getByTestId('day-unassigned').click()
+  await page.getByTestId('cat-all').click()
+  await expect(page.getByTestId('card-tile')).toHaveCount(3)
+  await shot(page, info, 'plan-unassigned')
+  await expectContractClean(request)
+})
+
+test('카드 편집 시트와 추가 메뉴, 바우처 업로드', async ({ page, request }, info) => {
+  const id = await ongoingTripId(request)
+  await page.goto(`/trips/${id}`)
+  await page.getByTestId('day-2').click()
+  await page.getByRole('button', { name: /카드 열기: 신주쿠 → 하코네유모토/ }).click()
+  await expect(page.getByTestId('card-form')).toBeVisible()
+  await expect(page.getByTestId('f-title')).toHaveValue('신주쿠 → 하코네유모토')
+  await expect(page.getByTestId('card-form').getByTestId('odpt-notice')).toBeVisible()
+  await shot(page, info, 'card-sheet-edit')
+  await page.getByRole('button', { name: '취소' }).click()
+  await page.getByTestId('add-card').click()
+  await expect(page.getByTestId('add-menu')).toBeVisible()
+  await shot(page, info, 'add-menu')
+  await page.getByTestId('add-voucher').click()
+  await expect(page.getByTestId('voucher-section')).toBeVisible()
+  await page.getByTestId('voucher-input').setInputFiles({
+    name: 'voucher.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('mock voucher'),
+  })
+  await expect(page.getByTestId('f-title')).toHaveValue('노조미 15호 도쿄 → 신오사카')
+  await expect(page.getByTestId('f-ref')).toHaveValue('EX-4471-20')
+  await shot(page, info, 'card-sheet-voucher-filled')
+  await expectContractClean(request)
+})
+
+test('교통 경로 검색과 교통 카드로 추가, 숙소·장소 검색', async ({ page, request }, info) => {
+  const id = await ongoingTripId(request)
+  await page.goto(`/trips/${id}`)
+  await page.getByTestId('add-card').click()
+  await page.getByTestId('add-transit-search').click()
+  await expect(page.getByTestId('transit-sheet')).toBeVisible()
+  await page.getByTestId('transit-origin').fill('신주쿠')
+  await page.getByTestId('station-option').first().click()
+  await page.getByTestId('transit-dest').fill('하코네')
+  await page.getByTestId('station-option').first().click()
+  await page.getByTestId('transit-run').click()
+  await expect(page.getByTestId('route-result')).toHaveCount(2)
+  await shot(page, info, 'transit-search')
+  const before = await page.getByTestId('card-tile').count()
+  await page.getByTestId('route-add').first().click()
+  await expect(page.getByTestId('transit-sheet')).toBeHidden()
+  await expect(page.getByTestId('card-tile')).toHaveCount(before + 1)
+
+  await page.getByTestId('add-card').click()
+  await page.getByTestId('add-lodging-search').click()
+  await page.getByTestId('lodging-query').fill('하코네')
+  await page.getByTestId('lodging-run').click()
+  await expect(page.getByTestId('lodging-result')).toHaveCount(1)
+  await shot(page, info, 'lodging-search')
+  await page.getByTestId('lodging-add').click()
+  await expect(page.getByTestId('lodging-sheet')).toBeHidden()
+
+  await page.getByTestId('add-card').click()
+  await page.getByTestId('add-visit_candidate').click()
+  await page.getByTestId('place-query').fill('시부야')
+  await page.getByTestId('place-run').click()
+  await expect(page.getByTestId('place-result').first()).toBeVisible()
+  await shot(page, info, 'place-search')
+  await expectContractClean(request)
+})
+
+test('현장 가이드: 다음 출발 카운트다운, 주변 방문 예정, 현지어 주소, 위치 공유', async ({
+  page,
+  request,
+}, info) => {
+  const id = await ongoingTripId(request)
+  if (info.project.name === 'mobile') {
+    await page
+      .getByRole('navigation', { name: '주 메뉴' })
+      .getByRole('link', { name: '주변 지도' })
+      .click()
+    await expect(page).toHaveURL(/\/guide$/)
+  } else {
+    await page.goto(`/trips/${id}`)
+  }
+  await expect(page.getByTestId('guide-countdown')).toHaveText(/^\d{1,2}:\d{2}(:\d{2})?$/)
+  await expect(page.getByTestId('guide-nearby')).toBeVisible()
+  await expect(page.getByTestId('guide-partner')).toBeVisible()
+  await shot(page, info, 'guide')
+  await page.getByTestId('guide-address').click()
+  await expect(page.getByTestId('local-address')).toBeVisible()
+  await expect(page.getByTestId('local-address')).toContainText('新宿グランベルホテル')
+  await shot(page, info, 'guide-address')
+  await page.getByRole('button', { name: '닫기' }).first().click()
+  // 위치 공유를 켜면 `presence.location`이 서버로 간다
+  await page.getByRole('switch', { name: /위치 공유/ }).click()
+  await expect
+    .poll(async () => (await mockStats(request)).ws.locationsReceived, { timeout: 10_000 })
+    .toBeGreaterThan(0)
+  await expectContractClean(request)
+})
+
+test('갤러리: 일자·장소·테마·베스트 축, 검색, 라이트박스', async ({ page, request }, info) => {
+  const id = await ongoingTripId(request)
+  await page.goto(`/trips/${id}/gallery`)
+  await expect(page.getByTestId('photo-item').first()).toBeVisible()
+  await expect(page.getByTestId('photo-group').first()).toBeVisible()
+  await shot(page, info, 'gallery-day')
+  await page.getByTestId('axis-place').click()
+  await expect(page.getByTestId('map')).toBeVisible()
+  await shot(page, info, 'gallery-place')
+  await page.getByTestId('axis-theme').click()
+  await page.getByTestId('theme-food').click()
+  await expect(page.getByTestId('photo-item')).toHaveCount(2)
+  await shot(page, info, 'gallery-theme')
+  await page.getByTestId('axis-best').click()
+  await shot(page, info, 'gallery-best')
+  await page.getByTestId('axis-day').click()
+  await page.getByTestId('gallery-search').fill('라멘')
+  await page.getByTestId('gallery-search-run').click()
+  await expect(page.getByTestId('photo-item')).toHaveCount(1)
+  await shot(page, info, 'gallery-search')
+  await page.getByTestId('photo-item').first().click()
+  await expect(page.getByTestId('lightbox')).toBeVisible()
+  await shot(page, info, 'lightbox')
+  await page.getByTestId('lightbox-favorite').click()
+  await page.keyboard.press('Escape')
+  await expectContractClean(request)
+})
+
+test('설정: Google 캘린더 연결(콜백)·대상 선택·기본 알람, 지출, 체크리스트', async ({
+  page,
+  request,
+}, info) => {
+  const id = await ongoingTripId(request)
+  // Google 인가 화면은 외부이므로 요청을 가로채 같은 state로 콜백 주소에 돌려보낸다
+  let authUrl: URL | null = null
+  await page.route('https://accounts.google.com/**', async (route) => {
+    authUrl = new URL(route.request().url())
+    const back = new URL(authUrl.searchParams.get('redirect_uri')!)
+    back.searchParams.set('code', 'mock-auth-code')
+    back.searchParams.set('state', authUrl.searchParams.get('state')!)
+    await route.fulfill({ status: 302, headers: { location: back.toString() } })
+  })
+  await page.goto(`/settings?trip=${id}`)
+  await expect(page.getByTestId('calendar-connect')).toBeVisible()
+  await shot(page, info, 'settings-top')
+  await page.getByTestId('calendar-connect').click()
+  await expect(page.getByTestId('calendar-target')).toBeVisible()
+  expect(authUrl).not.toBeNull()
+  const q = authUrl!.searchParams
+  expect(q.get('client_id')).toBe('mock-google-client.apps.googleusercontent.com')
+  expect(q.get('scope')!.split(' ').sort()).toEqual([
+    'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+    'https://www.googleapis.com/auth/calendar.events',
+  ])
+  expect(q.get('access_type')).toBe('offline')
+  expect(q.get('redirect_uri')).toMatch(/\/settings\/calendar\/callback$/)
+  const stats = await mockStats(request)
+  expect(stats.api.calendarConnectBodies[0]).toMatchObject({
+    code: 'mock-auth-code',
+    redirectUri: expect.stringMatching(/\/settings\/calendar\/callback$/),
+  })
+
+  await page.getByTestId('calendar-target').selectOption('travel')
+  await expect(page.getByTestId('calendar-target')).toHaveValue('travel')
+  await page
+    .getByLabel('동기화', { exact: true })
+    .first()
+    .press('Space')
+    .catch(() => undefined)
+  await page.getByTestId('calendar-sync-now').click()
+  await expect(page.getByTestId('toast').filter({ hasText: '동기화를 시작했습니다' })).toBeVisible()
+  await page.getByTestId('alarm-defaults').scrollIntoViewIfNeeded()
+  await page.locator('#alarm-transit').fill('90, 20')
+  await page.getByTestId('alarm-save').click()
+  await shot(page, info, 'settings-calendar')
+
+  await page.getByTestId('expense-section').scrollIntoViewIfNeeded()
+  await expect(page.getByTestId('expense-totals')).toContainText('4,490')
+  await expect(page.getByTestId('expense-totals')).toContainText('54,000')
+  await page.getByTestId('expense-toggle').click()
+  await page.getByTestId('ex-merchant').fill('라멘 이치란')
+  await page.getByTestId('ex-amount').fill('1200')
+  await page.getByTestId('ex-save').click()
+  await expect(page.getByTestId('expense-totals')).toContainText('5,690')
+  await shot(page, info, 'settings-expense')
+
+  await page.getByTestId('checklist-section').scrollIntoViewIfNeeded()
+  await page.getByTestId('check-input').fill('보조 배터리')
+  await page.getByTestId('check-add').click()
+  await expect(page.getByTestId('check-list')).toContainText('보조 배터리')
+  await shot(page, info, 'settings-checklist')
+
+  await page.getByTestId('calendar-section').scrollIntoViewIfNeeded()
+  await page.getByTestId('calendar-disconnect').click()
+  await page.getByTestId('calendar-disconnect-confirm').click()
+  await expect(page.getByTestId('calendar-connect')).toBeVisible()
+  await expectContractClean(request)
+})
+
+test('언어 전환(일본어)과 없는 주소', async ({ page, request }, info) => {
+  await page.goto('/settings')
+  await page.getByTestId('lang-ja').click()
+  await expect(page.getByRole('heading', { name: 'Google カレンダー' })).toBeVisible()
+  await shot(page, info, 'settings-ja')
+  await page.getByTestId('lang-ko').click()
+  await page.goto('/no-such-page')
+  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible()
+  await shot(page, info, 'not-found')
+  void mockIds
+  await expectContractClean(request)
+})

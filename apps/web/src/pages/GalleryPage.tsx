@@ -1,0 +1,303 @@
+import { useMemo, useState } from 'react'
+import { useParams, useSearchParams } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import { searchOutline } from 'ionicons/icons'
+import { useCards, useMediaInfinite, useTrip, useTrips, type MediaFilters } from '@/api/hooks'
+import type { MediaItem, PlanCard, Scene, TripDay } from '@/api/types'
+import { Button, EmptyState, ErrorNotice, Input, Pill, Skeleton } from '@/components/ui'
+import { Icon } from '@/components/Icon'
+import { HeaderPortal } from '@/components/HeaderSlots'
+import { LazyMap, type MapMarker } from '@/components/LazyMap'
+import { PresenceDots } from '@/components/PresenceDots'
+import { useUpload } from '@/features/media/UploadProvider'
+import { Lightbox } from '@/features/media/Lightbox'
+import { PhotoGrid } from '@/features/media/PhotoGrid'
+import { monthDay, weekdayShort } from '@/lib/format'
+
+type Axis = 'day' | 'place' | 'theme' | 'best'
+const AXES: Axis[] = ['day', 'place', 'theme', 'best']
+/** 설계서 6.6 AI 테마: 음식·풍경·인물·숙소 */
+const THEMES: { key: string; scene: Scene }[] = [
+  { key: 'food', scene: 'food' },
+  { key: 'scenery', scene: 'scenery' },
+  { key: 'portrait', scene: 'portrait' },
+  { key: 'lodging', scene: 'lodging' },
+]
+
+interface Group {
+  key: string
+  title: string
+  items: MediaItem[]
+}
+
+function groupBy(
+  items: MediaItem[],
+  keyOf: (m: MediaItem) => string,
+  titleOf: (key: string) => string,
+  order?: (a: string, b: string) => number,
+): Group[] {
+  const map = new Map<string, MediaItem[]>()
+  for (const m of items) {
+    const k = keyOf(m)
+    map.set(k, [...(map.get(k) ?? []), m])
+  }
+  return [...map.keys()].sort(order).map((k) => ({ key: k, title: titleOf(k), items: map.get(k)! }))
+}
+
+export function GalleryPage() {
+  const { t, i18n } = useTranslation()
+  const { tripId } = useParams()
+  const [sp, setSp] = useSearchParams()
+  const axis = (AXES.includes(sp.get('axis') as Axis) ? sp.get('axis') : 'day') as Axis
+  const theme = sp.get('theme') ?? 'all'
+  const favoriteOnly = sp.get('fav') === '1'
+  const committedQ = sp.get('q') ?? ''
+  const [q, setQ] = useState(committedQ)
+  const [openIndex, setOpenIndex] = useState<number | null>(null)
+  const { openPicker } = useUpload()
+
+  const trip = useTrip(tripId)
+  const cardsQ = useCards(tripId)
+  const trips = useTrips()
+  const days: TripDay[] = trip.data?.days ?? []
+  const cards: PlanCard[] = cardsQ.data ?? []
+  const tz = trip.data?.trip.timezone ?? 'Asia/Tokyo'
+
+  const filters = useMemo<MediaFilters>(() => {
+    const f: MediaFilters = { tripId, mediaType: 'photo' }
+    if (committedQ) f.q = committedQ
+    if (axis === 'theme' && theme !== 'all') f.scene = THEMES.find((x) => x.key === theme)?.scene
+    if (axis === 'best') {
+      f.collapseBursts = true
+      if (favoriteOnly) f.favorite = true
+    }
+    return f
+  }, [tripId, committedQ, axis, theme, favoriteOnly])
+
+  const media = useMediaInfinite(filters)
+  const items = useMemo(() => media.data?.pages.flatMap((p) => p.items) ?? [], [media.data])
+
+  const setParam = (k: string, v: string | null) =>
+    setSp(
+      (cur) => {
+        const n = new URLSearchParams(cur)
+        if (v === null || v === '') n.delete(k)
+        else n.set(k, v)
+        return n
+      },
+      { replace: true },
+    )
+
+  const cardTitle = (m: MediaItem) => cards.find((c) => c.id === m.card_id)?.title
+  const tripTitle = (id: string) => trips.data?.find((x) => x.id === id)?.title ?? ''
+
+  const groups = useMemo<Group[]>(() => {
+    if (axis === 'day') {
+      if (tripId) {
+        const byId = new Map(days.map((d) => [d.id, d]))
+        const label = (k: string) => {
+          const d = byId.get(k)
+          return d
+            ? `Day ${d.day_number} · ${monthDay(d.travel_date)} ${weekdayShort(d.travel_date, i18n.language)}`
+            : t('gallery.noDay')
+        }
+        const order = (a: string, b: string) =>
+          (byId.get(a)?.day_number ?? 999) - (byId.get(b)?.day_number ?? 999)
+        return groupBy(items, (m) => m.day_id ?? 'none', label, order)
+      }
+      return groupBy(
+        items,
+        (m) => `${m.trip_id ?? ''}|${(m.taken_at ?? m.created_at).slice(0, 10)}`,
+        (k) => {
+          const [id, date] = k.split('|')
+          return `${tripTitle(id)} · ${date.replaceAll('-', '.')}`
+        },
+        (a, b) => b.localeCompare(a),
+      )
+    }
+    if (axis === 'place')
+      return groupBy(
+        items,
+        (m) => m.place_label ?? '',
+        (k) => k || t('gallery.noPlace'),
+      )
+    return [{ key: 'all', title: '', items }]
+  }, [axis, items, tripId, days, i18n.language, t, trips.data]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const placeMarkers = useMemo<MapMarker[]>(() => {
+    if (axis !== 'place') return []
+    const out: MapMarker[] = []
+    for (const g of groups) {
+      const withGeom = g.items.filter((m) => m.geom)
+      if (withGeom.length === 0) continue
+      const lat = withGeom.reduce((s, m) => s + m.geom!.lat, 0) / withGeom.length
+      const lng = withGeom.reduce((s, m) => s + m.geom!.lng, 0) / withGeom.length
+      out.push({ id: g.key, lat, lng, color: '#0e4799', count: g.items.length, label: g.title })
+    }
+    return out
+  }, [axis, groups])
+
+  const submit = () => setParam('q', q.trim())
+
+  return (
+    <div className="mx-auto max-w-page px-4 lg:px-8">
+      <HeaderPortal slot="title">{trip.data?.trip.title ?? t('nav.gallery')}</HeaderPortal>
+      <HeaderPortal slot="right">
+        <PresenceDots />
+      </HeaderPortal>
+
+      <div className="pt-6 lg:pt-9">
+        <h1 className="mb-4 hidden text-h3 lg:block" data-testid="gallery-title">
+          {trip.data?.trip.title ?? t('nav.gallery')}
+        </h1>
+        <div className="flex flex-col gap-3 border-b border-line pb-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="scroll-x flex gap-1" role="tablist" aria-label={t('gallery.axes')}>
+            {AXES.map((a) => (
+              <Pill
+                key={a}
+                active={axis === a}
+                onClick={() => setParam('axis', a === 'day' ? null : a)}
+                data-testid={`axis-${a}`}
+                role="tab"
+                aria-selected={axis === a}
+              >
+                {t(`gallery.axis.${a}`)}
+              </Pill>
+            ))}
+          </div>
+          <form
+            className="flex gap-2 lg:w-[360px]"
+            onSubmit={(e) => {
+              e.preventDefault()
+              submit()
+            }}
+            role="search"
+          >
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t('gallery.searchPlaceholder')}
+              aria-label={t('gallery.search')}
+              data-testid="gallery-search"
+            />
+            <Button
+              variant="outline"
+              type="submit"
+              aria-label={t('common.search')}
+              data-testid="gallery-search-run"
+            >
+              <Icon src={searchOutline} className="text-[22px]" />
+            </Button>
+          </form>
+        </div>
+
+        {axis === 'theme' ? (
+          <div className="scroll-x flex gap-1 py-3">
+            <Pill active={theme === 'all'} onClick={() => setParam('theme', null)}>
+              {t('plan.all')}
+            </Pill>
+            {THEMES.map((x) => (
+              <Pill
+                key={x.key}
+                active={theme === x.key}
+                onClick={() => setParam('theme', x.key)}
+                data-testid={`theme-${x.key}`}
+              >
+                {t(`gallery.theme.${x.key}`)}
+              </Pill>
+            ))}
+          </div>
+        ) : null}
+        {axis === 'best' ? (
+          <div className="flex gap-1 py-3">
+            <Pill
+              active={favoriteOnly}
+              onClick={() => setParam('fav', favoriteOnly ? null : '1')}
+              data-testid="fav-only"
+            >
+              {t('gallery.favoriteOnly')}
+            </Pill>
+          </div>
+        ) : null}
+
+        {axis === 'place' && placeMarkers.length > 0 ? (
+          <LazyMap
+            markers={placeMarkers}
+            className="my-4 h-[240px] w-full overflow-hidden rounded-card border border-line-soft"
+            ariaLabel={t('map.label')}
+            fallbackText={t('map.unavailable')}
+          />
+        ) : null}
+      </div>
+
+      <div className="py-6 lg:py-9">
+        {media.isLoading ? (
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-busy>
+            <Skeleton className="h-48" />
+            <Skeleton className="h-48" />
+            <Skeleton className="h-48" />
+            <Skeleton className="h-48" />
+          </div>
+        ) : media.error ? (
+          <ErrorNotice
+            text={t('common.error')}
+            onRetry={() => media.refetch()}
+            retryLabel={t('common.retry')}
+          />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title={committedQ ? t('gallery.noResults') : t('gallery.empty')}
+            body={committedQ ? undefined : t('gallery.emptyBody')}
+            action={
+              tripId && !committedQ ? (
+                <Button variant="primary" onClick={openPicker}>
+                  {t('upload.button')}
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <div className="flex flex-col gap-9">
+            {groups.map((g) => (
+              <section key={g.key} data-testid="photo-group">
+                {g.title ? (
+                  <h2 className="mb-6 border-t border-line pt-4 text-body lg:text-base16">
+                    {g.title}
+                  </h2>
+                ) : null}
+                <PhotoGrid
+                  items={g.items}
+                  tz={tz}
+                  cardTitle={cardTitle}
+                  onOpen={(m) => setOpenIndex(items.findIndex((x) => x.id === m.id))}
+                />
+              </section>
+            ))}
+            {media.hasNextPage ? (
+              <Button
+                variant="outline"
+                onClick={() => media.fetchNextPage()}
+                disabled={media.isFetchingNextPage}
+                className="self-center"
+                data-testid="gallery-more"
+              >
+                {t('gallery.more')}
+              </Button>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {openIndex !== null ? (
+        <Lightbox
+          items={items}
+          index={openIndex}
+          onIndex={setOpenIndex}
+          onClose={() => setOpenIndex(null)}
+          cardTitle={cardTitle}
+          tz={tz}
+        />
+      ) : null}
+    </div>
+  )
+}

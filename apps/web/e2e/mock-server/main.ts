@@ -1,0 +1,167 @@
+import { createHash } from 'node:crypto'
+import { createServer } from 'node:http'
+import { resolve } from 'node:path'
+import { apiStats, handleApi, resetApi } from './api'
+import { control, handleOidc, oidcStats, resetOidc } from './oidc'
+import { PALETTES, scenePng, sha256Hex } from './png'
+import { Spec } from './spec'
+import { seed, store } from './store'
+import { CORS, nowIso, readBody, send } from './util'
+import { attachWebSocket, cardChanged, resetWs, wsStats } from './ws'
+
+/**
+ * Journey API 목 서버. `packages/api-schema/openapi.yaml`로 요청·응답을 검증하고,
+ * Keycloak(OIDC Authorization Code + PKCE) 프로토콜과 WebSocket 방, 사진 저장소(R2 PUT)를 흉내 낸다.
+ * 시험 전용이며 어떤 비밀 값도 쓰지 않는다.
+ */
+const PORT = Number(process.env.MOCK_PORT ?? 4010)
+const ORIGIN = process.env.MOCK_ORIGIN ?? `http://localhost:${PORT}`
+const SPEC_PATH =
+  process.env.OPENAPI_PATH ??
+  resolve(import.meta.dirname, '../../../../packages/api-schema/openapi.yaml')
+
+const spec = new Spec(SPEC_PATH)
+store.origin = ORIGIN
+seed()
+
+const pngCache = new Map<string, Buffer>()
+function seedImage(name: string, size: string | null): Buffer | null {
+  const m = /^seed-.+-(\d+)-(\d+)x(\d+)\.png$/.exec(name)
+  if (!m) return null
+  const key = `${name}:${size}`
+  const hit = pngCache.get(key)
+  if (hit) return hit
+  const [pal, w, h] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const width = size === 'sm' ? 320 : size === 'lg' ? 800 : 1000
+  const buf = scenePng(
+    width,
+    Math.max(1, Math.round((width * h) / w)),
+    PALETTES[pal % PALETTES.length]!,
+  )
+  pngCache.set(key, buf)
+  return buf
+}
+
+const STYLE = {
+  version: 8,
+  sources: {},
+  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f5f5f5' } }],
+}
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? '/', ORIGIN)
+  res.setHeader('Access-Control-Allow-Origin', String(req.headers.origin ?? '*'))
+  res.setHeader('Vary', 'Origin')
+  try {
+    if (req.method === 'OPTIONS') return send(res, 204)
+    if (url.pathname === '/__mock/health') return send(res, 200, { ok: true })
+
+    if (url.pathname === '/__mock/reset' && req.method === 'POST') {
+      seed()
+      resetOidc()
+      resetApi()
+      resetWs()
+      return send(res, 200, { ok: true })
+    }
+    if (url.pathname === '/__mock/config' && req.method === 'POST') {
+      const b = JSON.parse((await readBody(req)).toString('utf8') || '{}')
+      if (typeof b.accessTtlSec === 'number') control.accessTtlSec = b.accessTtlSec
+      if (typeof b.loginUser === 'string') control.loginUser = b.loginUser
+      return send(res, 200, control)
+    }
+    if (url.pathname === '/__mock/stats') {
+      return send(res, 200, {
+        oidc: oidcStats,
+        api: apiStats,
+        ws: wsStats,
+        uploads: store.uploadLog,
+        counts: { trips: store.trips.size, cards: store.cards.size, media: store.media.size },
+      })
+    }
+    if (url.pathname === '/__mock/ids') {
+      return send(res, 200, {
+        trips: [...store.trips.values()].map((t) => ({
+          id: t.id,
+          title: t.title,
+          status: t.status,
+        })),
+        cards: [...store.cards.values()].map((c) => ({
+          id: c.id,
+          trip_id: c.trip_id,
+          title: c.title,
+          category: c.category,
+          version: c.version,
+        })),
+      })
+    }
+    if (url.pathname === '/__mock/partner-edit' && req.method === 'POST') {
+      const b = JSON.parse((await readBody(req)).toString('utf8'))
+      const c = store.cards.get(b.cardId)
+      if (!c) return send(res, 404, { ok: false })
+      c.title = b.title
+      c.version += 1
+      c.updated_by = 'kkogu'
+      c.updated_at = nowIso()
+      cardChanged(c.trip_id, 'updated', c, 'kkogu')
+      return send(res, 200, c)
+    }
+    if (url.pathname === '/__mock/bump-version' && req.method === 'POST') {
+      const b = JSON.parse((await readBody(req)).toString('utf8'))
+      const c = store.cards.get(b.cardId)
+      if (!c) return send(res, 404, { ok: false })
+      c.version += 1
+      return send(res, 200, { version: c.version })
+    }
+
+    if (url.pathname === '/style.json') return send(res, 200, STYLE)
+
+    if (url.pathname.startsWith('/files/')) {
+      const name = decodeURIComponent(url.pathname.slice('/files/'.length))
+      if (name.startsWith('up-')) {
+        const rec = store.media.get(name.slice(3))
+        if (!rec?.bytes) return send(res, 404, { error: 'not found' })
+        return send(res, 200, rec.bytes, {
+          'Content-Type': String(rec.item.mime_type),
+          'Cache-Control': 'no-store',
+        })
+      }
+      const png = seedImage(name, url.searchParams.get('s'))
+      if (!png) return send(res, 404, { error: 'not found' })
+      return send(res, 200, png, {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=3600',
+      })
+    }
+
+    // R2 직접 PUT 흉내: presign이 돌려준 주소로 본문을 받고 SHA-256을 대조한다
+    const up = /^\/__upload\/([^/]+)$/.exec(url.pathname)
+    if (up && req.method === 'PUT') {
+      const p = store.pending.get(up[1]!)
+      const body = await readBody(req)
+      if (!p) return send(res, 404, { error: 'unknown upload' })
+      const ok =
+        createHash('sha256').update(body).digest('hex') === p.sha256 &&
+        body.length === p.size &&
+        String(req.headers['content-type'] ?? '') === p.mime
+      store.uploadLog.push({ mediaId: p.mediaId, sha256Matches: ok, size: body.length })
+      if (!ok) return send(res, 400, { error: 'checksum or size mismatch' })
+      p.bytes = body
+      return send(res, 200, undefined, { ETag: `"${sha256Hex(body).slice(0, 16)}"` })
+    }
+
+    if (await handleOidc(req, res, url, ORIGIN)) return
+    if (await handleApi(spec, req, res, url, ORIGIN)) return
+    if (url.pathname === '/healthz')
+      return send(res, 200, Buffer.from('ok\n'), { 'Content-Type': 'text/plain' })
+    send(res, 404, { error: { code: 'NOT_FOUND', message: `${url.pathname}`, traceId: '-' } })
+  } catch (e) {
+    console.error('[mock] unhandled', e)
+    res.writeHead(500, { ...CORS, 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: { code: 'INTERNAL', message: String(e), traceId: '-' } }))
+  }
+})
+
+attachWebSocket(server, spec)
+server.listen(PORT, () =>
+  console.log(`[mock] Journey mock server on ${ORIGIN} (spec: ${SPEC_PATH})`),
+)
