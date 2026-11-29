@@ -190,7 +190,7 @@ test('설정: Google 캘린더 연결(콜백)·대상 선택·기본 알람, 지
   request,
 }, info) => {
   const id = await ongoingTripId(request)
-  // Google 인가 화면은 외부이므로 요청을 가로채 같은 state로 콜백 주소에 돌려보낸다
+  // 인가 주소와 state는 서버(:authorize)가 만든다. Google 화면은 외부이므로 요청을 가로채 같은 state로 콜백에 돌려보낸다
   let authUrl: URL | null = null
   await page.route('https://accounts.google.com/**', async (route) => {
     authUrl = new URL(route.request().url())
@@ -214,11 +214,15 @@ test('설정: Google 캘린더 연결(콜백)·대상 선택·기본 알람, 지
   expect(q.get('access_type')).toBe('offline')
   expect(q.get('redirect_uri')).toMatch(/\/settings\/calendar\/callback$/)
   const stats = await mockStats(request)
-  expect(stats.api.calendarConnectBodies[0]).toMatchObject({
-    code: 'mock-auth-code',
-    redirectUri: expect.stringMatching(/\/settings\/calendar\/callback$/),
-  })
+  // 웹은 받은 code·state를 그대로 넘긴다(state를 만들거나 redirectUri를 덧붙이지 않는다)
+  expect(stats.api.calendarConnectBodies).toEqual([
+    { code: 'mock-auth-code', state: q.get('state') },
+  ])
+  expect(q.get('state')).toMatch(/^[0-9a-f-]{36}\.[0-9a-f]{24}$/)
 
+  await expect(page.getByTestId('calendar-retarget-note')).toContainText(
+    '이전 캘린더에 만든 Journey 일정은 삭제',
+  )
   await page.getByTestId('calendar-target').selectOption('travel')
   await expect(page.getByTestId('calendar-target')).toHaveValue('travel')
   await page
@@ -251,6 +255,7 @@ test('설정: Google 캘린더 연결(콜백)·대상 선택·기본 알람, 지
 
   await page.getByTestId('calendar-section').scrollIntoViewIfNeeded()
   await page.getByTestId('calendar-disconnect').click()
+  await expect(page.getByTestId('calendar-disconnect-note')).toContainText('모두 삭제')
   await page.getByTestId('calendar-disconnect-confirm').click()
   await expect(page.getByTestId('calendar-connect')).toBeVisible()
   await expectContractClean(request)

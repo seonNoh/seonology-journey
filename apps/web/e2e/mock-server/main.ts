@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto'
-import { createServer } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
-import { apiStats, handleApi, resetApi } from './api'
+import { apiStats, handleApi, imageSize, resetApi, VAPID_PUBLIC_KEY } from './api'
 import { control, handleOidc, oidcStats, resetOidc } from './oidc'
 import { PALETTES, scenePng, sha256Hex } from './png'
 import { Spec } from './spec'
 import { seed, store } from './store'
 import { CORS, nowIso, readBody, send } from './util'
-import { attachWebSocket, cardChanged, resetWs, wsStats } from './ws'
+import { attachWebSocket, cardChanged, closeAllSockets, resetWs, wsControl, wsStats } from './ws'
 
 /**
  * Journey API 목 서버. `packages/api-schema/openapi.yaml`로 요청·응답을 검증하고,
@@ -42,6 +43,23 @@ function seedImage(name: string, size: string | null): Buffer | null {
   return buf
 }
 
+/** 본문을 Range 요청에 맞춰 보낸다(`<video>`는 구간 요청을 보낸다) */
+function sendBytes(req: IncomingMessage, res: ServerResponse, body: Buffer, type: string): void {
+  const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''))
+  const base = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' }
+  if (!range) return send(res, 200, body, base)
+  const start = range[1] ? Number(range[1]) : 0
+  const end = range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1
+  if (start > end || start >= body.length)
+    return send(res, 416, undefined, { 'Content-Range': `bytes */${body.length}` })
+  send(res, 206, body.subarray(start, end + 1), {
+    ...base,
+    'Content-Range': `bytes ${start}-${end}/${body.length}`,
+  })
+}
+
+const SEED_CLIP = readFileSync(resolve(import.meta.dirname, '../fixtures/clip.webm'))
+
 const STYLE = {
   version: 8,
   sources: {},
@@ -67,6 +85,7 @@ const server = createServer(async (req, res) => {
       const b = JSON.parse((await readBody(req)).toString('utf8') || '{}')
       if (typeof b.accessTtlSec === 'number') control.accessTtlSec = b.accessTtlSec
       if (typeof b.loginUser === 'string') control.loginUser = b.loginUser
+      if ('partnerBattery' in b) wsControl.partnerBattery = b.partnerBattery
       return send(res, 200, control)
     }
     if (url.pathname === '/__mock/stats') {
@@ -75,6 +94,8 @@ const server = createServer(async (req, res) => {
         api: apiStats,
         ws: wsStats,
         uploads: store.uploadLog,
+        pushDevices: [...store.pushDevices.values()],
+        retriedJobs: store.retriedJobs,
         counts: { trips: store.trips.size, cards: store.cards.size, media: store.media.size },
       })
     }
@@ -84,7 +105,17 @@ const server = createServer(async (req, res) => {
           id: t.id,
           title: t.title,
           status: t.status,
+          countries: t.countries,
+          timezone: t.timezone,
         })),
+        vapidPublicKey: VAPID_PUBLIC_KEY,
+        /** 여정별 하이라이트의 캡션(서버가 정한 순서) */
+        highlights: Object.fromEntries(
+          [...store.highlights].map(([trip, ids]) => [
+            trip,
+            ids.map((id) => store.media.get(id)?.item.ai_caption ?? ''),
+          ]),
+        ),
         cards: [...store.cards.values()].map((c) => ({
           id: c.id,
           trip_id: c.trip_id,
@@ -113,17 +144,23 @@ const server = createServer(async (req, res) => {
       return send(res, 200, { version: c.version })
     }
 
+    if (url.pathname === '/__mock/ws-close' && req.method === 'POST') {
+      const b = JSON.parse((await readBody(req)).toString('utf8') || '{}')
+      return send(res, 200, { closed: closeAllSockets(Number(b.code ?? 1011)) })
+    }
+
     if (url.pathname === '/style.json') return send(res, 200, STYLE)
 
     if (url.pathname.startsWith('/files/')) {
       const name = decodeURIComponent(url.pathname.slice('/files/'.length))
+      if (name === 'seed-clip.webm') return sendBytes(req, res, SEED_CLIP, 'video/webm')
       if (name.startsWith('up-')) {
         const rec = store.media.get(name.slice(3))
         if (!rec?.bytes) return send(res, 404, { error: 'not found' })
-        return send(res, 200, rec.bytes, {
-          'Content-Type': String(rec.item.mime_type),
-          'Cache-Control': 'no-store',
-        })
+        // 동영상의 썸네일 주소(?s=)는 업로드한 포스터 이미지를 내보낸다
+        if (url.searchParams.has('s') && rec.posterBytes)
+          return sendBytes(req, res, rec.posterBytes, rec.posterMime ?? 'image/webp')
+        return sendBytes(req, res, rec.bytes, String(rec.item.mime_type))
       }
       const png = seedImage(name, url.searchParams.get('s'))
       if (!png) return send(res, 404, { error: 'not found' })
@@ -134,6 +171,32 @@ const server = createServer(async (req, res) => {
     }
 
     // R2 직접 PUT 흉내: presign이 돌려준 주소로 본문을 받고 SHA-256을 대조한다
+    const posterUp = /^\/__upload\/([^/]+)\/poster$/.exec(url.pathname)
+    if (posterUp && req.method === 'PUT') {
+      const p = store.pending.get(posterUp[1]!)
+      const body = await readBody(req)
+      if (!p?.poster) return send(res, 404, { error: 'unknown poster upload' })
+      const dims = imageSize(body)
+      const ok =
+        body.length === p.poster.size &&
+        String(req.headers['content-type'] ?? '') === p.poster.mime &&
+        body.length <= 2 * 1024 * 1024 &&
+        !!dims &&
+        Math.max(dims.w, dims.h) <= 1600
+      store.uploadLog.push({
+        mediaId: p.mediaId,
+        kind: 'poster',
+        sha256Matches: ok,
+        size: body.length,
+        mime: String(req.headers['content-type'] ?? ''),
+        width: dims?.w,
+        height: dims?.h,
+      })
+      if (!ok) return send(res, 400, { error: 'poster size, type or dimensions mismatch' })
+      p.poster.bytes = body
+      return send(res, 200, undefined, { ETag: `"${sha256Hex(body).slice(0, 16)}"` })
+    }
+
     const up = /^\/__upload\/([^/]+)$/.exec(url.pathname)
     if (up && req.method === 'PUT') {
       const p = store.pending.get(up[1]!)
@@ -143,7 +206,12 @@ const server = createServer(async (req, res) => {
         createHash('sha256').update(body).digest('hex') === p.sha256 &&
         body.length === p.size &&
         String(req.headers['content-type'] ?? '') === p.mime
-      store.uploadLog.push({ mediaId: p.mediaId, sha256Matches: ok, size: body.length })
+      store.uploadLog.push({
+        mediaId: p.mediaId,
+        kind: 'media',
+        sha256Matches: ok,
+        size: body.length,
+      })
       if (!ok) return send(res, 400, { error: 'checksum or size mismatch' })
       p.bytes = body
       return send(res, 200, undefined, { ETag: `"${sha256Hex(body).slice(0, 16)}"` })

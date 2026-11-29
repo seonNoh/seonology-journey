@@ -85,7 +85,7 @@ export default function GoogleMapView({
     >
       <APIProvider apiKey={env.googleMapsApiKey} language={i18n.language}>
         <Map
-          mapId={env.googleMapsMapId || 'DEMO_MAP_ID'}
+          mapId={env.googleMapsMapId}
           defaultCenter={{ lat: 36, lng: 137 }}
           defaultZoom={4}
           gestureHandling="cooperative"

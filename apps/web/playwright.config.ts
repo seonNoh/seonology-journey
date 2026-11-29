@@ -36,9 +36,25 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
+      testIgnore: ['**/video-h264.spec.ts', '**/push-sw.spec.ts'],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
     },
-    { name: 'mobile', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } } },
+    {
+      name: 'mobile',
+      testIgnore: ['**/video-h264.spec.ts', '**/push-sw.spec.ts'],
+      use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } },
+    },
+    {
+      // H.264 디코드(상용 코덱)와 서비스 워커의 알림 권한은 Playwright의 헤드리스 Chromium에서 시험할 수 없다.
+      // 새 브라우저를 받지 않고 설치된 Google Chrome을 쓴다
+      name: 'chrome',
+      testMatch: ['**/video-h264.spec.ts', '**/push-sw.spec.ts'],
+      use: {
+        ...devices['Desktop Chrome'],
+        channel: 'chrome',
+        viewport: { width: 1440, height: 900 },
+      },
+    },
   ],
   webServer: [
     {
@@ -58,7 +74,6 @@ export default defineConfig({
         VITE_API_BASE: API,
         VITE_WS_BASE: 'ws://localhost:4010',
         VITE_KEYCLOAK_URL: API,
-        VITE_GOOGLE_OAUTH_CLIENT_ID: 'mock-google-client.apps.googleusercontent.com',
         VITE_MAP_PROVIDER: 'mock',
       },
     },

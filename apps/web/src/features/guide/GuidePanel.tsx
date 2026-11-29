@@ -50,7 +50,8 @@ export function GuidePanel({ trip, cards, room, onPosition }: Props) {
         lat: pos.lat,
         lng: pos.lng,
         accuracy_m: pos.accuracy,
-        battery_pct: b ?? 0,
+        // Battery Status API가 없는 브라우저는 값을 보내지 않는다(상대 화면에 배터리가 표시되지 않는다)
+        ...(b === null ? {} : { battery_pct: b }),
         recorded_at: new Date().toISOString(),
       }),
     )
@@ -233,7 +234,7 @@ export function GuidePanel({ trip, cards, room, onPosition }: Props) {
             <span className="font-mono text-caption text-gray-80">
               {partnerLoc.lat.toFixed(4)}, {partnerLoc.lng.toFixed(4)} ·{' '}
               {formatTime(partnerLoc.recorded_at, trip.timezone)}
-              {partnerLoc.battery_pct > 0 ? ` · ${partnerLoc.battery_pct}%` : ''}
+              {typeof partnerLoc.battery_pct === 'number' ? ` · ${partnerLoc.battery_pct}%` : ''}
             </span>
           ) : (
             <span className="text-caption text-gray-80">{t('guide.partnerNoLocation')}</span>

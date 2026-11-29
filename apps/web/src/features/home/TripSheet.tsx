@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useTripMutations } from '@/api/hooks'
 import type { Trip, TripCreateRequest } from '@/api/types'
 import { Button, Field, Input, Pill, Select } from '@/components/ui'
+import { isValidTimeZone } from '@/lib/format'
 import { Sheet } from '@/components/Sheet'
 import { useToast } from '@/components/Toast'
 import { errorText, useErrorReporter } from '@/hooks/useErrorReporter'
@@ -27,8 +28,14 @@ interface FormState {
   budgetJpy: string
 }
 
-const tzFor = (countries: string[]) =>
-  countries.includes('KR') && !countries.includes('JP') ? 'Asia/Seoul' : 'Asia/Tokyo'
+const tzFor = (countries: string[], current: string) => {
+  if (countries.includes('JP')) return 'Asia/Tokyo'
+  if (countries.includes('KR')) return 'Asia/Seoul'
+  // 일본·한국이 아닌 여정은 사용자가 시간대를 직접 정한다
+  return current
+}
+
+const isKnownTz = (tz: string) => tz === 'Asia/Tokyo' || tz === 'Asia/Seoul'
 
 function initial(trip?: Trip): FormState {
   return trip
@@ -79,12 +86,13 @@ export function TripSheet({ open, onClose, trip }: Props) {
       const countries = s.countries.includes(c)
         ? s.countries.filter((x) => x !== c)
         : [...s.countries, c]
-      return { ...s, countries, timezone: tzFor(countries) }
+      return { ...s, countries, timezone: tzFor(countries, s.timezone) }
     })
 
   const submit = async () => {
     if (!f.title.trim()) return setError(t('trip.error.title'))
     if (!f.start || !f.end || f.end < f.start) return setError(t('trip.error.dates'))
+    if (!isValidTimeZone(f.timezone)) return setError(t('trip.error.timezone'))
     const base: TripCreateRequest = {
       title: f.title.trim(),
       start_date: f.start,
@@ -186,7 +194,7 @@ export function TripSheet({ open, onClose, trip }: Props) {
         </div>
         <Field label={t('trip.field.countries')}>
           <div className="flex gap-2" role="group">
-            {(['JP', 'KR'] as const).map((c) => (
+            {(['JP', 'KR', 'OTHER'] as const).map((c) => (
               <Pill
                 key={c}
                 active={f.countries.includes(c)}
@@ -210,15 +218,34 @@ export function TripSheet({ open, onClose, trip }: Props) {
           />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label={t('trip.field.timezone')} htmlFor="t-tz">
-            <Select
-              id="t-tz"
-              value={f.timezone}
-              onChange={(e) => setF({ ...f, timezone: e.target.value })}
-            >
-              <option value="Asia/Tokyo">Asia/Tokyo</option>
-              <option value="Asia/Seoul">Asia/Seoul</option>
-            </Select>
+          <Field
+            label={t('trip.field.timezone')}
+            htmlFor="t-tz"
+            hint={
+              f.countries.includes('JP') || f.countries.includes('KR')
+                ? undefined
+                : t('trip.field.timezoneHint')
+            }
+          >
+            {f.countries.includes('JP') || f.countries.includes('KR') ? (
+              <Select
+                id="t-tz"
+                value={f.timezone}
+                onChange={(e) => setF({ ...f, timezone: e.target.value })}
+              >
+                <option value="Asia/Tokyo">Asia/Tokyo</option>
+                <option value="Asia/Seoul">Asia/Seoul</option>
+                {!isKnownTz(f.timezone) ? <option value={f.timezone}>{f.timezone}</option> : null}
+              </Select>
+            ) : (
+              <Input
+                id="t-tz"
+                data-testid="t-tz"
+                className="font-mono"
+                value={f.timezone}
+                onChange={(e) => setF({ ...f, timezone: e.target.value.trim() })}
+              />
+            )}
           </Field>
           {trip ? (
             <Field label={t('trip.field.status')} htmlFor="t-status">

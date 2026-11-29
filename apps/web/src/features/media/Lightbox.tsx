@@ -132,12 +132,27 @@ export function Lightbox({ items, index, onIndex, onClose, cardTitle, tz }: Prop
         >
           <Icon src={chevronBack} />
         </button>
-        <img
-          src={m.thumb_lg_url ?? m.thumb_sm_url ?? m.original_url}
-          alt={m.ai_caption ?? ''}
-          className="max-h-full max-w-full object-contain"
-          data-testid="lightbox-image"
-        />
+        {m.media_type === 'video' ? (
+          // 목록에서 누른 동작으로 열리므로 바로 재생한다. 막히면 기본 재생 버튼으로 시작한다
+          <video
+            key={m.id}
+            src={m.original_url}
+            poster={m.thumb_lg_url ?? m.thumb_sm_url}
+            controls
+            autoPlay
+            playsInline
+            className="max-h-full max-w-full object-contain"
+            aria-label={t('gallery.video')}
+            data-testid="lightbox-video"
+          />
+        ) : (
+          <img
+            src={m.thumb_lg_url ?? m.thumb_sm_url ?? m.original_url}
+            alt={m.ai_caption ?? ''}
+            className="max-h-full max-w-full object-contain"
+            data-testid="lightbox-image"
+          />
+        )}
         <button
           type="button"
           onClick={() => onIndex(index + 1)}

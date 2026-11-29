@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import {
   DndContext,
@@ -17,7 +17,7 @@ import {
   type Modifier,
 } from '@dnd-kit/core'
 import { add as addIcon, createOutline } from 'ionicons/icons'
-import { useCardMutations, useCards } from '@/api/hooks'
+import { useCardMutations, useCards, useFailedJobs } from '@/api/hooks'
 import type { CardCategory, PlanCard } from '@/api/types'
 import { Badge, Button, EmptyState, ErrorNotice, Pill, Skeleton } from '@/components/ui'
 import { Icon } from '@/components/Icon'
@@ -82,6 +82,7 @@ export function PlanPage() {
   const cardsQ = useCards(tripId)
   const cards = useMemo(() => cardsQ.data ?? [], [cardsQ.data])
   const { reorder } = useCardMutations(tripId)
+  const failedJobs = useFailedJobs(tripId)
   const isDesktop = useIsDesktop()
   const [sp, setSp] = useSearchParams()
   const day: DaySelection = sp.get('day') ?? 'all'
@@ -254,6 +255,18 @@ export function PlanPage() {
           </Button>
         </div>
       </div>
+
+      {(failedJobs.data ?? []).length > 0 ? (
+        <div className="mx-auto max-w-page px-4 pt-3 lg:px-8">
+          <Link
+            to={`/settings?trip=${tripId}#sec-jobs`}
+            className="block rounded-md border-l-2 border-warn bg-warn-tint px-3 py-2 text-caption text-gray-100"
+            data-testid="failed-jobs-banner"
+          >
+            {t('jobs.banner', { count: (failedJobs.data ?? []).length })}
+          </Link>
+        </div>
+      ) : null}
 
       <div className="sticky top-[calc(56px+env(safe-area-inset-top))] z-40 border-b border-line bg-white lg:static lg:border-b-0">
         <div className="mx-auto max-w-page px-4 lg:px-8">

@@ -1,4 +1,6 @@
 import { useTranslation } from 'react-i18next'
+import { play as playIcon } from 'ionicons/icons'
+import { Icon } from '@/components/Icon'
 import type { MediaItem } from '@/api/types'
 import { formatDateTime } from '@/lib/format'
 
@@ -23,23 +25,36 @@ export function PhotoGrid({ items, onOpen, cardTitle, tz }: Props) {
             type="button"
             onClick={() => onOpen(m)}
             className="block w-full text-left"
-            aria-label={`${t('gallery.open')} ${cardTitle(m) ?? ''}`}
+            aria-label={`${m.media_type === 'video' ? t('gallery.play') : t('gallery.open')} ${cardTitle(m) ?? ''}`}
           >
-            {m.thumb_sm_url || m.thumb_lg_url ? (
-              <img
-                src={m.thumb_sm_url ?? m.thumb_lg_url}
-                alt={m.ai_caption ?? ''}
-                loading="lazy"
-                style={
-                  m.width_px && m.height_px
-                    ? { aspectRatio: `${m.width_px} / ${m.height_px}` }
-                    : undefined
-                }
-                className="w-full bg-gray-05 object-cover"
-              />
-            ) : (
-              <div className="aspect-[4/3] w-full bg-gray-05" aria-hidden />
-            )}
+            <span className="relative block">
+              {m.thumb_sm_url || m.thumb_lg_url ? (
+                <img
+                  src={m.thumb_sm_url ?? m.thumb_lg_url}
+                  alt={m.ai_caption ?? ''}
+                  loading="lazy"
+                  style={
+                    m.width_px && m.height_px
+                      ? { aspectRatio: `${m.width_px} / ${m.height_px}` }
+                      : undefined
+                  }
+                  className="w-full bg-gray-05 object-cover"
+                />
+              ) : (
+                <span className="block aspect-[4/3] w-full bg-gray-05" aria-hidden />
+              )}
+              {m.media_type === 'video' ? (
+                <span
+                  className="absolute inset-0 flex items-center justify-center"
+                  data-testid="video-badge"
+                  aria-hidden
+                >
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-[22px] text-white">
+                    <Icon src={playIcon} />
+                  </span>
+                </span>
+              ) : null}
+            </span>
             <span className="mt-2 block font-mono text-caption text-gray-80">
               {formatDateTime(m.taken_at ?? m.created_at, m.taken_tz ?? tz)}
               {m.ai_status === 'pending' ? ` · ${t('gallery.aiPending')}` : ''}

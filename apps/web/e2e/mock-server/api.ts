@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { displayNameOf } from './oidc'
 import { LODGING, matchFixtures, PLACES } from './fixtures'
@@ -32,6 +32,8 @@ export class HttpError extends Error {
 }
 
 interface Ctx {
+  /** 요청을 보낸 웹 앱의 주소(Origin 헤더) */
+  appOrigin: string
   params: Record<string, string>
   query: URLSearchParams
   body: any
@@ -134,6 +136,37 @@ function applyPatch(target: Rec, body: Rec, who: string, label: string): void {
 function pngSize(b: Buffer): { w: number; h: number } | null {
   if (b.length > 24 && b.readUInt32BE(0) === 0x89504e47)
     return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) }
+  return null
+}
+
+/** PNG·WebP(VP8·VP8L·VP8X)·JPEG의 가로세로를 헤더에서 읽는다 */
+export function imageSize(b: Buffer): { w: number; h: number } | null {
+  const png = pngSize(b)
+  if (png) return png
+  if (
+    b.length > 30 &&
+    b.toString('ascii', 0, 4) === 'RIFF' &&
+    b.toString('ascii', 8, 12) === 'WEBP'
+  ) {
+    const kind = b.toString('ascii', 12, 16)
+    if (kind === 'VP8X') return { w: 1 + b.readUIntLE(24, 3), h: 1 + b.readUIntLE(27, 3) }
+    if (kind === 'VP8 ') return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff }
+    if (kind === 'VP8L') {
+      const bits = b.readUInt32LE(21)
+      return { w: (bits & 0x3fff) + 1, h: ((bits >> 14) & 0x3fff) + 1 }
+    }
+  }
+  if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) return null
+      const marker = b[i + 1]!
+      const len = b.readUInt16BE(i + 2)
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)
+        return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) }
+      i += 2 + len
+    }
+  }
   return null
 }
 
@@ -481,12 +514,17 @@ route('GET', '/api/v1/trips/{tripId}/context/here', 'getHereContext', (c) => {
 route('POST', '/api/v1/trips/{tripId}/media:presign', 'presignMediaUpload', (c) => {
   const t = trip(c.params.tripId!)
   const b = c.body
+  const isVideo = b.media_type === 'video'
+  if (isVideo && !b.poster) throw bad('동영상은 poster가 필요합니다.')
+  if (!isVideo && b.poster) throw bad('poster는 동영상에서만 보냅니다.')
+  if (b.poster && b.poster.byte_size > 2 * 1024 * 1024) throw bad('poster는 2MiB 이하여야 합니다.')
   const dup = [...store.media.values()].find(
     (m) => m.item.trip_id === t.id && m.item.sha256_hex === b.sha256_hex,
   )
   if (dup) return { status: 200, body: { media: mediaOut(dup, c.origin) } }
   const mediaId = uuidv7()
   const objectKey = `uploads/${t.id}/${mediaId}`
+  const posterKey = `${objectKey}/poster`
   store.pending.set(mediaId, {
     tripId: t.id,
     mediaId,
@@ -495,7 +533,11 @@ route('POST', '/api/v1/trips/{tripId}/media:presign', 'presignMediaUpload', (c) 
     mime: b.mime_type,
     size: b.byte_size,
     mediaType: b.media_type,
+    ...(b.poster
+      ? { poster: { mime: b.poster.mime_type, size: b.poster.byte_size, objectKey: posterKey } }
+      : {}),
   })
+  const expires = new Date(Date.now() + 15 * 60_000).toISOString()
   return {
     status: 200,
     body: {
@@ -504,7 +546,17 @@ route('POST', '/api/v1/trips/{tripId}/media:presign', 'presignMediaUpload', (c) 
         object_key: objectKey,
         upload_url: `${c.origin}/__upload/${mediaId}`,
         headers: { 'Content-Type': b.mime_type },
-        expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+        expires_at: expires,
+        ...(b.poster
+          ? {
+              poster_upload: {
+                object_key: posterKey,
+                upload_url: `${c.origin}/__upload/${mediaId}/poster`,
+                headers: { 'Content-Type': b.poster.mime_type },
+                expires_at: expires,
+              },
+            }
+          : {}),
       },
     },
   }
@@ -518,8 +570,15 @@ route('POST', '/api/v1/trips/{tripId}/media:confirm', 'confirmMediaUpload', (c) 
     throw bad('presign하지 않은 업로드입니다.')
   if (!p.bytes) throw bad('저장소에 객체가 없습니다. PUT이 끝나지 않았습니다.')
   if (p.sha256 !== b.sha256_hex) throw bad('sha256_hex가 presign 때와 다릅니다.')
+  if (p.poster) {
+    if (b.poster_object_key !== p.poster.objectKey) throw bad('poster_object_key가 다릅니다.')
+    if (!p.poster.bytes) throw bad('포스터 객체가 없습니다. PUT이 끝나지 않았습니다.')
+  } else if (b.poster_object_key) {
+    throw bad('poster_object_key는 동영상에서만 보냅니다.')
+  }
   store.pending.delete(b.media_id)
-  const size = pngSize(p.bytes)
+  const size = p.poster ? null : pngSize(p.bytes)
+  const posterSize = p.poster?.bytes ? imageSize(p.poster.bytes) : null
   const today = dateInTz(new Date(), t.timezone)
   const item = putPhoto(
     t.id,
@@ -530,8 +589,8 @@ route('POST', '/api/v1/trips/{tripId}/media:confirm', 'confirmMediaUpload', (c) 
       sha256_hex: b.sha256_hex,
       mime_type: b.mime_type,
       byte_size: b.byte_size,
-      width_px: size?.w ?? 1600,
-      height_px: size?.h ?? 1200,
+      width_px: posterSize?.w ?? size?.w ?? 1600,
+      height_px: posterSize?.h ?? size?.h ?? 1200,
       taken_at: nowIso(),
       taken_tz: t.timezone,
       ai_status: 'pending',
@@ -541,7 +600,12 @@ route('POST', '/api/v1/trips/{tripId}/media:confirm', 'confirmMediaUpload', (c) 
     },
     0,
   )
-  store.media.get(b.media_id)!.bytes = p.bytes
+  const rec = store.media.get(b.media_id)!
+  rec.bytes = p.bytes
+  if (p.poster) {
+    rec.posterBytes = p.poster.bytes
+    rec.posterMime = p.poster.mime
+  }
   setTimeout(() => completeAi(t.id, b.media_id), 1500)
   return { status: 200, body: withOrigin(item, c.origin) }
 })
@@ -681,58 +745,51 @@ route('DELETE', '/api/v1/checklists/{id}', 'deleteChecklist', (c) => {
   return { status: 204 }
 })
 
-// ───────── Google 캘린더(S1 정의: code·state·redirectUri, PATCH) ─────────
-const CONNECT_SCHEMA = {
-  type: 'object',
-  required: ['code', 'state', 'redirectUri'],
-  properties: {
-    code: { type: 'string', minLength: 1 },
-    state: { type: 'string', minLength: 1 },
-    redirectUri: { type: 'string', format: 'uri' },
-  },
-}
-const CAL_PATCH_SCHEMA = {
-  type: 'object',
-  minProperties: 1,
-  properties: {
-    targetCalendarId: { type: 'string', minLength: 1 },
-    syncEnabled: { type: 'boolean' },
-  },
-  additionalProperties: false,
-}
+// ───────── Google 캘린더(서버가 state를 서명해 인증 주소를 만든다) ─────────
+route('POST', '/api/v1/integrations/google-calendar:authorize', 'authorizeGoogleCalendar', (c) => {
+  const state = `${uuidv7()}.${randomBytes(12).toString('hex')}`
+  store.calendarStates.set(state, { user: c.user, used: false })
+  const redirect = `${c.appOrigin || 'http://localhost:4173'}/settings/calendar/callback`
+  const q = new URLSearchParams({
+    client_id: 'mock-google-client.apps.googleusercontent.com',
+    redirect_uri: redirect,
+    response_type: 'code',
+    scope:
+      'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+    access_type: 'offline',
+    prompt: 'consent',
+    state,
+  })
+  return {
+    status: 200,
+    body: { authorizationUrl: `https://accounts.google.com/o/oauth2/v2/auth?${q.toString()}` },
+  }
+})
 
-route(
-  'POST',
-  '/api/v1/integrations/google-calendar:connect',
-  'connectGoogleCalendar',
-  (c) => {
-    apiStats.calendarConnectBodies.push(c.body)
-    if (c.body.code === 'deny') throw bad('코드를 교환하지 못했습니다.')
-    store.calendar = {
-      google_email: 'seon.demo@example.com',
-      target_calendar_id: 'primary',
-      sync_enabled: true,
-      updated_at: nowIso(),
-    }
-    return { status: 200, body: store.calendar }
-  },
-  { reqSchema: CONNECT_SCHEMA },
-)
+route('POST', '/api/v1/integrations/google-calendar:connect', 'connectGoogleCalendar', (c) => {
+  apiStats.calendarConnectBodies.push(c.body)
+  const st = store.calendarStates.get(c.body.state)
+  // 서버가 발급한 state만 한 번 받는다(위조·타 사용자·재사용은 400)
+  if (!st || st.used || st.user !== c.user) throw bad('state가 올바르지 않습니다.')
+  st.used = true
+  if (c.body.code === 'deny') throw bad('코드를 교환하지 못했습니다.')
+  store.calendar = {
+    google_email: 'seon.demo@example.com',
+    target_calendar_id: 'primary',
+    sync_enabled: true,
+    updated_at: nowIso(),
+  }
+  return { status: 200, body: store.calendar }
+})
 
-route(
-  'PATCH',
-  '/api/v1/integrations/google-calendar',
-  'patchGoogleCalendar',
-  (c) => {
-    if (!store.calendar) throw notFound('캘린더 연동')
-    const b = c.body
-    if (b.targetCalendarId !== undefined) store.calendar.target_calendar_id = b.targetCalendarId
-    if (b.syncEnabled !== undefined) store.calendar.sync_enabled = b.syncEnabled
-    store.calendar.updated_at = nowIso()
-    return { status: 200, body: store.calendar }
-  },
-  { reqSchema: CAL_PATCH_SCHEMA, resSchema: 'CalendarConnection' },
-)
+route('PATCH', '/api/v1/integrations/google-calendar', 'patchGoogleCalendar', (c) => {
+  if (!store.calendar) throw notFound('캘린더 연동')
+  const b = c.body
+  if (b.targetCalendarId !== undefined) store.calendar.target_calendar_id = b.targetCalendarId
+  if (b.syncEnabled !== undefined) store.calendar.sync_enabled = b.syncEnabled
+  store.calendar.updated_at = nowIso()
+  return { status: 200, body: store.calendar }
+})
 
 route('GET', '/api/v1/integrations/google-calendar/calendars', 'listGoogleCalendars', (c) => {
   if (!store.calendar) throw notFound('캘린더 연동')
@@ -768,6 +825,68 @@ route('POST', '/api/v1/trips/{tripId}/calendar:sync', 'syncTripCalendar', (c) =>
   trip(c.params.tripId!)
   if (!store.calendar) throw notFound('캘린더 연동')
   return { status: 202 }
+})
+
+// ───────── 실패 작업·하이라이트 ─────────
+route('GET', '/api/v1/trips/{tripId}/jobs/failed', 'listFailedJobs', (c) => {
+  trip(c.params.tripId!)
+  return page(store.failedJobs.get(c.params.tripId!) ?? [], c.query)
+})
+
+route('POST', '/api/v1/trips/{tripId}/jobs/{jobId}/retry', 'retryFailedJob', (c) => {
+  trip(c.params.tripId!)
+  const list = store.failedJobs.get(c.params.tripId!) ?? []
+  const i = list.findIndex((j) => j.id === c.params.jobId)
+  if (i < 0) throw notFound('작업')
+  list.splice(i, 1)
+  store.retriedJobs.push(c.params.jobId!)
+  return { status: 202 }
+})
+
+route('GET', '/api/v1/trips/{tripId}/media/highlights', 'listTripHighlights', (c) => {
+  trip(c.params.tripId!)
+  const items = (store.highlights.get(c.params.tripId!) ?? [])
+    .map((id) => store.media.get(id))
+    .filter((m): m is NonNullable<typeof m> => !!m)
+    .map((m) => withOrigin(m.item, c.origin))
+  return { status: 200, body: items }
+})
+
+// ───────── Web Push ─────────
+/** 실제 P-256 공개키(비압축 65바이트)를 VAPID 공개키로 내보낸다. 개인키는 쓰지 않는다 */
+const VAPID_PUBLIC = (() => {
+  const jwk = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).publicKey.export({
+    format: 'jwk',
+  }) as { x: string; y: string }
+  return Buffer.concat([
+    Buffer.from([4]),
+    Buffer.from(jwk.x, 'base64url'),
+    Buffer.from(jwk.y, 'base64url'),
+  ]).toString('base64url')
+})()
+
+export const VAPID_PUBLIC_KEY = VAPID_PUBLIC
+
+route('GET', '/api/v1/push/vapid-public-key', 'getVAPIDPublicKey', () => ({
+  status: 200,
+  body: { publicKey: VAPID_PUBLIC },
+}))
+
+route('POST', '/api/v1/push/devices', 'registerPushDevice', (c) => {
+  const b = c.body
+  if (b.provider === 'web_push' && (!b.endpoint || !b.p256dh || !b.auth))
+    throw bad('web_push는 endpoint·p256dh·auth가 필요합니다.')
+  if (b.provider === 'fcm' && !b.token) throw bad('fcm은 token이 필요합니다.')
+  const id = uuidv7()
+  store.pushDevices.set(id, { id, user: c.user, ...b })
+  return { status: 201, body: { deviceId: id } }
+})
+
+route('DELETE', '/api/v1/push/devices/{deviceId}', 'deletePushDevice', (c) => {
+  const d = store.pushDevices.get(c.params.deviceId!)
+  if (!d || d.user !== c.user) throw notFound('기기')
+  store.pushDevices.delete(d.id)
+  return { status: 204 }
 })
 
 // ───────── 디스패치 ─────────
@@ -843,7 +962,15 @@ export async function handleApi(
 
   let result: Result
   try {
-    result = await matched.handler({ params, query: url.searchParams, body, raw, user, origin })
+    result = await matched.handler({
+      appOrigin: String(req.headers.origin ?? ''),
+      params,
+      query: url.searchParams,
+      body,
+      raw,
+      user,
+      origin,
+    })
   } catch (e) {
     if (e instanceof HttpError) {
       fail(e)

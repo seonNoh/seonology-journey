@@ -5,9 +5,8 @@ import { useCalendarMutations } from '@/api/hooks'
 import { Button, ErrorNotice, Spinner } from '@/components/ui'
 import { useToast } from '@/components/Toast'
 import { errorText } from '@/hooks/useErrorReporter'
-import { consumeState, redirectUri } from '@/features/settings/googleOAuth'
 
-/** `/settings/calendar/callback`: Google이 돌려준 code·state를 서버에 넘겨 연결을 끝낸다 */
+/** `/settings/calendar/callback`: Google이 돌려준 code·state를 그대로 서버에 넘겨 연결을 끝낸다 */
 export function CalendarCallbackPage() {
   const { t } = useTranslation()
   const [sp] = useSearchParams()
@@ -27,11 +26,8 @@ export function CalendarCallbackPage() {
       setError(denied ? t('calendar.denied') : t('calendar.invalidCallback'))
       return
     }
-    if (!consumeState(state)) {
-      setError(t('calendar.stateMismatch'))
-      return
-    }
-    connect.mutateAsync({ code, state, redirectUri: redirectUri() }).then(
+    // state 검증은 서버가 한다. 받은 값을 그대로 넘긴다
+    connect.mutateAsync({ code, state }).then(
       () => {
         notify(t('calendar.connected'), 'ok')
         nav('/settings', { replace: true })

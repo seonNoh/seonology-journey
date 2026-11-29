@@ -104,3 +104,13 @@ export function formatCountdown(ms: number): string {
   const s = total % 60
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`
 }
+
+/** IANA 시간대 이름이 이 브라우저에서 쓸 수 있는 이름인지 */
+export function isValidTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz })
+    return tz.trim().length > 0
+  } catch {
+    return false
+  }
+}

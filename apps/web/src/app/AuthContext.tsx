@@ -2,11 +2,12 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import {
   initAuth,
   login,
-  logout,
+  logout as logoutKeycloak,
   subscribeAuth,
   type AuthSnapshot,
   type LoginMethod,
 } from '@/api/auth'
+import { unregisterPushOnLogout } from '@/features/push/webPush'
 
 type Status = 'loading' | 'anon' | 'authed'
 
@@ -18,6 +19,12 @@ interface AuthValue {
 }
 
 const Ctx = createContext<AuthValue | null>(null)
+
+/** 로그아웃: 이 기기의 알림 등록을 지운 뒤(토큰이 유효할 때) Keycloak 세션을 끝낸다 */
+async function logout(): Promise<void> {
+  await unregisterPushOnLogout()
+  await logoutKeycloak()
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [snap, setSnap] = useState<AuthSnapshot | null>(null)

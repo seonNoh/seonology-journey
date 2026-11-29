@@ -4,6 +4,7 @@ import {
   formatDistance,
   formatPeriod,
   isoToZonedLocal,
+  isValidTimeZone,
   zonedLocalToIso,
 } from './format'
 import { decodePolyline, encodePolyline } from './polyline'
@@ -16,6 +17,13 @@ describe('format', () => {
     expect(isoToZonedLocal('2026-12-03T00:30:00.000Z', 'Asia/Seoul')).toBe('2026-12-03T09:30')
     expect(isoToZonedLocal(null, 'Asia/Tokyo')).toBe('')
     expect(zonedLocalToIso('잘못된 값', 'Asia/Tokyo')).toBeNull()
+  })
+
+  it('IANA 시간대 이름을 검사한다', () => {
+    expect(isValidTimeZone('Europe/Paris')).toBe(true)
+    expect(isValidTimeZone('Asia/Tokyo')).toBe(true)
+    expect(isValidTimeZone('Paris')).toBe(false)
+    expect(isValidTimeZone('')).toBe(false)
   })
 
   it('기간·거리·카운트다운 표기', () => {

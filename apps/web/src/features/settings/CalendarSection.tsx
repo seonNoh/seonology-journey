@@ -8,7 +8,6 @@ import { errorText, useErrorReporter } from '@/hooks/useErrorReporter'
 import { parseAlarms } from '@/features/plan/cardForm'
 import { defaultAlarmMinutes } from '@/lib/cardMeta'
 import { loadAlarmDefaults, saveAlarmDefaults } from './alarmDefaults'
-import { buildAuthUrl } from './googleOAuth'
 
 const ALARM_CATEGORIES: CardCategory[] = ['transit', 'lodging', 'schedule', 'dining']
 
@@ -68,19 +67,19 @@ export function CalendarSection({ tripId }: { tripId: string | undefined }) {
   const me = useMe()
   const conn = me.data?.calendar_connection ?? null
   const calendars = useGoogleCalendars(!!conn)
-  const { patch, disconnect, syncTrip } = useCalendarMutations()
+  const { authorize, patch, disconnect, syncTrip } = useCalendarMutations()
   const [msg, setMsg] = useState<string | null>(null)
   const [confirmOff, setConfirmOff] = useState(false)
 
   useEffect(() => setMsg(null), [conn?.target_calendar_id])
 
+  /** 인증 주소와 state는 서버가 만든다. 받은 주소로 그대로 이동한다 */
   const connectNow = () => {
-    const url = buildAuthUrl()
-    if (!url) {
-      setMsg(t('calendar.noClientId'))
-      return
-    }
-    window.location.assign(url)
+    setMsg(null)
+    authorize.mutate(undefined, {
+      onSuccess: (r) => window.location.assign(r.authorizationUrl),
+      onError: (e) => setMsg(errorText(t, e)),
+    })
   }
 
   return (
@@ -100,8 +99,15 @@ export function CalendarSection({ tripId }: { tripId: string | undefined }) {
       {!conn ? (
         <div className="flex flex-col items-start gap-2">
           <p className="text-body text-gray-80">{t('calendar.notConnected')}</p>
-          <Button variant="primary" onClick={connectNow} data-testid="calendar-connect">
-            {t('calendar.connect')}
+          <Button
+            variant="primary"
+            onClick={connectNow}
+            disabled={authorize.isPending || authorize.isSuccess}
+            data-testid="calendar-connect"
+          >
+            {authorize.isPending || authorize.isSuccess
+              ? t('calendar.authorizing')
+              : t('calendar.connect')}
           </Button>
         </div>
       ) : (
@@ -132,6 +138,9 @@ export function CalendarSection({ tripId }: { tripId: string | undefined }) {
                 <option value={conn.target_calendar_id}>{conn.target_calendar_id}</option>
               ) : null}
             </Select>
+            <p className="mt-2 text-caption text-gray-80" data-testid="calendar-retarget-note">
+              {t('calendar.retargetNote')}
+            </p>
           </Field>
           <div className="flex items-center justify-between">
             <span className="text-body">{t('calendar.sync')}</span>
@@ -160,18 +169,27 @@ export function CalendarSection({ tripId }: { tripId: string | undefined }) {
               {t('calendar.syncNow')}
             </Button>
             {confirmOff ? (
-              <Button
-                variant="danger"
-                onClick={() =>
-                  disconnect.mutate(undefined, {
-                    onSuccess: () => setConfirmOff(false),
-                    onError: (e) => report(e, 'trip'),
-                  })
-                }
-                data-testid="calendar-disconnect-confirm"
-              >
-                {t('calendar.disconnectConfirm')}
-              </Button>
+              <>
+                <Button
+                  variant="danger"
+                  disabled={disconnect.isPending}
+                  onClick={() =>
+                    disconnect.mutate(undefined, {
+                      onSuccess: () => {
+                        setConfirmOff(false)
+                        notify(t('calendar.disconnected'), 'ok')
+                      },
+                      onError: (e) => report(e, 'trip'),
+                    })
+                  }
+                  data-testid="calendar-disconnect-confirm"
+                >
+                  {t('calendar.disconnectConfirm')}
+                </Button>
+                <Button variant="outline" onClick={() => setConfirmOff(false)}>
+                  {t('common.cancel')}
+                </Button>
+              </>
             ) : (
               <Button
                 variant="danger"
@@ -182,6 +200,11 @@ export function CalendarSection({ tripId }: { tripId: string | undefined }) {
               </Button>
             )}
           </div>
+          {confirmOff ? (
+            <p role="alert" className="text-sub text-danger" data-testid="calendar-disconnect-note">
+              {t('calendar.disconnectNote')}
+            </p>
+          ) : null}
         </div>
       )}
       <AlarmDefaults />

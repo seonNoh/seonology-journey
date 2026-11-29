@@ -2,7 +2,14 @@ import { useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { searchOutline } from 'ionicons/icons'
-import { useCards, useMediaInfinite, useTrip, useTrips, type MediaFilters } from '@/api/hooks'
+import {
+  useCards,
+  useHighlights,
+  useMediaInfinite,
+  useTrip,
+  useTrips,
+  type MediaFilters,
+} from '@/api/hooks'
 import type { MediaItem, PlanCard, Scene, TripDay } from '@/api/types'
 import { Button, EmptyState, ErrorNotice, Input, Pill, Skeleton } from '@/components/ui'
 import { Icon } from '@/components/Icon'
@@ -53,7 +60,7 @@ export function GalleryPage() {
   const favoriteOnly = sp.get('fav') === '1'
   const committedQ = sp.get('q') ?? ''
   const [q, setQ] = useState(committedQ)
-  const [openIndex, setOpenIndex] = useState<number | null>(null)
+  const [viewer, setViewer] = useState<{ from: 'items' | 'highlights'; index: number } | null>(null)
   const { openPicker } = useUpload()
 
   const trip = useTrip(tripId)
@@ -64,7 +71,8 @@ export function GalleryPage() {
   const tz = trip.data?.trip.timezone ?? 'Asia/Tokyo'
 
   const filters = useMemo<MediaFilters>(() => {
-    const f: MediaFilters = { tripId, mediaType: 'photo' }
+    // 사진과 동영상을 함께 보인다. 예약 바우처는 아래에서 걸러낸다
+    const f: MediaFilters = { tripId }
     if (committedQ) f.q = committedQ
     if (axis === 'theme' && theme !== 'all') f.scene = THEMES.find((x) => x.key === theme)?.scene
     if (axis === 'best') {
@@ -75,7 +83,16 @@ export function GalleryPage() {
   }, [tripId, committedQ, axis, theme, favoriteOnly])
 
   const media = useMediaInfinite(filters)
-  const items = useMemo(() => media.data?.pages.flatMap((p) => p.items) ?? [], [media.data])
+  const items = useMemo(
+    () => media.data?.pages.flatMap((p) => p.items).filter((m) => m.media_type !== 'voucher') ?? [],
+    [media.data],
+  )
+  const highlightsQ = useHighlights(axis === 'best' ? tripId : undefined)
+  const highlights = useMemo(
+    () => (highlightsQ.data ?? []).filter((m) => m.media_type !== 'voucher'),
+    [highlightsQ.data],
+  )
+  const showHighlights = axis === 'best' && !committedQ && highlights.length > 0
 
   const setParam = (k: string, v: string | null) =>
     setSp(
@@ -121,8 +138,10 @@ export function GalleryPage() {
         (m) => m.place_label ?? '',
         (k) => k || t('gallery.noPlace'),
       )
+    if (axis === 'best' && showHighlights)
+      return [{ key: 'best', title: t('gallery.bestCuts'), items }]
     return [{ key: 'all', title: '', items }]
-  }, [axis, items, tripId, days, i18n.language, t, trips.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [axis, showHighlights, items, tripId, days, i18n.language, t, trips.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const placeMarkers = useMemo<MapMarker[]>(() => {
     if (axis !== 'place') return []
@@ -231,6 +250,25 @@ export function GalleryPage() {
       </div>
 
       <div className="py-6 lg:py-9">
+        {showHighlights ? (
+          <section className="mb-9" data-testid="highlights">
+            <h2 className="border-t border-line pt-4 text-body lg:text-base16">
+              {t('gallery.highlights')}
+            </h2>
+            <p className="mt-1 mb-6 text-sub text-gray-80">{t('gallery.highlightsHint')}</p>
+            <PhotoGrid
+              items={highlights}
+              tz={tz}
+              cardTitle={cardTitle}
+              onOpen={(m) =>
+                setViewer({
+                  from: 'highlights',
+                  index: highlights.findIndex((x) => x.id === m.id),
+                })
+              }
+            />
+          </section>
+        ) : null}
         {media.isLoading ? (
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-busy>
             <Skeleton className="h-48" />
@@ -269,7 +307,9 @@ export function GalleryPage() {
                   items={g.items}
                   tz={tz}
                   cardTitle={cardTitle}
-                  onOpen={(m) => setOpenIndex(items.findIndex((x) => x.id === m.id))}
+                  onOpen={(m) =>
+                    setViewer({ from: 'items', index: items.findIndex((x) => x.id === m.id) })
+                  }
                 />
               </section>
             ))}
@@ -288,12 +328,12 @@ export function GalleryPage() {
         )}
       </div>
 
-      {openIndex !== null ? (
+      {viewer ? (
         <Lightbox
-          items={items}
-          index={openIndex}
-          onIndex={setOpenIndex}
-          onClose={() => setOpenIndex(null)}
+          items={viewer.from === 'highlights' ? highlights : items}
+          index={viewer.index}
+          onIndex={(i) => setViewer({ ...viewer, index: i })}
+          onClose={() => setViewer(null)}
           cardTitle={cardTitle}
           tz={tz}
         />

@@ -9,6 +9,9 @@ export interface MediaRecord {
   /** 업로드로 들어온 원본. 시드 사진은 요청 때 생성한다 */
   bytes?: Buffer
   palette?: number
+  /** 동영상 업로드가 함께 올린 포스터. 썸네일 주소는 이 이미지를 내보낸다 */
+  posterBytes?: Buffer
+  posterMime?: string
 }
 
 export interface PendingUpload {
@@ -20,6 +23,18 @@ export interface PendingUpload {
   size: number
   mediaType: string
   bytes?: Buffer
+  /** 동영상 presign이 요청한 포스터 */
+  poster?: { mime: string; size: number; objectKey: string; bytes?: Buffer }
+}
+
+export interface UploadLogEntry {
+  mediaId: string
+  kind: 'media' | 'poster'
+  sha256Matches: boolean
+  size: number
+  mime?: string
+  width?: number
+  height?: number
 }
 
 export const store = {
@@ -31,7 +46,15 @@ export const store = {
   checklists: new Map<string, Rec>(),
   pending: new Map<string, PendingUpload>(),
   calendar: null as Rec | null,
-  uploadLog: [] as { mediaId: string; sha256Matches: boolean; size: number }[],
+  /** 서버가 발급한 캘린더 연결 state. 한 번만 쓸 수 있다 */
+  calendarStates: new Map<string, { user: string; used: boolean }>(),
+  /** 여정별 실패(dead) 작업 */
+  failedJobs: new Map<string, Rec[]>(),
+  retriedJobs: [] as string[],
+  /** 여정별 하이라이트 사진 ID(선별 순서) */
+  highlights: new Map<string, string[]>(),
+  pushDevices: new Map<string, Rec>(),
+  uploadLog: [] as UploadLogEntry[],
   /** 서버 공개 주소. 이벤트에 싣는 사진 주소를 절대 주소로 만든다 */
   origin: '',
 }
@@ -180,6 +203,11 @@ export function seed(): void {
   store.pending.clear()
   store.uploadLog = []
   store.calendar = null
+  store.calendarStates.clear()
+  store.failedJobs.clear()
+  store.retriedJobs = []
+  store.highlights.clear()
+  store.pushDevices.clear()
 
   const now = new Date()
   const today = dateInTz(now, TZ_JP)
@@ -218,7 +246,6 @@ export function seed(): void {
     [sk.hakone!.lng, sk.hakone!.lat],
   )
   const departAt = new Date(now.getTime() + 95 * 60_000)
-  const departDate = dateInTz(departAt, TZ_JP)
   const arriveAt = new Date(departAt.getTime() + 85 * 60_000)
 
   const cards: Rec[] = [
@@ -307,7 +334,8 @@ export function seed(): void {
       },
     }),
     buildCard(A, {
-      day_id: dayIdFor(A, departDate)!,
+      // 출발 시각이 자정을 넘겨도(시험 시각에 따라) 오늘 일차에 둔다
+      day_id: dayIdFor(A, today)!,
       category: 'transit',
       title: '신주쿠 → 하코네유모토',
       start_at: departAt.toISOString(),
@@ -561,8 +589,10 @@ export function seed(): void {
     },
   ]
   let burst: string | undefined
+  const aPhotoIds: string[] = []
   for (const p of photos) {
     const id = uuidv7()
+    aPhotoIds.push(id)
     const date = addDays(aStart, p.dayOffset)
     if (p.burst === 'primary') burst = uuidv7()
     putPhoto(
@@ -588,6 +618,52 @@ export function seed(): void {
       p.palette,
     )
   }
+  // 동영상: 원본은 실제 재생 가능한 webm, 썸네일은 포스터 이미지를 대신하는 시드 PNG
+  const videoDate = addDays(aStart, 1)
+  putPhoto(
+    A,
+    uuidv7(),
+    {
+      media_type: 'video',
+      mime_type: 'video/webm',
+      byte_size: 35291,
+      original_url: '/files/seed-clip.webm',
+      day_id: dayIdFor(A, videoDate) ?? undefined,
+      taken_at: jstIso(videoDate, '12:20'),
+      taken_tz: TZ_JP,
+      geom: { lat: 35.6702, lng: 139.7027 },
+      place_label: '하라주쿠',
+      width_px: 640,
+      height_px: 360,
+      ai_status: 'done',
+      ai_scene: 'scenery',
+      ai_tags: ['영상', '거리'],
+      ai_caption: '다케시타 거리 영상',
+      ai_score: 0.4,
+    },
+    4,
+  )
+  // 하이라이트는 서버가 정한 순서대로 내려온다(촬영 순서와 다르게 둔다)
+  store.highlights.set(A, [aPhotoIds[3]!, aPhotoIds[0]!, aPhotoIds[5]!])
+  // 자동 재시도가 끝난 작업
+  const jobAt = (minAgo: number) => new Date(Date.now() - minAgo * 60_000).toISOString()
+  store.failedJobs.set(A, [
+    {
+      id: uuidv7(),
+      jobType: 'media.analyze',
+      reason: 'PROVIDER_UNAVAILABLE',
+      attempts: 6,
+      updatedAt: jobAt(25),
+    },
+    {
+      id: uuidv7(),
+      jobType: 'calendar.sync_card',
+      reason: 'RATE_LIMITED',
+      attempts: 6,
+      updatedAt: jobAt(70),
+    },
+  ])
+
   const voucherId = uuidv7()
   putPhoto(
     A,
@@ -664,11 +740,14 @@ export function seed(): void {
     [1200, 1200, 3, 2, '제주시', 'food'],
     [1600, 900, 2, 3, '서귀포', 'scenery'],
   ]
+  const jejuIds: string[] = []
   jeju.forEach(([w, h, pal, off, place, scene], i) => {
     const date = addDays('2025-10-10', off)
+    const jejuId = uuidv7()
+    jejuIds.push(jejuId)
     putPhoto(
       C,
-      uuidv7(),
+      jejuId,
       {
         day_id: dayIdFor(C, date) ?? undefined,
         taken_at: new Date(`${date}T1${i}:00:00+09:00`).toISOString(),
@@ -686,6 +765,7 @@ export function seed(): void {
       pal,
     )
   })
+  store.highlights.set(C, [jejuIds[2]!, jejuIds[1]!])
 
   // ───────── 지출·체크리스트 ─────────
   const expenses: [string, string, number, 'JPY' | 'KRW', string][] = [

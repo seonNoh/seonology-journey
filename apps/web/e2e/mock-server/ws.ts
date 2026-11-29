@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
@@ -12,15 +13,27 @@ interface Peer {
 
 const rooms = new Map<string, Set<Peer>>()
 
+/** 시험 제어: 상대가 접속할 때 보내는 배터리 값(null이면 값을 싣지 않는다) */
+export const wsControl = { partnerBattery: 64 as number | null }
+
 export const wsStats = {
   connections: 0,
+  /** 접속 기록: 쿼리의 deviceId, 접속에 쓴 토큰의 해시 앞 8자, 접속 시각(ms) */
+  log: [] as { deviceId: string | null; tokenId: string; at: number }[],
+  closes: [] as { code: number; at: number }[],
   subprotocols: [] as string[][],
   locationsReceived: 0,
+  /** 클라이언트가 보낸 presence.location의 data */
+  locations: [] as Record<string, unknown>[],
   invalidOutgoing: [] as string[],
   invalidIncoming: [] as string[],
 }
 
 export function resetWs(): void {
+  wsControl.partnerBattery = 64
+  wsStats.locations = []
+  wsStats.log = []
+  wsStats.closes = []
   wsStats.connections = 0
   wsStats.subprotocols = []
   wsStats.locationsReceived = 0
@@ -29,6 +42,17 @@ export function resetWs(): void {
 }
 
 let specRef: Spec | null = null
+
+/** 모든 접속을 지정한 종료 코드로 닫는다(시험 제어) */
+export function closeAllSockets(code: number): number {
+  let n = 0
+  for (const set of rooms.values())
+    for (const p of set) {
+      p.ws.close(code, 'test close')
+      n++
+    }
+  return n
+}
 
 const otherOf = (user: string) => (user === 'seon' ? 'kkogu' : 'seon')
 
@@ -116,6 +140,18 @@ export function attachWebSocket(server: import('node:http').Server, spec: Spec):
     wss.handleUpgrade(req, socket, head, (ws) => {
       wsStats.connections++
       wsStats.subprotocols.push(protos.map((p, i) => (i === 1 ? '<token>' : p)))
+      wsStats.log.push({
+        deviceId: url.searchParams.get('deviceId'),
+        tokenId: createHash('sha256').update(token!).digest('hex').slice(0, 8),
+        at: Date.now(),
+      })
+      // 실제 서버처럼 접속 토큰의 exp 시각에 4401로 닫는다
+      const expMs = typeof payload.exp === 'number' ? payload.exp * 1000 - Date.now() : 0
+      const expiry = setTimeout(() => ws.close(4401, 'token expired'), Math.max(0, expMs))
+      ws.on('close', (code) => {
+        clearTimeout(expiry)
+        wsStats.closes.push({ code, at: Date.now() })
+      })
       const peer: Peer = { ws, user }
       const set = rooms.get(tripId) ?? new Set<Peer>()
       set.add(peer)
@@ -131,7 +167,9 @@ export function attachWebSocket(server: import('node:http').Server, spec: Spec):
               lat: 35.6905,
               lng: 139.7019,
               accuracy_m: 20,
-              battery_pct: 64,
+              ...(wsControl.partnerBattery === null
+                ? {}
+                : { battery_pct: wsControl.partnerBattery }),
               recorded_at: nowIso(),
             },
             updated_at: nowIso(),
@@ -149,6 +187,7 @@ export function attachWebSocket(server: import('node:http').Server, spec: Spec):
             return
           }
           wsStats.locationsReceived++
+          wsStats.locations.push(msg.data)
           emit(
             tripId,
             {

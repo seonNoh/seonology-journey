@@ -6,20 +6,17 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import { api, fetchAllPages, PAGE_LIMIT, unwrap } from './client'
-import {
-  connectGoogleCalendar,
-  patchGoogleCalendar,
-  type CalendarConnectRequest,
-  type CalendarPatchRequest,
-} from './google-calendar'
 import type {
+  CalendarConnectRequest,
   CalendarConnection,
+  CalendarPatchRequest,
   CardCategory,
   CardChangedData,
   Checklist,
   Expense,
   ExpenseCreateRequest,
   ExpenseTotals,
+  FailedJob,
   HereContext,
   MediaItem,
   MediaUpdatedData,
@@ -43,6 +40,8 @@ export const qk = {
   expenses: (tripId: string) => ['expenses', tripId] as const,
   checklists: (tripId: string) => ['checklists', tripId] as const,
   calendars: ['calendars'] as const,
+  failedJobs: (tripId: string) => ['failed-jobs', tripId] as const,
+  highlights: (tripId: string) => ['highlights', tripId] as const,
   here: (tripId: string) => ['here', tripId] as const,
   vouchers: (tripId: string, cardId: string) => ['vouchers', tripId, cardId] as const,
 }
@@ -398,12 +397,17 @@ export function useCalendarMutations() {
   const qc = useQueryClient()
   const refreshMe = () => qc.invalidateQueries({ queryKey: qk.me })
   return {
+    /** 서버가 state를 서명해 담은 인증 주소를 받는다. 웹은 state를 만들지 않는다 */
+    authorize: useMutation({
+      mutationFn: () => unwrap(api.POST('/api/v1/integrations/google-calendar:authorize')),
+    }),
     connect: useMutation<CalendarConnection, Error, CalendarConnectRequest>({
-      mutationFn: connectGoogleCalendar,
+      mutationFn: (body) =>
+        unwrap(api.POST('/api/v1/integrations/google-calendar:connect', { body })),
       onSuccess: refreshMe,
     }),
     patch: useMutation<CalendarConnection, Error, CalendarPatchRequest>({
-      mutationFn: patchGoogleCalendar,
+      mutationFn: (body) => unwrap(api.PATCH('/api/v1/integrations/google-calendar', { body })),
       onSuccess: refreshMe,
     }),
     disconnect: useMutation({
@@ -418,6 +422,50 @@ export function useCalendarMutations() {
         unwrap(api.POST('/api/v1/trips/{tripId}/calendar:sync', { params: { path: { tripId } } })),
     }),
   }
+}
+
+/* ───────── 실패 작업·하이라이트 ───────── */
+
+export function useFailedJobs(tripId: string | undefined) {
+  return useQuery({
+    queryKey: qk.failedJobs(tripId ?? ''),
+    enabled: !!tripId,
+    refetchInterval: 60_000,
+    queryFn: () =>
+      fetchAllPages<FailedJob>((cursor) =>
+        unwrap(
+          api.GET('/api/v1/trips/{tripId}/jobs/failed', {
+            params: { path: { tripId: tripId! }, query: { cursor, limit: PAGE_LIMIT } },
+          }),
+        ),
+      ),
+  })
+}
+
+export function useRetryJob(tripId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (jobId: string) =>
+      unwrap(
+        api.POST('/api/v1/trips/{tripId}/jobs/{jobId}/retry', {
+          params: { path: { tripId, jobId } },
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.failedJobs(tripId) }),
+  })
+}
+
+export function useHighlights(tripId: string | undefined) {
+  return useQuery({
+    queryKey: qk.highlights(tripId ?? ''),
+    enabled: !!tripId,
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/trips/{tripId}/media/highlights', {
+          params: { path: { tripId: tripId! } },
+        }),
+      ),
+  })
 }
 
 /* ───────── 현장 컨텍스트 ───────── */

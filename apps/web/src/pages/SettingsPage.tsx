@@ -1,4 +1,5 @@
-import { useSearchParams } from 'react-router'
+import { useEffect } from 'react'
+import { useLocation, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useTrip, useTrips } from '@/api/hooks'
 import { useAuth } from '@/app/AuthContext'
@@ -9,9 +10,11 @@ import { useActiveTripId } from '@/hooks/useActiveTrip'
 import { CalendarSection } from '@/features/settings/CalendarSection'
 import { ChecklistSection } from '@/features/settings/ChecklistSection'
 import { ExpenseSection } from '@/features/settings/ExpenseSection'
+import { FailedJobsSection } from '@/features/settings/FailedJobsSection'
+import { PushSection } from '@/features/settings/PushSection'
 import { formatPeriod } from '@/lib/format'
 
-/** 연동·설정(설계서 8.3): Google 캘린더, 지출 요약, 체크리스트. 데스크톱·모바일 같은 항목 */
+/** 연동·설정(설계서 8.3): 알림, Google 캘린더, 지출 요약, 체크리스트, 실패한 작업. 데스크톱·모바일 같은 항목 */
 export function SettingsPage() {
   const { t, i18n } = useTranslation()
   const auth = useAuth()
@@ -21,6 +24,12 @@ export function SettingsPage() {
   const tripId = sp.get('trip') ?? active
   const trip = useTrip(tripId)
   const lang = (i18n.language === 'ja' ? 'ja' : 'ko') as Lang
+  const { hash } = useLocation()
+
+  // 플랜 화면의 실패 작업 안내에서 들어오면 해당 절로 이동한다
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+  }, [hash, trip.data])
 
   return (
     <div
@@ -48,6 +57,8 @@ export function SettingsPage() {
           ))}
         </div>
       </section>
+
+      <PushSection />
 
       <CalendarSection tripId={tripId} />
 
@@ -81,6 +92,7 @@ export function SettingsPage() {
             <>
               <ExpenseSection tripId={tripId} tz={trip.data.trip.timezone} />
               <ChecklistSection tripId={tripId} />
+              <FailedJobsSection tripId={tripId} tz={trip.data.trip.timezone} />
             </>
           ) : null}
         </>

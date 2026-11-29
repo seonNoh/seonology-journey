@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { getAccessToken } from '@/api/auth'
 import { applyCardChanged, applyMediaUpdated } from '@/api/hooks'
 import type { ContextAlertData, LocationPresence, PartnerPresence, WsEnvelope } from '@/api/types'
+import { storedDeviceId } from '@/features/push/webPush'
 import { env } from '@/lib/env'
 
 export interface RoomState {
@@ -15,6 +16,10 @@ export interface RoomState {
 }
 
 const MAX_BACKOFF_MS = 30_000
+/** 서버가 접속 토큰의 exp 시각에 닫을 때 쓰는 종료 코드(OpenAPI x-websocket.closeCodes) */
+const CLOSE_TOKEN_EXPIRED = 4401
+/** 4401 직후 바로 다시 연결하는 것은 이 간격마다 한 번까지만 허용한다(반복 종료로 인한 폭주 방지) */
+const MIN_IMMEDIATE_GAP_MS = 3_000
 
 /** 설계서 7.2: `/ws/v1/trips/{tripId}` 연결과 이벤트 5종 처리 */
 export function useTripRoom(tripId: string | undefined): RoomState {
@@ -30,6 +35,7 @@ export function useTripRoom(tripId: string | undefined): RoomState {
     let disposed = false
     let attempt = 0
     let timer: number | undefined
+    let lastImmediate = 0
 
     const handle = (env_: WsEnvelope) => {
       switch (env_.type) {
@@ -50,10 +56,13 @@ export function useTripRoom(tripId: string | undefined): RoomState {
       }
     }
 
-    const connect = async () => {
-      const token = await getAccessToken()
+    const connect = async (refresh = false) => {
+      const token = await getAccessToken(refresh)
       if (disposed || !token) return
-      const ws = new WebSocket(`${env.wsBase}/ws/v1/trips/${tripId}`, ['bearer', token])
+      // 이 기기의 푸시 등록 ID를 알리면 서버가 접속 중인 기기에는 푸시를 보내지 않는다
+      const deviceId = storedDeviceId()
+      const query = deviceId ? `?deviceId=${encodeURIComponent(deviceId)}` : ''
+      const ws = new WebSocket(`${env.wsBase}/ws/v1/trips/${tripId}${query}`, ['bearer', token])
       wsRef.current = ws
       ws.onopen = () => {
         attempt = 0
@@ -66,10 +75,17 @@ export function useTripRoom(tripId: string | undefined): RoomState {
           /* 형식이 맞지 않는 메시지는 버린다 */
         }
       }
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         setConnected(false)
         if (wsRef.current === ws) wsRef.current = null
         if (disposed) return
+        // 토큰 만료로 닫힌 경우: 토큰을 갱신하고 기다리지 않고 바로 다시 연결한다
+        if (ev.code === CLOSE_TOKEN_EXPIRED && Date.now() - lastImmediate > MIN_IMMEDIATE_GAP_MS) {
+          lastImmediate = Date.now()
+          attempt = 0
+          void connect(true)
+          return
+        }
         const delay = Math.min(1000 * 2 ** attempt++, MAX_BACKOFF_MS)
         timer = window.setTimeout(connect, delay)
       }

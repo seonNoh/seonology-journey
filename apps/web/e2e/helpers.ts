@@ -29,7 +29,7 @@ export async function resetMock(request: APIRequestContext): Promise<void> {
 
 export async function mockConfig(
   request: APIRequestContext,
-  cfg: { accessTtlSec?: number; loginUser?: string },
+  cfg: { accessTtlSec?: number; loginUser?: string; partnerBattery?: number | null },
 ): Promise<void> {
   const r = await request.post(`${MOCK}/__mock/config`, { data: cfg })
   expect(r.ok()).toBeTruthy()
@@ -56,13 +56,26 @@ export interface MockStats {
     unauthorized: number
   }
   ws: {
+    log: { deviceId: string | null; tokenId: string; at: number }[]
+    closes: { code: number; at: number }[]
+    locations: Record<string, unknown>[]
     connections: number
     subprotocols: string[][]
     locationsReceived: number
     invalidOutgoing: string[]
     invalidIncoming: string[]
   }
-  uploads: { mediaId: string; sha256Matches: boolean; size: number }[]
+  uploads: {
+    mediaId: string
+    kind: 'media' | 'poster'
+    sha256Matches: boolean
+    size: number
+    mime?: string
+    width?: number
+    height?: number
+  }[]
+  pushDevices: Record<string, unknown>[]
+  retriedJobs: string[]
   counts: { trips: number; cards: number; media: number }
 }
 
@@ -71,7 +84,15 @@ export async function mockStats(request: APIRequestContext): Promise<MockStats> 
 }
 
 export interface MockIds {
-  trips: { id: string; title: string; status: string }[]
+  vapidPublicKey: string
+  highlights: Record<string, string[]>
+  trips: {
+    id: string
+    title: string
+    status: string
+    countries: string[]
+    timezone: string
+  }[]
   cards: { id: string; trip_id: string; title: string; category: string; version: number }[]
 }
 

@@ -20,6 +20,8 @@ const MIN_VALIDITY_SECONDS = 30
 
 let kc: Keycloak | null = null
 let initPromise: Promise<AuthSnapshot> | null = null
+/** 진행 중인 토큰 갱신. 렐름이 Refresh Token을 회전하므로 갱신 요청은 항상 하나만 나간다 */
+let refreshInFlight: Promise<boolean> | null = null
 const listeners = new Set<(s: AuthSnapshot) => void>()
 
 function readHint(): boolean {
@@ -63,10 +65,8 @@ export function initAuth(): Promise<AuthSnapshot> {
   })
   const instance = kc
   instance.onTokenExpired = () => {
-    instance.updateToken(MIN_VALIDITY_SECONDS).then(emit, () => {
-      writeHint(false)
-      instance.clearToken()
-      emit()
+    void refreshToken(MIN_VALIDITY_SECONDS).then((ok) => {
+      if (ok) emit()
     })
   }
   initPromise = instance
@@ -116,17 +116,36 @@ export async function logout(): Promise<void> {
   await kc.logout({ redirectUri: `${window.location.origin}/login` })
 }
 
+/**
+ * Refresh Token을 쓰는 곳은 이 함수 하나이다. 렐름이 회전을 켜 두었으므로(이전 Refresh Token은 한 번 쓰면 무효)
+ * 같은 순간에 갱신 요청이 둘 나가면 나중 요청이 이미 쓴 토큰을 다시 보내 세션이 끊긴다.
+ * 진행 중인 갱신이 있으면 그 결과를 함께 기다린다. 갱신에 실패하면 로그인 상태를 지운다.
+ * `force`이면 만료까지 남은 시간과 상관없이 갱신한다(서버가 만료 시각에 연결을 닫은 경우).
+ */
+export function refreshToken(minValidity = MIN_VALIDITY_SECONDS, force = false): Promise<boolean> {
+  if (!kc?.authenticated) return Promise.resolve(false)
+  if (refreshInFlight) return refreshInFlight
+  const instance = kc
+  const run = instance
+    .updateToken(force ? -1 : minValidity)
+    .then(() => true)
+    .catch(() => {
+      writeHint(false)
+      instance.clearToken()
+      emit()
+      return false
+    })
+    .finally(() => {
+      if (refreshInFlight === run) refreshInFlight = null
+    })
+  refreshInFlight = run
+  return run
+}
+
 /** 만료가 가까우면 Refresh Token으로 갱신한 뒤 Access Token을 돌려준다. 메모리 값만 쓴다. */
-export async function getAccessToken(): Promise<string | undefined> {
+export async function getAccessToken(force = false): Promise<string | undefined> {
   if (!kc?.authenticated) return undefined
-  try {
-    await kc.updateToken(MIN_VALIDITY_SECONDS)
-  } catch {
-    writeHint(false)
-    kc.clearToken()
-    emit()
-    return undefined
-  }
+  if (!(await refreshToken(MIN_VALIDITY_SECONDS, force))) return undefined
   return kc.token
 }
 
@@ -134,5 +153,6 @@ export async function getAccessToken(): Promise<string | undefined> {
 export function __resetAuthForTest() {
   kc = null
   initPromise = null
+  refreshInFlight = null
   listeners.clear()
 }
