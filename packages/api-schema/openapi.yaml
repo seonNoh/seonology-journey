@@ -1017,34 +1017,6 @@ paths:
           $ref: '#/components/responses/Internal'
         '503':
           $ref: '#/components/responses/ProviderUnavailable'
-  /api/v1/integrations/google-calendar/callback:
-    get:
-      operationId: googleCalendarOAuthCallback
-      tags:
-        - Calendar
-      summary: Google OAuth2 콜백
-      description: Google의 인가 결과를 받는 예약 경로. 콜백 처리와 사용자 복귀 흐름은 별도 결정 사항이다.
-      security: []
-      parameters:
-        - name: code
-          in: query
-          schema:
-            type: string
-        - name: state
-          in: query
-          schema:
-            type: string
-        - name: error
-          in: query
-          schema:
-            type: string
-      responses:
-        '204':
-          description: 응답 본문 없음
-        '400':
-          $ref: '#/components/responses/ValidationFailed'
-        '500':
-          $ref: '#/components/responses/Internal'
   /api/v1/integrations/google-calendar/calendars:
     get:
       operationId: listGoogleCalendars
@@ -1099,6 +1071,36 @@ paths:
         '503':
           $ref: '#/components/responses/ProviderUnavailable'
   /api/v1/integrations/google-calendar:
+    patch:
+      operationId: patchGoogleCalendar
+      tags:
+        - Calendar
+      summary: Google 캘린더 동기화 설정 변경
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalendarPatchRequest'
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarConnection'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
     delete:
       operationId: disconnectGoogleCalendar
       tags:
@@ -2811,11 +2813,27 @@ components:
       type: object
       required:
         - code
+        - state
+        - redirectUri
       properties:
         code:
           type: string
-        target_calendar_id:
+          minLength: 1
+        state:
           type: string
+          minLength: 1
+        redirectUri:
+          type: string
+          format: uri
+    CalendarPatchRequest:
+      type: object
+      minProperties: 1
+      properties:
+        targetCalendarId:
+          type: string
+          minLength: 1
+        syncEnabled:
+          type: boolean
     Me:
       type: object
       required:

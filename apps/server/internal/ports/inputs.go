@@ -179,6 +179,12 @@ type ChecklistPatchInput struct {
 }
 
 type CalendarConnectInput struct {
-	Code             string
+	Code        string
+	State       string
+	RedirectURI string
+}
+
+type CalendarPatchInput struct {
 	TargetCalendarID *string
+	SyncEnabled      *bool
 }

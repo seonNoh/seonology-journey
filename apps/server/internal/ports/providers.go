@@ -26,6 +26,11 @@ type LodgingPort interface {
 	GetLodgingDetail(ctx context.Context, ref ProviderRef) (domain.LodgingCandidate, error)
 }
 
+// PlacesPort는 숙소와 독립적으로 일반 장소를 검색한다.
+type PlacesPort interface {
+	SearchPlaces(ctx context.Context, query PlaceSearchQuery) (Page[domain.Place], error)
+}
+
 // DocumentParserPort는 바우처에서 플랜 카드 초안을 추출한다.
 type DocumentParserPort interface {
 	// ParseTravelVoucher는 이미지나 PDF에서 예약 정보를 읽는다.
@@ -40,9 +45,9 @@ type VisionPort interface {
 
 // EmbeddingPort는 이미지와 텍스트를 동일 공간의 벡터로 변환한다.
 type EmbeddingPort interface {
-	// EmbedImage는 이미지에서 768차원 벡터를 생성한다.
+	// EmbedImage는 이미지에서 1024차원 벡터를 생성한다.
 	EmbedImage(ctx context.Context, image Document) (domain.Embedding, error)
-	// EmbedText는 검색어에서 768차원 벡터를 생성한다.
+	// EmbedText는 검색어에서 1024차원 벡터를 생성한다.
 	EmbedText(ctx context.Context, text string) (domain.Embedding, error)
 }
 

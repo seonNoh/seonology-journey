@@ -694,8 +694,9 @@ type AIStatus string
 
 // CalendarConnectRequest defines model for CalendarConnectRequest.
 type CalendarConnectRequest struct {
-	Code             string  `json:"code"`
-	TargetCalendarId *string `json:"target_calendar_id,omitempty"`
+	Code        string `json:"code"`
+	RedirectUri string `json:"redirectUri"`
+	State       string `json:"state"`
 }
 
 // CalendarConnection defines model for CalendarConnection.
@@ -721,6 +722,12 @@ type CalendarListEntryPage struct {
 
 	// NextCursor 마지막 페이지에는 null을 반환한다.
 	NextCursor nullable.Nullable[string] `json:"nextCursor"`
+}
+
+// CalendarPatchRequest defines model for CalendarPatchRequest.
+type CalendarPatchRequest struct {
+	SyncEnabled      *bool   `json:"syncEnabled,omitempty"`
+	TargetCalendarId *string `json:"targetCalendarId,omitempty"`
 }
 
 // CardCategory defines model for CardCategory.
@@ -1698,13 +1705,6 @@ type ListGoogleCalendarsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
-// GoogleCalendarOAuthCallbackParams defines parameters for GoogleCalendarOAuthCallback.
-type GoogleCalendarOAuthCallbackParams struct {
-	Code  *string `form:"code,omitempty" json:"code,omitempty"`
-	State *string `form:"state,omitempty" json:"state,omitempty"`
-	Error *string `form:"error,omitempty" json:"error,omitempty"`
-}
-
 // SearchLodgingParams defines parameters for SearchLodging.
 type SearchLodgingParams struct {
 	// Q 검색어
@@ -1839,6 +1839,9 @@ type PatchChecklistJSONRequestBody = ChecklistPatchRequest
 
 // PatchExpenseJSONRequestBody defines body for PatchExpense for application/json ContentType.
 type PatchExpenseJSONRequestBody = ExpensePatchRequest
+
+// PatchGoogleCalendarJSONRequestBody defines body for PatchGoogleCalendar for application/json ContentType.
+type PatchGoogleCalendarJSONRequestBody = CalendarPatchRequest
 
 // ConnectGoogleCalendarJSONRequestBody defines body for ConnectGoogleCalendar for application/json ContentType.
 type ConnectGoogleCalendarJSONRequestBody = CalendarConnectRequest
@@ -2480,12 +2483,12 @@ type ServerInterface interface {
 	// DisconnectGoogleCalendar Google 캘린더 연동 해제
 	// (DELETE /api/v1/integrations/google-calendar)
 	DisconnectGoogleCalendar(w http.ResponseWriter, r *http.Request)
+	// PatchGoogleCalendar Google 캘린더 동기화 설정 변경
+	// (PATCH /api/v1/integrations/google-calendar)
+	PatchGoogleCalendar(w http.ResponseWriter, r *http.Request)
 	// ListGoogleCalendars 연결 계정의 캘린더 목록
 	// (GET /api/v1/integrations/google-calendar/calendars)
 	ListGoogleCalendars(w http.ResponseWriter, r *http.Request, params ListGoogleCalendarsParams)
-	// GoogleCalendarOAuthCallback Google OAuth2 콜백
-	// (GET /api/v1/integrations/google-calendar/callback)
-	GoogleCalendarOAuthCallback(w http.ResponseWriter, r *http.Request, params GoogleCalendarOAuthCallbackParams)
 	// ConnectGoogleCalendar Google OAuth2 코드 교환·캘린더 연결
 	// (POST /api/v1/integrations/google-calendar:connect)
 	ConnectGoogleCalendar(w http.ResponseWriter, r *http.Request)
@@ -2760,6 +2763,20 @@ func (siw *ServerInterfaceWrapper) DisconnectGoogleCalendar(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// PatchGoogleCalendar operation middleware
+func (siw *ServerInterfaceWrapper) PatchGoogleCalendar(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchGoogleCalendar(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListGoogleCalendars operation middleware
 func (siw *ServerInterfaceWrapper) ListGoogleCalendars(w http.ResponseWriter, r *http.Request) {
 
@@ -2797,65 +2814,6 @@ func (siw *ServerInterfaceWrapper) ListGoogleCalendars(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListGoogleCalendars(w, r, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GoogleCalendarOAuthCallback operation middleware
-func (siw *ServerInterfaceWrapper) GoogleCalendarOAuthCallback(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params GoogleCalendarOAuthCallbackParams
-
-	// ------------- Optional query parameter "code" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "state" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "error" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GoogleCalendarOAuthCallback(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4305,10 +4263,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/checklists/{id}", wrapper.DeleteChecklist)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/checklists/{id}", wrapper.PatchChecklist)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/integrations/google-calendar:connect", wrapper.ConnectGoogleCalendar)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/integrations/google-calendar/callback", wrapper.GoogleCalendarOAuthCallback)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/integrations/google-calendar/calendars", wrapper.ListGoogleCalendars)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/trips/{tripId}/calendar:sync", wrapper.SyncTripCalendar)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/integrations/google-calendar", wrapper.DisconnectGoogleCalendar)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/integrations/google-calendar", wrapper.PatchGoogleCalendar)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealth)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/readyz", wrapper.GetReadiness)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/metrics", wrapper.GetMetrics)
@@ -4956,6 +4914,114 @@ func (response DisconnectGoogleCalendar503JSONResponse) VisitDisconnectGoogleCal
 	return err
 }
 
+type PatchGoogleCalendarRequestObject struct {
+	Body *PatchGoogleCalendarJSONRequestBody
+}
+
+type PatchGoogleCalendarResponseObject interface {
+	VisitPatchGoogleCalendarResponse(w http.ResponseWriter) error
+}
+
+type PatchGoogleCalendar200JSONResponse CalendarConnection
+
+func (response PatchGoogleCalendar200JSONResponse) VisitPatchGoogleCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchGoogleCalendar400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PatchGoogleCalendar400JSONResponse) VisitPatchGoogleCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchGoogleCalendar401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PatchGoogleCalendar401JSONResponse) VisitPatchGoogleCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchGoogleCalendar403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PatchGoogleCalendar403JSONResponse) VisitPatchGoogleCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchGoogleCalendar404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PatchGoogleCalendar404JSONResponse) VisitPatchGoogleCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchGoogleCalendar500JSONResponse struct{ InternalJSONResponse }
+
+func (response PatchGoogleCalendar500JSONResponse) VisitPatchGoogleCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchGoogleCalendar503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response PatchGoogleCalendar503JSONResponse) VisitPatchGoogleCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListGoogleCalendarsRequestObject struct {
 	Params ListGoogleCalendarsParams
 }
@@ -5074,50 +5140,6 @@ func (response ListGoogleCalendars503JSONResponse) VisitListGoogleCalendarsRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GoogleCalendarOAuthCallbackRequestObject struct {
-	Params GoogleCalendarOAuthCallbackParams
-}
-
-type GoogleCalendarOAuthCallbackResponseObject interface {
-	VisitGoogleCalendarOAuthCallbackResponse(w http.ResponseWriter) error
-}
-
-type GoogleCalendarOAuthCallback204Response struct {
-}
-
-func (response GoogleCalendarOAuthCallback204Response) VisitGoogleCalendarOAuthCallbackResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type GoogleCalendarOAuthCallback400JSONResponse struct{ ValidationFailedJSONResponse }
-
-func (response GoogleCalendarOAuthCallback400JSONResponse) VisitGoogleCalendarOAuthCallbackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GoogleCalendarOAuthCallback500JSONResponse struct{ InternalJSONResponse }
-
-func (response GoogleCalendarOAuthCallback500JSONResponse) VisitGoogleCalendarOAuthCallbackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7948,12 +7970,12 @@ type StrictServerInterface interface {
 	// DisconnectGoogleCalendar Google 캘린더 연동 해제
 	// (DELETE /api/v1/integrations/google-calendar)
 	DisconnectGoogleCalendar(ctx context.Context, request DisconnectGoogleCalendarRequestObject) (DisconnectGoogleCalendarResponseObject, error)
+	// PatchGoogleCalendar Google 캘린더 동기화 설정 변경
+	// (PATCH /api/v1/integrations/google-calendar)
+	PatchGoogleCalendar(ctx context.Context, request PatchGoogleCalendarRequestObject) (PatchGoogleCalendarResponseObject, error)
 	// ListGoogleCalendars 연결 계정의 캘린더 목록
 	// (GET /api/v1/integrations/google-calendar/calendars)
 	ListGoogleCalendars(ctx context.Context, request ListGoogleCalendarsRequestObject) (ListGoogleCalendarsResponseObject, error)
-	// GoogleCalendarOAuthCallback Google OAuth2 콜백
-	// (GET /api/v1/integrations/google-calendar/callback)
-	GoogleCalendarOAuthCallback(ctx context.Context, request GoogleCalendarOAuthCallbackRequestObject) (GoogleCalendarOAuthCallbackResponseObject, error)
 	// ConnectGoogleCalendar Google OAuth2 코드 교환·캘린더 연결
 	// (POST /api/v1/integrations/google-calendar:connect)
 	ConnectGoogleCalendar(ctx context.Context, request ConnectGoogleCalendarRequestObject) (ConnectGoogleCalendarResponseObject, error)
@@ -8289,6 +8311,37 @@ func (sh *strictHandler) DisconnectGoogleCalendar(w http.ResponseWriter, r *http
 	}
 }
 
+// PatchGoogleCalendar operation middleware
+func (sh *strictHandler) PatchGoogleCalendar(w http.ResponseWriter, r *http.Request) {
+	var request PatchGoogleCalendarRequestObject
+
+	var body PatchGoogleCalendarJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PatchGoogleCalendar(ctx, request.(PatchGoogleCalendarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PatchGoogleCalendar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PatchGoogleCalendarResponseObject); ok {
+		if err := validResponse.VisitPatchGoogleCalendarResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListGoogleCalendars operation middleware
 func (sh *strictHandler) ListGoogleCalendars(w http.ResponseWriter, r *http.Request, params ListGoogleCalendarsParams) {
 	var request ListGoogleCalendarsRequestObject
@@ -8308,32 +8361,6 @@ func (sh *strictHandler) ListGoogleCalendars(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListGoogleCalendarsResponseObject); ok {
 		if err := validResponse.VisitListGoogleCalendarsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GoogleCalendarOAuthCallback operation middleware
-func (sh *strictHandler) GoogleCalendarOAuthCallback(w http.ResponseWriter, r *http.Request, params GoogleCalendarOAuthCallbackParams) {
-	var request GoogleCalendarOAuthCallbackRequestObject
-
-	request.Params = params
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GoogleCalendarOAuthCallback(ctx, request.(GoogleCalendarOAuthCallbackRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GoogleCalendarOAuthCallback")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GoogleCalendarOAuthCallbackResponseObject); ok {
-		if err := validResponse.VisitGoogleCalendarOAuthCallbackResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

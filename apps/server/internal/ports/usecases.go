@@ -93,6 +93,7 @@ type ChecklistUseCase interface {
 type CalendarUseCase interface {
 	// ConnectGoogleCalendar는 Google 인가 코드를 교환하고 연결 정보를 저장한다.
 	ConnectGoogleCalendar(ctx context.Context, userSub string, input CalendarConnectInput) (CalendarConnectionView, error)
+	PatchGoogleCalendar(ctx context.Context, userSub string, input CalendarPatchInput) (CalendarConnectionView, error)
 	// ListGoogleCalendars는 연결한 계정의 캘린더를 조회한다.
 	ListGoogleCalendars(ctx context.Context, userSub string, page PageRequest) (Page[domain.CalendarListEntry], error)
 	// SyncTripCalendar는 여정 전체를 다시 동기화할 작업을 접수한다.

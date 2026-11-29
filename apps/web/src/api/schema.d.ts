@@ -424,26 +424,6 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/integrations/google-calendar/callback': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * Google OAuth2 콜백
-     * @description Google의 인가 결과를 받는 예약 경로. 콜백 처리와 사용자 복귀 흐름은 별도 결정 사항이다.
-     */
-    get: operations['googleCalendarOAuthCallback']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
   '/api/v1/integrations/google-calendar/calendars': {
     parameters: {
       query?: never
@@ -494,7 +474,8 @@ export interface paths {
     delete: operations['disconnectGoogleCalendar']
     options?: never
     head?: never
-    patch?: never
+    /** Google 캘린더 동기화 설정 변경 */
+    patch: operations['patchGoogleCalendar']
     trace?: never
   }
   '/healthz': {
@@ -1159,7 +1140,13 @@ export interface components {
     }
     CalendarConnectRequest: {
       code: string
-      target_calendar_id?: string
+      state: string
+      /** Format: uri */
+      redirectUri: string
+    }
+    CalendarPatchRequest: {
+      targetCalendarId?: string
+      syncEnabled?: boolean
     }
     Me: {
       sub: string
@@ -2527,30 +2514,6 @@ export interface operations {
       503: components['responses']['ProviderUnavailable']
     }
   }
-  googleCalendarOAuthCallback: {
-    parameters: {
-      query?: {
-        code?: string
-        state?: string
-        error?: string
-      }
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 응답 본문 없음 */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      400: components['responses']['ValidationFailed']
-      500: components['responses']['Internal']
-    }
-  }
   listGoogleCalendars: {
     parameters: {
       query?: {
@@ -2625,6 +2588,36 @@ export interface operations {
         }
         content?: never
       }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+      503: components['responses']['ProviderUnavailable']
+    }
+  }
+  patchGoogleCalendar: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CalendarPatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CalendarConnection']
+        }
+      }
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']

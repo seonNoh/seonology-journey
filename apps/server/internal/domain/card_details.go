@@ -1,6 +1,9 @@
 package domain
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // CardDetails는 카테고리별로 저장하는 카드의 상세 정보이다.
 // 카테고리 판별 값은 plan_cards.category에 따로 저장한다.
@@ -162,4 +165,28 @@ func (t Trip) Validate() error {
 
 func validOptional[T interface{ Valid() bool }](value *T) bool {
 	return value == nil || (*value).Valid()
+}
+
+func DecodeCardDetails(category CardCategory, data []byte) (CardDetails, error) {
+	var details CardDetails
+	switch category {
+	case CategorySchedule:
+		details = &ScheduleDetails{}
+	case CategoryTransit:
+		details = &TransitDetails{}
+	case CategoryLodging:
+		details = &LodgingDetails{}
+	case CategoryDining:
+		details = &DiningDetails{}
+	case CategoryVisitCandidate:
+		details = &VisitCandidateDetails{}
+	case CategoryEtc:
+		details = &EtcDetails{}
+	default:
+		return nil, ErrValidation
+	}
+	if err := json.Unmarshal(data, details); err != nil {
+		return nil, ErrValidation
+	}
+	return details, details.Validate()
 }

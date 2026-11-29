@@ -38,6 +38,7 @@ type Trip struct {
 }
 
 type TripDay struct {
+	Version     int
 	ID          ID
 	TripID      ID
 	DayNumber   int
@@ -82,6 +83,7 @@ type PlanCard struct {
 }
 
 type MediaItem struct {
+	Version         int
 	ID              ID
 	TripID          *ID
 	DayID           *ID
@@ -115,6 +117,7 @@ type MediaItem struct {
 }
 
 type Expense struct {
+	Version        int
 	ID             ID
 	TripID         ID
 	DayID          *ID
@@ -131,6 +134,7 @@ type Expense struct {
 }
 
 type Checklist struct {
+	Version   int
 	ID        ID
 	TripID    ID
 	GroupName ChecklistGroup

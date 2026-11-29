@@ -117,7 +117,7 @@ CREATE TABLE media_items (
   burst_group_id    uuid,
   is_group_primary  boolean     NOT NULL DEFAULT true,
   is_favorite       boolean     NOT NULL DEFAULT false,
-  embedding         vector(768),
+  embedding         vector(1024),
   created_at        timestamptz NOT NULL DEFAULT now()
 );
 
