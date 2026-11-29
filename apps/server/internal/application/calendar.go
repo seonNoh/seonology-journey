@@ -71,8 +71,43 @@ func (s *Service) PatchGoogleCalendar(ctx context.Context, sub string, in ports.
 		(in.TargetCalendarID != nil && strings.TrimSpace(*in.TargetCalendarID) == "") {
 		return result, domain.ErrValidation
 	}
+	if in.TargetCalendarID != nil && *in.TargetCalendarID != "primary" {
+		if err := s.requireWritableCalendar(ctx, sub, *in.TargetCalendarID); err != nil {
+			return result, err
+		}
+	}
 	value, err := s.CalendarJobs.UpdateCalendarSettings(ctx, sub, in, now())
 	return connectionView(value), err
+}
+
+// maxCalendarListPages는 대상 캘린더 확인 시 조회하는 캘린더 목록 페이지 수의 상한이다.
+const maxCalendarListPages = 20
+
+// requireWritableCalendar는 호출자 본인의 Google 캘린더 목록에 calendarID가 있고
+// 쓰기 권한(owner·writer)이 있는지 확인한다. 다른 사용자의 캘린더 ID를 대상으로 저장하면
+// 동기화 중복 제거가 그 사용자의 동기화를 건너뛰게 되므로 저장 전에 막는다.
+func (s *Service) requireWritableCalendar(ctx context.Context, sub, calendarID string) error {
+	page := ports.PageRequest{}
+	for range maxCalendarListPages {
+		list, err := s.ListGoogleCalendars(ctx, sub, page)
+		if err != nil {
+			return err
+		}
+		for _, entry := range list.Items {
+			if entry.ID != calendarID {
+				continue
+			}
+			if entry.AccessRole != nil && (*entry.AccessRole == "owner" || *entry.AccessRole == "writer") {
+				return nil
+			}
+			return fmt.Errorf("%w: calendar is not writable", domain.ErrForbidden)
+		}
+		if list.NextCursor == nil || *list.NextCursor == "" {
+			break
+		}
+		page.Cursor = list.NextCursor
+	}
+	return fmt.Errorf("%w: calendar is not in the caller's calendar list", domain.ErrValidation)
 }
 
 func (s *Service) calendarCredentials(c domain.CalendarConnection) (ports.CalendarCredentials, error) {
