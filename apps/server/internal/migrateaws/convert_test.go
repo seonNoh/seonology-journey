@@ -35,7 +35,7 @@ func TestConversionKeepsConflictingRowsOutOfWrites(t *testing.T) {
 		"schedules": {{"id": "card", "dayId": "missing", "title": "Schedule", "category": "1"}},
 	}}
 	p := convert(s, nil, map[string]string{"old": "new"})
-	if p.issues["duplicate trip/date"] != 1 || p.issues["schedules: missing day"] != 1 {
+	if p.issues["duplicate trip/date"] != 1 || p.counts["schedules"].excluded != 1 {
 		t.Fatalf("issues = %v", p.issues)
 	}
 	if p.counts["days"].input != 2 || p.counts["schedules"].output != 0 {
@@ -84,4 +84,95 @@ func TestDynamoDBSnapshotCanonicalizesScanOrder(t *testing.T) {
 	if got := a.tables["sample"][0].text("amount"); got != "12.30" {
 		t.Fatalf("amount %q", got)
 	}
+}
+
+func TestApprovedLegacyConflicts(t *testing.T) {
+	s, inventory := legacyConflictFixture()
+	p := convert(s, inventory, nil)
+	if len(p.issues) != 0 {
+		t.Fatalf("unresolved conflicts: %v", p.issues)
+	}
+	if len(p.rows["trip_days"]) != 1 || len(p.rows["plan_cards"]) != 1 {
+		t.Fatalf("days=%d cards=%d", len(p.rows["trip_days"]), len(p.rows["plan_cards"]))
+	}
+	if p.rows["expenses"][0]["receipt_media_id"] != p.rows["media_items"][0]["id"] {
+		t.Fatal("receipt does not refer to migrated media")
+	}
+	var planOut bytes.Buffer
+	if err := printPlan(&planOut, p); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"empty-day", "missing-schedule", "missing-meal"} {
+		if !bytes.Contains(planOut.Bytes(), []byte(id)) {
+			t.Errorf("missing excluded item %q", id)
+		}
+	}
+}
+
+func TestAmbiguousReceiptIsBlocked(t *testing.T) {
+	s, inventory := legacyConflictFixture()
+	s.tables["media"] = append(s.tables["media"], record{
+		"id": "another-receipt", "tripId": "trip", "scheduleId": "expense", "s3Key": "second.jpg",
+	})
+	inventory = append(inventory, object{Bucket: mediaBucket, Key: "second.jpg", Size: 3})
+	p := convert(s, inventory, nil)
+	if p.issues["media: expense has multiple receipt images"] != 1 {
+		t.Fatalf("issues = %v", p.issues)
+	}
+}
+
+func TestReferencedDuplicateDayIsBlocked(t *testing.T) {
+	s, inventory := legacyConflictFixture()
+	s.tables["media"][0]["dayId"] = "empty-day"
+	p := convert(s, inventory, nil)
+	if p.issues["duplicate trip/date"] != 1 {
+		t.Fatalf("issues = %v", p.issues)
+	}
+}
+
+func TestScheduleIdentityTakesPrecedenceOverExpense(t *testing.T) {
+	s, inventory := legacyConflictFixture()
+	s.tables["schedules"] = append(s.tables["schedules"], record{
+		"id": "expense", "dayId": "day", "title": "Same ID schedule", "category": "1",
+	})
+	p := convert(s, inventory, nil)
+	if p.rows["expenses"][0]["receipt_media_id"] != nil || p.rows["media_items"][0]["card_id"] == nil {
+		t.Fatal("a matching schedule must keep a card link")
+	}
+}
+
+func TestVerifySourceCoverageDoesNotCancelTableMismatches(t *testing.T) {
+	s, inventory := legacyConflictFixture()
+	s.tables["shares"] = []record{{"id": "legacy-share"}}
+	p := convert(s, inventory, nil)
+	mismatches := make(mismatchCounts)
+	verifySourceCoverage(s, p, mismatches)
+	if mismatches.total() != 0 {
+		t.Fatalf("source accounting = %v", mismatches)
+	}
+	days, schedules := p.counts["days"], p.counts["schedules"]
+	days.output--
+	schedules.output++
+	p.counts["days"], p.counts["schedules"] = days, schedules
+	verifySourceCoverage(s, p, mismatches)
+	if mismatches["days source accounting"] != 1 || mismatches["schedules source accounting"] != 1 {
+		t.Fatalf("source accounting = %v", mismatches)
+	}
+}
+
+func legacyConflictFixture() (snapshot, []object) {
+	return snapshot{tables: map[string][]record{
+		"trips": {{"id": "trip", "ownerId": "old", "title": "Trip", "startDate": "2025-01-02", "endDate": "2025-01-03", "status": "1"}},
+		"days": {
+			{"id": "day", "tripId": "trip", "date": "2025-01-02", "dayNumber": "1", "title": "Existing day"},
+			{"id": "empty-day", "tripId": "trip", "date": "2025-01-02", "dayNumber": "2", "accommodationCost": "0"},
+		},
+		"schedules": {
+			{"id": "missing-schedule", "PK": "DAY#missing", "title": "Old schedule", "category": "1"},
+			{"id": "schedule", "dayId": "day", "title": "Current schedule", "category": "1"},
+		},
+		"meals":    {{"id": "missing-meal", "day_id": "missing", "restaurantName": "Old meal"}},
+		"expenses": {{"id": "expense", "tripId": "trip", "dayId": "day", "category": "food", "merchantName": "Shop", "amount": "42", "currency": "JPY"}},
+		"media":    {{"id": "photo", "tripId": "trip", "dayId": "day", "scheduleId": "expense", "s3Key": "first.jpg", "mediaType": "photo"}},
+	}}, []object{{Bucket: mediaBucket, Key: "first.jpg", Size: 5}}
 }

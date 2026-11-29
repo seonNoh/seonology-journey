@@ -1,12 +1,14 @@
 package migrateaws
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -181,7 +183,15 @@ func Run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		printMismatches(stderr, result)
 		return fmt.Errorf("%s: mismatches=%d", opts.action, result.total())
 	}
-	_, err = fmt.Fprintf(stdout, "%s: rows=%d objects=%d mismatches=0\n", opts.action, plannedRows(p), len(p.objects))
+	var count tableCount
+	for _, c := range p.counts {
+		count.input += c.input
+		count.output += c.output
+		count.excluded += c.excluded
+		count.backup += c.backup
+	}
+	_, err = fmt.Fprintf(stdout, "%s: rows=%d objects=%d mismatches=0 source_items=%d migrated_items=%d excluded_items=%d backup_only_items=%d receipt_links=%d\n",
+		opts.action, plannedRows(p), len(p.objects), count.input, count.output, count.excluded, count.backup, p.receiptLinks)
 	return err
 }
 
@@ -306,7 +316,11 @@ func applyOrVerify(ctx context.Context, opts settings, env environment, snap sna
 		if err := ensureBackup(ctx, dest, snap, false); err != nil {
 			return fmt.Errorf("snapshot must match before %s: %w", opts.action, err)
 		}
+		verifySourceCoverage(snap, p, result)
 		if migrate {
+			if result.total() > 0 {
+				return errRollbackMismatches
+			}
 			if err := checkUsers(ctx, tx, p); err != nil {
 				return err
 			}
@@ -340,13 +354,35 @@ var errRollbackMismatches = errors.New("roll back mismatched migration")
 
 func printPlan(out io.Writer, p *plan) error {
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "source\ttarget\tinput\tconverted\tblocked")
+	_, _ = fmt.Fprintln(w, "source\ttarget\tinput\tconverted\texcluded\tbackup-only\tblocked")
 	for _, table := range keys(p.counts) {
 		c := p.counts[table]
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%d\t%d\t%d\n", table, c.target, c.input, c.output, c.blocked)
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%d\t%d\t%d\t%d\t%d\n", table, c.target, c.input, c.output, c.excluded, c.backup, c.blocked)
 	}
-	_, _ = fmt.Fprintf(w, "objects\tR2\t%d\t%d\t%d\n", p.objectCount, len(p.objects), p.issues["S3: duplicate destination key"]+p.issues["S3: duplicate inventory key"]+p.issues["S3: duplicate source copy"])
-	return w.Flush()
+	_, _ = fmt.Fprintf(w, "objects\tR2\t%d\t%d\t0\t0\t%d\n", p.objectCount, len(p.objects), p.issues["S3: duplicate destination key"]+p.issues["S3: duplicate inventory key"]+p.issues["S3: duplicate source copy"])
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	rules := make(map[string][]exclusion)
+	for _, item := range p.exclusions {
+		rules[item.rule] = append(rules[item.rule], item)
+	}
+	for _, rule := range keys(rules) {
+		items := rules[rule]
+		slices.SortFunc(items, func(a, b exclusion) int {
+			return cmp.Or(cmp.Compare(a.table, b.table), cmp.Compare(a.id, b.id))
+		})
+		if _, err := fmt.Fprintf(out, "excluded %s: %d\n", rule, len(items)); err != nil {
+			return err
+		}
+		for _, item := range items {
+			if _, err := fmt.Fprintf(out, "  %s %q\n", item.table, item.id); err != nil {
+				return err
+			}
+		}
+	}
+	_, err := fmt.Fprintf(out, "receipt-links: %d\n", p.receiptLinks)
+	return err
 }
 
 func printMismatches(out io.Writer, result mismatchCounts) {

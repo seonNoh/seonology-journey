@@ -42,7 +42,11 @@ func convert(s snapshot, inventory []object, users map[string]string) *plan {
 			return cmp.Or(cmp.Compare(a.text("PK"), b.text("PK")), cmp.Compare(a.text("SK"), b.text("SK")), cmp.Compare(a.id(), b.id()))
 		})
 		target := targets[table]
-		c.p.counts[table] = tableCount{input: len(entries), target: first(target, "unmapped")}
+		count := tableCount{input: len(entries), target: first(target, "unmapped")}
+		if target == "backup" {
+			count.backup = len(entries)
+		}
+		c.p.counts[table] = count
 		if target == "" && len(entries) > 0 {
 			c.p.issue(table, "unmapped nonempty table")
 		}
@@ -54,9 +58,16 @@ func convert(s snapshot, inventory []object, users map[string]string) *plan {
 		}
 	}
 	c.convertRows("trips", s.tables["trips"], c.trip)
-	c.convertRows("days", s.tables["days"], c.day)
+	c.convertDays(s)
 	for _, table := range []string{"schedules", "accommodations", "meals", "favorite-places"} {
-		c.convertRows(table, s.tables[table], func(r record) error { return c.card(table, r) })
+		c.convertRows(table, s.tables[table], func(r record) error {
+			dayID := r.dayID()
+			if (table == "schedules" || table == "meals") && dayID != "" && c.ids["days"][dayID] == "" {
+				c.p.exclude("missing-day", table, r)
+				return nil
+			}
+			return c.card(table, r)
+		})
 	}
 	c.convertRows("reservations", s.tables["reservations"], c.reservation)
 	c.convertRows("notes", s.tables["notes"], c.note)
@@ -67,6 +78,48 @@ func convert(s snapshot, inventory []object, users map[string]string) *plan {
 	c.convertRows("templates", s.tables["templates"], c.template)
 	c.checkUniqueRows()
 	return c.p
+}
+
+func (c *conversion) convertDays(s snapshot) {
+	type tripDate struct{ trip, date string }
+	group := func(r record) tripDate {
+		return tripDate{r.foreign("tripId", "TRIP"), r.text("date", "travelDate", "travel_date")}
+	}
+	populated := make(map[tripDate]bool)
+	for _, r := range s.tables["days"] {
+		key := group(r)
+		if key.trip != "" && key.date != "" && dayHasContent(r) {
+			populated[key] = true
+		}
+	}
+	referenced := make(map[string]bool)
+	for _, table := range []string{"schedules", "meals", "accommodations", "media", "expenses"} {
+		for _, r := range s.tables[table] {
+			if id := r.dayID(); id != "" {
+				referenced[id] = true
+			}
+		}
+	}
+	c.convertRows("days", s.tables["days"], func(r record) error {
+		if populated[group(r)] && !dayHasContent(r) && !referenced[r.id()] {
+			c.p.exclude("empty-duplicate-day", "days", r)
+			return nil
+		}
+		return c.day(r)
+	})
+}
+
+func dayHasContent(r record) bool {
+	for _, field := range []string{"title", "region", "regionLabel", "dailyNote", "daily_note", "dailySummary", "weather", "accommodation"} {
+		if strings.TrimSpace(r.text(field)) != "" {
+			return true
+		}
+	}
+	if cost := r.text("accommodationCost", "accommodation_cost"); cost != "" {
+		amount, err := exactAmount(cost)
+		return err != nil || amount.Sign() != 0
+	}
+	return false
 }
 
 func (c *conversion) convertRows(table string, entries []record, convert func(record) error) {
@@ -211,8 +264,7 @@ func (c *conversion) day(r record) error {
 
 func (c *conversion) tripAndDay(r record) (row, row, error) {
 	trip := c.trips[r.foreign("tripId", "TRIP")]
-	dayID := r.foreign("dayId", "DAY")
-	dayID = first(dayID, r.text("day_id"))
+	dayID := r.dayID()
 	day := c.days[dayID]
 	if dayID != "" && day == nil {
 		return nil, nil, fmt.Errorf("missing day")

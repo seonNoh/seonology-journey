@@ -27,14 +27,20 @@ var amountPattern = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][
 type row map[string]any
 
 type tableCount struct {
-	target                 string
-	input, output, blocked int
+	target                                   string
+	input, output, excluded, backup, blocked int
+}
+
+type exclusion struct {
+	rule, table, id string
 }
 
 type plan struct {
 	rows             map[string][]row
 	counts           map[string]tableCount
 	issues           map[string]int
+	exclusions       []exclusion
+	receiptLinks     int
 	objects          []objectCopy
 	objectCount      int
 	reservationCards map[string]string
@@ -69,6 +75,18 @@ func (p *plan) block(table, reason string) {
 	c.blocked++
 	p.counts[table] = c
 	p.issue(table, reason)
+}
+
+func (p *plan) exclude(rule, table string, r record) {
+	id := r.id()
+	if id == "" {
+		p.block(table, "excluded item has no legacy ID")
+		return
+	}
+	p.exclusions = append(p.exclusions, exclusion{rule: rule, table: table, id: id})
+	c := p.counts[table]
+	c.excluded++
+	p.counts[table] = c
 }
 
 func (r record) text(fields ...string) string {
@@ -112,6 +130,10 @@ func (r record) foreign(field, prefix string) string {
 		return first(r.text(field), keyID(pk))
 	}
 	return r.text(field)
+}
+
+func (r record) dayID() string {
+	return first(r.text("dayId", "day_id"), r.foreign("dayId", "DAY"))
 }
 
 func (r record) created() time.Time {

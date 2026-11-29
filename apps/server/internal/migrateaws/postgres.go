@@ -25,6 +25,23 @@ func (m mismatchCounts) total() int {
 	return count
 }
 
+func verifySourceCoverage(snap snapshot, p *plan, mismatches mismatchCounts) {
+	exclusions := make(map[string]int)
+	for _, item := range p.exclusions {
+		exclusions[item.table]++
+	}
+	for table, items := range snap.tables {
+		count := p.counts[table]
+		backup := 0
+		if targets[table] == "backup" {
+			backup = len(items)
+		}
+		if unexplained := len(items) - count.output - exclusions[table] - backup; unexplained != 0 {
+			mismatches[table+" source accounting"] += max(unexplained, -unexplained)
+		}
+	}
+}
+
 func checkUsers(ctx context.Context, tx pgx.Tx, p *plan) error {
 	subs := make(map[string]bool)
 	for _, rows := range p.rows {
@@ -124,7 +141,33 @@ func verifyRows(ctx context.Context, tx pgx.Tx, p *plan, mismatches mismatchCoun
 	if err := verifyAmounts(ctx, tx, p.rows["expenses"], mismatches); err != nil {
 		return err
 	}
+	if err := verifyReceiptLinks(ctx, tx, p.rows["expenses"], mismatches); err != nil {
+		return err
+	}
 	return verifyMediaMetadata(ctx, tx, p.rows["media_items"], mismatches)
+}
+
+func verifyReceiptLinks(ctx context.Context, tx pgx.Tx, expenses []row, mismatches mismatchCounts) error {
+	expected := make(map[string]string, len(expenses))
+	for _, expense := range expenses {
+		receipt, _ := expense["receipt_media_id"].(string)
+		expected[expense["id"].(string)] = receipt
+	}
+	rows, err := tx.Query(ctx, "SELECT id::text, coalesce(receipt_media_id::text, '') FROM expenses")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, receipt string
+		if err := rows.Scan(&id, &receipt); err != nil {
+			return err
+		}
+		if want, ok := expected[id]; ok && receipt != want {
+			mismatches.add("expense receipt link")
+		}
+	}
+	return rows.Err()
 }
 
 func verifyAmounts(ctx context.Context, tx pgx.Tx, expenses []row, mismatches mismatchCounts) error {

@@ -138,10 +138,25 @@ func (m *mediaConverter) mediaRow(r record) error {
 	if err != nil {
 		return err
 	}
+	var receiptExpense row
+	if schedule := r.text("scheduleId"); schedule != "" && m.ids["schedules"][schedule] == "" {
+		if expense := m.expenses[schedule]; expense != nil && expense["trip_id"] == trip["id"] {
+			if explicit := r.text("expenseId"); explicit != "" && explicit != schedule {
+				return fmt.Errorf("conflicting expense references")
+			}
+			if expense["receipt_media_id"] != nil {
+				return fmt.Errorf("expense has multiple receipt images")
+			}
+			receiptExpense = expense
+		}
+	}
 	var card row
 	for _, ref := range []struct{ table, field string }{
 		{"schedules", "scheduleId"}, {"accommodations", "accommodationId"}, {"meals", "mealId"},
 	} {
+		if ref.field == "scheduleId" && receiptExpense != nil {
+			continue
+		}
 		if id := r.text(ref.field); id != "" {
 			next := m.cards[ref.table+"\x00"+id]
 			if next == nil || next["trip_id"] != trip["id"] {
@@ -171,6 +186,10 @@ func (m *mediaConverter) mediaRow(r record) error {
 	value, err := m.addMedia(r, id, source, trip, day, rowID(card), mediaType)
 	if err != nil {
 		return err
+	}
+	if receiptExpense != nil {
+		receiptExpense["receipt_media_id"] = value["id"]
+		m.p.receiptLinks++
 	}
 	m.media[r.id()] = value
 	m.p.converted("media")
@@ -350,7 +369,7 @@ func (m *mediaConverter) attachReceipt(r record, expense row, key, id string) er
 			if media["trip_id"] != expense["trip_id"] {
 				return fmt.Errorf("receipt and expense belong to different trips")
 			}
-			if media["media_type"] != "voucher" {
+			if media["media_type"] != "voucher" && expense["receipt_media_id"] != media["id"] {
 				return fmt.Errorf("receipt object already assigned to non-voucher media")
 			}
 		}
