@@ -1,0 +1,180 @@
+name: android-release
+
+on:
+  push:
+    tags: ['android-v*']
+
+permissions:
+  contents: read
+  releases: write
+
+concurrency:
+  group: journey-android-release-${{ gitea.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: https://gitea.com/actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build and verify signed APK and AAB
+        id: build
+        shell: bash
+        env:
+          REF: ${{ gitea.ref }}
+          ANDROID_VERSION_CODE: ${{ gitea.run_number }}
+          EXPECTED_CERT_SHA256: 'A9:EA:8C:2C:C8:40:6E:32:0B:3F:CB:D2:42:9F:B5:7A:93:FB:2F:F6:92:93:71:72:C9:51:C5:60:BB:C3:2B:23'
+          JOURNEY_ANDROID_KEYSTORE_B64: ${{ secrets.JOURNEY_ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.JOURNEY_ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.JOURNEY_ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.JOURNEY_ANDROID_KEY_PASSWORD }}
+          MAPS_API_KEY: ${{ secrets.JOURNEY_ANDROID_MAPS_API_KEY }}
+          JOURNEY_ANDROID_GOOGLE_SERVICES_B64: ${{ secrets.JOURNEY_ANDROID_GOOGLE_SERVICES_B64 }}
+        run: |
+          set -euo pipefail
+          tag="${REF#refs/tags/}"
+          if [[ "$REF" != refs/tags/* ]] || ! printf '%s\n' "$tag" | grep -Eq '^(api|back|web|android)-v[0-9]+\.[0-9]+\.[0-9]+$' || [[ "$tag" != android-v* ]]; then
+            echo 'Invalid Android release tag' >&2
+            exit 1
+          fi
+          if [[ ! "$ANDROID_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'Missing or invalid Android version code' >&2
+            exit 1
+          fi
+          for name in JOURNEY_ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Missing Android signing input: $name" >&2
+              exit 1
+            fi
+          done
+          export ANDROID_VERSION_NAME="${tag#android-v}"
+
+          assets="$(mktemp -d "${RUNNER_TEMP:-/tmp}/journey-android.XXXXXXXX")"
+          trap 'rm -f -- "$assets/artifacts.tar" "$assets/journey-$ANDROID_VERSION_NAME.apk" "$assets/journey-$ANDROID_VERSION_NAME.aab"; rmdir -- "$assets"' EXIT
+          git archive HEAD apps/android packages/api-schema |
+            docker run --rm -i --platform linux/amd64 \
+              --tmpfs /run/journey-signing:mode=0700 \
+              -e ANDROID_VERSION_NAME -e ANDROID_VERSION_CODE -e EXPECTED_CERT_SHA256 \
+              -e JOURNEY_ANDROID_KEYSTORE_B64 -e ANDROID_KEYSTORE_PASSWORD \
+              -e ANDROID_KEY_ALIAS -e ANDROID_KEY_PASSWORD -e MAPS_API_KEY \
+              -e JOURNEY_ANDROID_GOOGLE_SERVICES_B64 \
+              ghcr.io/cirruslabs/android-sdk:35 bash -c '
+                set -euo pipefail
+                umask 077
+                export ANDROID_KEYSTORE_PATH=/run/journey-signing/release.jks
+                google_services=/run/journey-signing/google-services.json
+                trap '\''rm -f -- "$ANDROID_KEYSTORE_PATH" "$google_services"'\'' EXIT
+                if ! printf "%s" "$JOURNEY_ANDROID_KEYSTORE_B64" | base64 --decode > "$ANDROID_KEYSTORE_PATH" || [[ ! -s "$ANDROID_KEYSTORE_PATH" ]]; then
+                  echo "Invalid Android keystore input" >&2
+                  exit 1
+                fi
+                unset JOURNEY_ANDROID_KEYSTORE_B64
+
+                mkdir -p /workspace
+                tar -xf - -C /workspace
+                cd /workspace/apps/android
+                if [[ -n "${JOURNEY_ANDROID_GOOGLE_SERVICES_B64:-}" ]]; then
+                  if ! printf "%s" "$JOURNEY_ANDROID_GOOGLE_SERVICES_B64" | base64 --decode > "$google_services"; then
+                    echo "Invalid Google Services input" >&2
+                    exit 1
+                  fi
+                  ln -s "$google_services" app/google-services.json
+                fi
+                unset JOURNEY_ANDROID_GOOGLE_SERVICES_B64
+
+                echo "Building Android $ANDROID_VERSION_NAME ($ANDROID_VERSION_CODE)" >&2
+                # Gradle errors can include signing or Google Services inputs.
+                if ! ./gradlew --no-daemon assembleRelease bundleRelease >/dev/null 2>&1; then
+                  echo "Android release build failed (assembleRelease bundleRelease)" >&2
+                  exit 1
+                fi
+
+                apk=app/build/outputs/apk/release/app-release.apk
+                aab=app/build/outputs/bundle/release/app-release.aab
+                apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+                if [[ ! -x "$apksigner" || ! -s "$apk" || ! -s "$aab" ]]; then
+                  echo "Missing Android release output or apksigner" >&2
+                  exit 1
+                fi
+                if ! certs="$("$apksigner" verify --print-certs "$apk")"; then
+                  echo "APK signature verification failed" >&2
+                  exit 1
+                fi
+                actual="$(printf "%s\n" "$certs" | awk '\''/^Signer #[0-9]+ certificate SHA-256 digest: / { print tolower($NF) }'\'')"
+                expected="${EXPECTED_CERT_SHA256//:/}"
+                if [[ "$actual" != "${expected,,}" ]]; then
+                  echo "APK signer SHA-256 mismatch" >&2
+                  exit 1
+                fi
+                echo "APK signer SHA-256 verified" >&2
+
+                mkdir /artifacts
+                cp "$apk" "/artifacts/journey-$ANDROID_VERSION_NAME.apk"
+                cp "$aab" "/artifacts/journey-$ANDROID_VERSION_NAME.aab"
+                tar -C /artifacts -cf - "journey-$ANDROID_VERSION_NAME.apk" "journey-$ANDROID_VERSION_NAME.aab"
+              ' > "$assets/artifacts.tar"
+          tar -xf "$assets/artifacts.tar" -C "$assets"
+          rm -- "$assets/artifacts.tar"
+          printf 'tag=%s\nassets=%s\n' "$tag" "$assets" >> "$GITHUB_OUTPUT"
+          trap - EXIT
+
+      - name: Publish Gitea release assets
+        shell: bash
+        env:
+          API_URL: ${{ gitea.api_url }}
+          REPOSITORY: ${{ gitea.repository }}
+          TOKEN: ${{ secrets.GITEA_TOKEN }}
+          TAG: ${{ steps.build.outputs.tag }}
+          ASSETS: ${{ steps.build.outputs.assets }}
+        run: |
+          set -euo pipefail
+          version="${TAG#android-v}"
+          apk="$ASSETS/journey-$version.apk"
+          aab="$ASSETS/journey-$version.aab"
+          release_json="$ASSETS/release.json"
+          trap 'rm -f -- "$apk" "$aab" "$release_json"; rmdir -- "$ASSETS"' EXIT
+
+          gitea_api() {
+            printf 'Authorization: token %s\n' "$TOKEN" |
+              curl --disable --silent --show-error --connect-timeout 10 --header @- "$@"
+          }
+
+          releases="${API_URL}/repos/${REPOSITORY}/releases"
+          for attempt in {1..12}; do
+            status="$(gitea_api --max-time 20 --output "$release_json" --write-out '%{http_code}' "$releases/tags/$TAG")"
+            case "$status" in
+              200) break ;;
+              404) if [[ "$attempt" -lt 12 ]]; then sleep 5; fi ;;
+              *) echo "Gitea release lookup failed (HTTP $status)" >&2; exit 1 ;;
+            esac
+          done
+          if [[ "$status" != 200 ]]; then
+            echo "Gitea release $TAG was not created within the wait period" >&2
+            exit 1
+          fi
+
+          release_id="$(jq -er '.id | numbers' "$release_json")"
+          endpoint="$releases/$release_id/assets"
+          existing="$(gitea_api --fail --max-time 20 "$endpoint")"
+          for file in "$apk" "$aab"; do
+            name="${file##*/}"
+            old_ids="$(jq -r --arg name "$name" '.[] | select(.name == $name) | .id' <<< "$existing")"
+            # Keep the previous asset available until its replacement is uploaded.
+            status="$(gitea_api --max-time 300 --output /dev/null --write-out '%{http_code}' --form "attachment=@$file" "$endpoint?name=$name")"
+            if [[ "$status" != 201 ]]; then
+              echo "Gitea upload failed for $name (HTTP $status)" >&2
+              exit 1
+            fi
+            for id in $old_ids; do
+              status="$(gitea_api --max-time 20 --output /dev/null --write-out '%{http_code}' --request DELETE "$endpoint/$id")"
+              if [[ "$status" != 204 ]]; then
+                echo "Gitea cleanup failed for $name (HTTP $status)" >&2
+                exit 1
+              fi
+            done
+            echo "Published $name to $TAG"
+          done
