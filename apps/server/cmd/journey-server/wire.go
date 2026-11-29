@@ -87,11 +87,11 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	}
 	processor := worker.Worker{Outbox: repositories.Outbox, Handlers: handlers, Log: log, Defer: outbox.Defer}
 
-	auth := &api.Authenticator{Issuer: cfg.Issuer, Audiences: cfg.Audiences, AdminSubs: cfg.AdminSubs, Users: repositories.Users,
+	auth := &api.Authenticator{Issuer: cfg.Issuer, Audience: cfg.Audience, ClientIDs: cfg.ClientIDs, AdminSubs: cfg.AdminSubs, Users: repositories.Users,
 		JWKS: &api.KeySet{URL: cfg.JWKSURL, Client: &http.Client{Timeout: 8 * time.Second}}}
 	handler := (&api.API{Service: service, Ready: store.Ping}).Handler()
 	mux := http.NewServeMux()
-	mux.Handle("GET /ws/v1/trips/{tripId}", ws.Handler{Auth: auth, Hub: hub, Origins: cfg.Origins, Context: ctx, Here: service, Alert: service.QueueContextAlert, PushSessions: repositories.PushDevices})
+	mux.Handle("GET /ws/v1/trips/{tripId}", ws.Handler{Auth: auth, Hub: hub, OriginPatterns: cfg.WSOriginPatterns, Context: ctx, Here: service, Alert: service.QueueContextAlert, PushSessions: repositories.PushDevices})
 	mux.Handle("/", auth.RequireJourneyAdmin(handler))
 	middleware := api.Middleware{Origins: cfg.Origins, JSONLimit: cfg.JSONLimit, MultipartLimit: cfg.UploadLimit + (64 << 10),
 		Log: log, Requests: requests, Latency: latency}
@@ -237,6 +237,10 @@ func (unavailableProvider) PresignDownload(_ context.Context, _ string, _ time.D
 func (unavailableProvider) GetObjectBytes(_ context.Context, _ string, _ *ports.ByteRange) ([]byte, error) {
 	var zero []byte
 	return zero, domain.ErrProviderUnavailable
+}
+
+func (unavailableProvider) GetObjectContent(context.Context, string, int64) (ports.ObjectContent, error) {
+	return ports.ObjectContent{}, domain.ErrProviderUnavailable
 }
 
 func (unavailableProvider) PutObject(_ context.Context, _ string, _ string, _ io.Reader) error {

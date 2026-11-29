@@ -107,7 +107,7 @@ type ReservationBriefing struct {
 type LocationPresence struct {
 	Point
 	AccuracyM  float64
-	BatteryPct int
+	BatteryPct *int `json:",omitempty"`
 	RecordedAt time.Time
 }
 

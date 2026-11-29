@@ -309,5 +309,5 @@ func (h *Hub) refreshPresence(ctx context.Context) {
 
 func validLocation(location domain.LocationPresence) bool {
 	return location.Valid() && location.AccuracyM >= 0 && location.AccuracyM <= 100 &&
-		location.BatteryPct >= 0 && location.BatteryPct <= 100 && !location.RecordedAt.IsZero()
+		(location.BatteryPct == nil || *location.BatteryPct >= 0 && *location.BatteryPct <= 100) && !location.RecordedAt.IsZero()
 }

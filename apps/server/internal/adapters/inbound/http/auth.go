@@ -21,7 +21,8 @@ import (
 
 type Authenticator struct {
 	Issuer    string
-	Audiences []string
+	Audience  string
+	ClientIDs map[string]bool
 	AdminSubs map[string]bool
 	Users     ports.UserRepository
 	JWKS      *KeySet
@@ -29,26 +30,27 @@ type Authenticator struct {
 
 type claims struct {
 	jwt.RegisteredClaims
-	Username    domain.Username `json:"preferred_username"`
-	Name        string          `json:"name"`
-	RealmAccess struct {
+	AuthorizedParty string          `json:"azp"`
+	Username        domain.Username `json:"preferred_username"`
+	Name            string          `json:"name"`
+	RealmAccess     struct {
 		Roles []string `json:"roles"`
 	} `json:"realm_access"`
 }
 
-func (a *Authenticator) Verify(ctx context.Context, raw string) (domain.User, error) {
-	var user domain.User
+func (a *Authenticator) Verify(ctx context.Context, raw string) (domain.User, time.Time, error) {
 	if raw == "" || len(raw) > 16*1024 {
-		return user, domain.ErrForbidden
+		return domain.User{}, time.Time{}, domain.ErrForbidden
 	}
 	value := new(claims)
 	token, err := jwt.ParseWithClaims(raw, value, func(token *jwt.Token) (any, error) {
 		kid, _ := token.Header["kid"].(string)
 		return a.JWKS.key(ctx, kid)
 	}, jwt.WithValidMethods([]string{"RS256"}), jwt.WithExpirationRequired(),
-		jwt.WithIssuer(a.Issuer), jwt.WithAudience(a.Audiences...))
-	if err != nil || !token.Valid || !value.Username.Valid() || !a.AdminSubs[value.Subject] {
-		return user, domain.ErrForbidden
+		jwt.WithIssuer(a.Issuer), jwt.WithAudience(a.Audience))
+	if err != nil || !token.Valid || !value.Username.Valid() || !a.AdminSubs[value.Subject] ||
+		value.AuthorizedParty == "" || !a.ClientIDs[value.AuthorizedParty] {
+		return domain.User{}, time.Time{}, domain.ErrForbidden
 	}
 	hasRole := false
 	for _, role := range value.RealmAccess.Roles {
@@ -58,9 +60,17 @@ func (a *Authenticator) Verify(ctx context.Context, raw string) (domain.User, er
 		}
 	}
 	if !hasRole {
-		return user, domain.ErrForbidden
+		return domain.User{}, time.Time{}, domain.ErrForbidden
 	}
-	user, err = a.Users.Get(ctx, value.Subject)
+	user, err := a.resolveUser(ctx, value)
+	if err != nil {
+		return domain.User{}, time.Time{}, err
+	}
+	return user, value.ExpiresAt.Time, nil
+}
+
+func (a *Authenticator) resolveUser(ctx context.Context, value *claims) (domain.User, error) {
+	user, err := a.Users.Get(ctx, value.Subject)
 	if err == nil {
 		if user.Username != value.Username {
 			return domain.User{}, domain.ErrForbidden
@@ -109,7 +119,7 @@ func (a *Authenticator) RequireJourneyAdmin(next http.Handler) http.Handler {
 			WriteError(w, r, domain.ErrForbidden)
 			return
 		}
-		user, err := a.Verify(r.Context(), token)
+		user, _, err := a.Verify(r.Context(), token)
 		if err != nil {
 			WriteError(w, r, err)
 			return

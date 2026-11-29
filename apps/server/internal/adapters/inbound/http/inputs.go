@@ -272,14 +272,17 @@ func mediaPatchInput(body gen.MediaPatchRequest) ports.MediaPatchInput {
 	}
 }
 
-func mediaUploadInput(body gen.PresignUploadRequest) ports.MediaUploadInput {
-
-	return ports.MediaUploadInput{
+func mediaUploadInput(body gen.PresignUploadRequest) ports.PresignMediaInput {
+	input := ports.PresignMediaInput{MediaUploadInput: ports.MediaUploadInput{
 		MediaType: domain.MediaType(body.MediaType),
 		SHA256Hex: string(body.Sha256Hex),
 		MIMEType:  body.MimeType,
 		ByteSize:  body.ByteSize,
+	}}
+	if body.Poster != nil {
+		input.Poster = &ports.PosterUploadInput{MIMEType: string(body.Poster.MimeType), ByteSize: body.Poster.ByteSize}
 	}
+	return input
 }
 
 func calendarConnectInput(body gen.CalendarConnectRequest) ports.CalendarConnectInput {

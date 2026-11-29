@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"strings"
@@ -71,14 +72,17 @@ func (a *CloudflareR2Adapter) PresignUpload(ctx context.Context, request ports.O
 	}
 	ctx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
-	input := &s3.PutObjectInput{Bucket: &a.bucket, Key: &request.Key, ContentType: &request.MIMEType, ContentLength: &request.ByteSize}
+	input := &s3.PutObjectInput{Bucket: &a.bucket, Key: &request.Key, ContentType: &request.MIMEType, ContentLength: &request.ByteSize, Metadata: maps.Clone(request.Metadata)}
 	if request.SHA256Hex != "" {
 		hash, err := hex.DecodeString(request.SHA256Hex)
 		if err != nil || len(hash) != 32 {
 			return ports.SignedURL{}, domain.ErrValidation
 		}
 		// R2 does not support SHA-256 as a full-object checksum for PUT.
-		input.Metadata = map[string]string{"sha256": hex.EncodeToString(hash)}
+		if input.Metadata == nil {
+			input.Metadata = make(map[string]string, 1)
+		}
+		input.Metadata["sha256"] = hex.EncodeToString(hash)
 	}
 	expiresAt := time.Now().UTC().Truncate(time.Second).Add(request.TTL)
 	signed, err := a.presign.PresignPutObject(ctx, input, func(o *s3.PresignOptions) { o.Expires = request.TTL })
@@ -103,28 +107,50 @@ func (a *CloudflareR2Adapter) PresignDownload(ctx context.Context, key string, t
 }
 
 func (a *CloudflareR2Adapter) GetObjectBytes(ctx context.Context, key string, byteRange *ports.ByteRange) ([]byte, error) {
+	content, err := a.getObject(ctx, key, byteRange, 0)
+	return content.Bytes, err
+}
+
+func (a *CloudflareR2Adapter) GetObjectContent(ctx context.Context, key string, maxBytes int64) (ports.ObjectContent, error) {
+	if maxBytes < 1 {
+		return ports.ObjectContent{}, domain.ErrValidation
+	}
+	return a.getObject(ctx, key, nil, maxBytes)
+}
+
+func (a *CloudflareR2Adapter) getObject(ctx context.Context, key string, byteRange *ports.ByteRange, maxBytes int64) (ports.ObjectContent, error) {
 	if key == "" {
-		return nil, domain.ErrValidation
+		return ports.ObjectContent{}, domain.ErrValidation
 	}
 	ctx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
 	input := &s3.GetObjectInput{Bucket: &a.bucket, Key: &key}
 	if byteRange != nil {
 		if byteRange.Start < 0 || byteRange.End < byteRange.Start {
-			return nil, domain.ErrValidation
+			return ports.ObjectContent{}, domain.ErrValidation
 		}
 		input.Range = aws.String(fmt.Sprintf("bytes=%d-%d", byteRange.Start, byteRange.End))
 	}
 	out, err := a.client.GetObject(ctx, input)
 	if err != nil {
-		return nil, storageError(ctx, err)
+		return ports.ObjectContent{}, storageError(ctx, err)
 	}
 	defer func() { _ = out.Body.Close() }()
-	data, err := io.ReadAll(out.Body)
-	if err != nil {
-		return nil, storageError(ctx, err)
+	var reader io.Reader = out.Body
+	if maxBytes > 0 {
+		if aws.ToInt64(out.ContentLength) > maxBytes {
+			return ports.ObjectContent{}, domain.ErrValidation
+		}
+		reader = io.LimitReader(reader, maxBytes+1)
 	}
-	return data, nil
+	data, err := io.ReadAll(reader)
+	if err != nil {
+		return ports.ObjectContent{}, storageError(ctx, err)
+	}
+	if maxBytes > 0 && int64(len(data)) > maxBytes {
+		return ports.ObjectContent{}, domain.ErrValidation
+	}
+	return ports.ObjectContent{Bytes: data, MIMEType: aws.ToString(out.ContentType), Metadata: out.Metadata}, nil
 }
 
 func (a *CloudflareR2Adapter) PutObject(ctx context.Context, key, mimeType string, body io.Reader) error {

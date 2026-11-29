@@ -350,7 +350,7 @@ func (a *API) CreateExpense(ctx context.Context, req gen.CreateExpenseRequestObj
 
 func (a *API) ConfirmMediaUpload(ctx context.Context, req gen.ConfirmMediaUploadRequestObject) (gen.ConfirmMediaUploadResponseObject, error) {
 	body := req.Body
-	input := ports.ConfirmMediaInput{MediaID: domain.ID(body.MediaId), ObjectKey: body.ObjectKey,
+	input := ports.ConfirmMediaInput{MediaID: domain.ID(body.MediaId), ObjectKey: body.ObjectKey, PosterObjectKey: body.PosterObjectKey,
 		MediaUploadInput: ports.MediaUploadInput{MediaType: domain.MediaType(body.MediaType), SHA256Hex: body.Sha256Hex, MIMEType: body.MimeType, ByteSize: body.ByteSize}}
 
 	value, err := a.Service.ConfirmMediaUpload(ctx, sub(ctx), domain.ID(req.TripId), input)
@@ -394,8 +394,12 @@ func (a *API) PresignMediaUpload(ctx context.Context, req gen.PresignMediaUpload
 		if headers == nil {
 			headers = map[string]string{}
 		}
-		err = result.FromPresignUploadResponse0(gen.PresignUploadResponse0{Upload: gen.PresignedUpload{
-			MediaId: gen.ID(generated.MediaID), ObjectKey: generated.ObjectKey, UploadUrl: generated.URL, Headers: headers, ExpiresAt: generated.ExpiresAt}})
+		upload := gen.PresignedUpload{MediaId: gen.ID(generated.MediaID), ObjectKey: generated.ObjectKey,
+			UploadUrl: generated.URL, Headers: headers, ExpiresAt: generated.ExpiresAt}
+		if poster := generated.Poster; poster != nil {
+			upload.PosterUpload = &gen.PosterUpload{ObjectKey: poster.ObjectKey, UploadUrl: poster.URL, Headers: poster.Headers, ExpiresAt: poster.ExpiresAt}
+		}
+		err = result.FromPresignUploadResponse0(gen.PresignUploadResponse0{Upload: upload})
 	} else if value.Media != nil {
 		err = result.FromPresignUploadResponse1(gen.PresignUploadResponse1{Media: mediaItemModel(*value.Media)})
 	} else {

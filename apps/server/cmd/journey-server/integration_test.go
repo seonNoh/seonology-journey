@@ -164,6 +164,26 @@ func (s s3Storage) GetObjectBytes(ctx context.Context, key string, r *ports.Byte
 	defer func() { _ = object.Close() }()
 	return io.ReadAll(object)
 }
+func (s s3Storage) GetObjectContent(ctx context.Context, key string, maxBytes int64) (ports.ObjectContent, error) {
+	object, err := s.client.GetObject(ctx, bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		return ports.ObjectContent{}, err
+	}
+	defer func() { _ = object.Close() }()
+	info, err := object.Stat()
+	if minio.ToErrorResponse(err).Code == "NoSuchKey" {
+		return ports.ObjectContent{}, domain.ErrNotFound
+	}
+	if err != nil {
+		return ports.ObjectContent{}, err
+	}
+	data, err := io.ReadAll(io.LimitReader(object, maxBytes+1))
+	if int64(len(data)) > maxBytes {
+		return ports.ObjectContent{}, domain.ErrValidation
+	}
+	return ports.ObjectContent{Bytes: data, MIMEType: info.ContentType, Metadata: info.UserMetadata}, err
+}
+
 func (s s3Storage) PutObject(ctx context.Context, key, mime string, data io.Reader) error {
 	var length int64 = -1
 	if value, ok := data.(interface{ Len() int }); ok {
@@ -267,6 +287,14 @@ func waitReady(t *testing.T, ctx context.Context, endpoint string) {
 
 func jwks(t *testing.T) (string, func(string, string) string) {
 	t.Helper()
+	issuer, sign := jwksSigner(t)
+	return issuer, func(sub, user string) string {
+		return sign(sub, user, "journey-web", []string{"seonology-journey", "account"}, time.Now().Add(time.Hour))
+	}
+}
+
+func jwksSigner(t *testing.T) (string, func(string, string, string, []string, time.Time) string) {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	must(t, err)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -276,9 +304,9 @@ func jwks(t *testing.T) (string, func(string, string) string) {
 		}}})
 	}))
 	t.Cleanup(server.Close)
-	return server.URL, func(sub, user string) string {
-		token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{"sub": sub, "iss": server.URL, "aud": "journey-web",
-			"exp": time.Now().Add(time.Hour).Unix(), "preferred_username": user, "realm_access": map[string]any{"roles": []string{"journey-admin"}}})
+	return server.URL, func(sub, user, azp string, aud []string, expiresAt time.Time) string {
+		token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{"sub": sub, "iss": server.URL, "aud": aud, "azp": azp,
+			"exp": expiresAt.Unix(), "preferred_username": user, "realm_access": map[string]any{"roles": []string{"journey-admin"}}})
 		token.Header["kid"] = "test"
 		value, err := token.SignedString(key)
 		must(t, err)

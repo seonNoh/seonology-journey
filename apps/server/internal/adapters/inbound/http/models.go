@@ -275,13 +275,16 @@ func calendarListEntryModel(value domain.CalendarListEntry) gen.CalendarListEntr
 }
 
 func locationPresenceDataModel(value domain.LocationPresence) gen.LocationPresenceData {
-	return gen.LocationPresenceData{
+	result := gen.LocationPresenceData{
 		AccuracyM:  value.AccuracyM,
-		BatteryPct: value.BatteryPct,
 		Lat:        value.Lat,
 		Lng:        value.Lng,
 		RecordedAt: value.RecordedAt,
 	}
+	if value.BatteryPct != nil {
+		result.BatteryPct = nullableValue(value.BatteryPct)
+	}
+	return result
 }
 
 func partnerPresenceDataModel(value domain.PartnerPresence) gen.PartnerPresenceData {

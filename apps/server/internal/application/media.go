@@ -65,11 +65,18 @@ func (s *Service) validateUpload(in ports.MediaUploadInput) (string, error) {
 
 func mediaPrefix(tripID, id domain.ID) string { return "trips/" + tripID.String() + "/" + id.String() }
 
-func (s *Service) PresignMediaUpload(ctx context.Context, _ string, tripID domain.ID, in ports.MediaUploadInput) (ports.MediaPresignResult, error) {
+func (s *Service) PresignMediaUpload(ctx context.Context, _ string, tripID domain.ID, in ports.PresignMediaInput) (ports.MediaPresignResult, error) {
 	var result ports.MediaPresignResult
-	ext, err := s.validateUpload(in)
+	ext, err := s.validateUpload(in.MediaUploadInput)
 	if err != nil {
 		return result, err
+	}
+	if in.MediaType == domain.MediaVideo {
+		if err := validatePoster(in.Poster); err != nil {
+			return result, err
+		}
+	} else if in.Poster != nil {
+		return result, domain.ErrValidation
 	}
 	if _, err := s.Trips.Get(ctx, tripID); err != nil {
 		return result, err
@@ -87,14 +94,23 @@ func (s *Service) PresignMediaUpload(ctx context.Context, _ string, tripID domai
 	if err != nil {
 		return result, err
 	}
-	key := mediaPrefix(tripID, id) + "/original." + ext
+	prefix := mediaPrefix(tripID, id)
+	key := prefix + "/original." + ext
 	url, err := providerCall(ctx, s, "storage", func(ctx context.Context) (ports.SignedURL, error) {
 		return s.Storage.PresignUpload(ctx, ports.ObjectUpload{Key: key, MIMEType: in.MIMEType, ByteSize: in.ByteSize, SHA256Hex: in.SHA256Hex, TTL: signedURLTTL})
 	})
 	if err != nil {
 		return result, err
 	}
-	result.Upload = &ports.PresignedMedia{MediaID: id, ObjectKey: key, SignedURL: url}
+	upload := ports.PresignedMedia{MediaID: id, PresignedObject: ports.PresignedObject{ObjectKey: key, SignedURL: url}}
+	if in.Poster != nil {
+		poster, err := s.presignVideoPoster(ctx, prefix, *in.Poster)
+		if err != nil {
+			return result, err
+		}
+		upload.Poster = &poster
+	}
+	result.Upload = &upload
 	return result, nil
 }
 
@@ -113,15 +129,20 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 	if in.ObjectKey != key {
 		return result, domain.ErrValidation
 	}
+	isVideo := in.MediaType == domain.MediaVideo
+	poster := posterKey(prefix)
+	if isVideo && (in.PosterObjectKey == nil || *in.PosterObjectKey != poster) {
+		return result, domain.ErrValidation
+	}
 	trip, err := s.Trips.Get(ctx, tripID)
 	if err != nil {
 		return result, err
 	}
 	existing, err := s.Media.GetByTripSHA256(ctx, tripID, in.SHA256Hex)
-	if err == nil {
+	if err == nil && (!isVideo || existing.ID == in.MediaID) {
 		return s.mediaView(ctx, existing)
 	}
-	if !errors.Is(err, domain.ErrNotFound) {
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return result, err
 	}
 
@@ -170,26 +191,50 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 	if int64(len(data)) != in.ByteSize || hex.EncodeToString(hash[:]) != in.SHA256Hex {
 		return result, domain.ErrValidation
 	}
+	var source image.Image
 	if in.MediaType == domain.MediaPhoto {
 		finish := s.measure("decode")
-		source, err := decodePhoto(data)
+		source, err = decodePhoto(data)
 		finish()
 		if err != nil {
 			return result, err
 		}
 		w, h := source.Bounds().Dx(), source.Bounds().Dy()
 		media.WidthPx, media.HeightPx = &w, &h
-		sm, lg := prefix+"/thumb-400.webp", prefix+"/thumb-1600.webp"
-		if err := s.storeThumbnails(ctx, source, orientation, sm, lg); err != nil {
+		media.AIStatus = domain.AIPending
+	} else if isVideo {
+		source, err = s.readVideoPoster(ctx, poster)
+		if errors.Is(err, domain.ErrNotFound) {
+			// A concurrent confirmation may already have committed and deleted the poster.
+			existing, lookupErr := s.Media.GetByTripSHA256(ctx, tripID, in.SHA256Hex)
+			if lookupErr == nil && existing.ID == in.MediaID {
+				return s.mediaView(ctx, existing)
+			}
+			if lookupErr != nil && !errors.Is(lookupErr, domain.ErrNotFound) {
+				return result, lookupErr
+			}
+			return result, domain.ErrValidation
+		}
+		if err != nil {
 			return result, err
 		}
+	}
+	sm, lg := prefix+"/thumb-400.webp", prefix+"/thumb-1600.webp"
+	if source != nil {
 		media.R2ThumbSMKey, media.R2ThumbLGKey = &sm, &lg
-		media.AIStatus = domain.AIPending
 	}
 
-	view, err := s.mediaView(ctx, media)
-	if err != nil {
-		return result, err
+	var view ports.MediaView
+	if !isVideo {
+		if source != nil {
+			if err := s.storeThumbnails(ctx, source, orientation, sm, lg); err != nil {
+				return result, err
+			}
+		}
+		view, err = s.mediaView(ctx, media)
+		if err != nil {
+			return result, err
+		}
 	}
 	isDuplicate := false
 	err = s.Tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -198,12 +243,29 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 		}
 		existing, err := s.Media.GetByTripSHA256(ctx, tripID, in.SHA256Hex)
 		if err == nil {
+			if isVideo && existing.ID != media.ID {
+				if err := s.enqueuePosterDeletion(ctx, tripID, media.ID, poster); err != nil {
+					return err
+				}
+			}
 			media = existing
 			isDuplicate = true
 			return nil
 		}
 		if !errors.Is(err, domain.ErrNotFound) {
 			return err
+		}
+		if isVideo {
+			if err := s.storeThumbnails(ctx, source, orientation, sm, lg); err != nil {
+				return err
+			}
+			view, err = s.mediaView(ctx, media)
+			if err != nil {
+				return err
+			}
+			if err := s.enqueuePosterDeletion(ctx, tripID, media.ID, poster); err != nil {
+				return err
+			}
 		}
 		if err := s.Media.Create(ctx, media); err != nil {
 			return err

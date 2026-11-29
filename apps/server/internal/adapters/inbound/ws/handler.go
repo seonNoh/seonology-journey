@@ -15,14 +15,16 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
 
+const statusTokenExpired websocket.StatusCode = 4401
+
 type Handler struct {
-	Auth         *api.Authenticator
-	Hub          *Hub
-	Origins      map[string]bool
-	Context      context.Context
-	Here         ports.ContextUseCase
-	Alert        func(context.Context, string, domain.ID, domain.ContextAlert) error
-	PushSessions ports.PushDeviceRepository
+	Auth           *api.Authenticator
+	Hub            *Hub
+	OriginPatterns []string
+	Context        context.Context
+	Here           ports.ContextUseCase
+	Alert          func(context.Context, string, domain.ID, domain.ContextAlert) error
+	PushSessions   ports.PushDeviceRepository
 }
 
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -31,11 +33,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, domain.ErrForbidden)
 		return
 	}
-	if origin := r.Header.Get("Origin"); origin != "" && !h.Origins[origin] {
-		api.WriteError(w, r, domain.ErrForbidden)
-		return
-	}
-	user, err := h.Auth.Verify(r.Context(), strings.TrimSpace(protocols[1]))
+	user, expiresAt, err := h.Auth.Verify(r.Context(), strings.TrimSpace(protocols[1]))
 	if err != nil {
 		api.WriteError(w, r, err)
 		return
@@ -61,7 +59,13 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		device = &id
 	}
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"bearer"}, InsecureSkipVerify: true})
+	if !time.Now().Before(expiresAt) {
+		api.WriteError(w, r, domain.ErrForbidden)
+		return
+	}
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+		Subprotocols: []string{"bearer"}, OriginPatterns: h.OriginPatterns,
+	})
 	if err != nil {
 		return
 	}
@@ -69,6 +73,11 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(4096)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+	expiration := time.AfterFunc(time.Until(expiresAt), func() {
+		_ = conn.Close(statusTokenExpired, "token expired")
+		cancel()
+	})
+	defer expiration.Stop()
 	stop := context.AfterFunc(h.Context, cancel)
 	defer stop()
 	c := &client{user: user, events: make(chan []byte, 64), cancel: cancel}
@@ -138,7 +147,10 @@ func (h Handler) read(ctx context.Context, cancel context.CancelFunc, conn *webs
 		}
 		p := event.Data
 		location := domain.LocationPresence{Point: domain.Point{Lat: p.Lat, Lng: p.Lng},
-			AccuracyM: p.AccuracyM, BatteryPct: p.BatteryPct, RecordedAt: p.RecordedAt}
+			AccuracyM: p.AccuracyM, RecordedAt: p.RecordedAt}
+		if battery, err := p.BatteryPct.Get(); err == nil {
+			location.BatteryPct = &battery
+		}
 		if !validLocation(location) {
 			continue
 		}

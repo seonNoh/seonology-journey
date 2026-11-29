@@ -15,7 +15,9 @@ type config struct {
 	MetricsAddr           string
 	Issuer                string
 	JWKSURL               string
-	Audiences             []string
+	Audience              string
+	ClientIDs             map[string]bool
+	WSOriginPatterns      []string
 	AdminSubs             map[string]bool
 	Origins               map[string]bool
 	JSONLimit             int64
@@ -34,10 +36,17 @@ func loadConfig() (config, error) {
 		HTTPAddr:    env("JOURNEY_HTTP_ADDR", ":8080"),
 		MetricsAddr: env("JOURNEY_METRICS_ADDR", ":9090"),
 		Issuer:      issuer, JWKSURL: env("JOURNEY_JWKS_URL", issuer+"/protocol/openid-connect/certs"),
-		Audiences:  []string{env("JOURNEY_WEB_CLIENT_ID", "journey-web"), env("JOURNEY_ANDROID_CLIENT_ID", "journey-android")},
+		Audience: env("JOURNEY_AUDIENCE", "seonology-journey"),
+		ClientIDs: map[string]bool{
+			env("JOURNEY_WEB_CLIENT_ID", "journey-web"):         true,
+			env("JOURNEY_ANDROID_CLIENT_ID", "journey-android"): true,
+		},
 		AdminSubs:  setOf(os.Getenv("JOURNEY_ALLOWED_ADMIN_SUBS")),
 		Origins:    setOf(env("JOURNEY_ALLOWED_ORIGINS", "https://journey.seonology.com")),
 		UploadMIME: setOf(env("JOURNEY_UPLOAD_MIME_TYPES", "image/jpeg,image/png,video/mp4,video/webm,application/pdf")),
+	}
+	for pattern := range setOf(env("JOURNEY_WS_ORIGIN_PATTERNS", "journey.seonology.com")) {
+		cfg.WSOriginPatterns = append(cfg.WSOriginPatterns, pattern)
 	}
 	if cfg.DatabaseURL == "" {
 		return config{}, errors.New("JOURNEY_DATABASE_URL")

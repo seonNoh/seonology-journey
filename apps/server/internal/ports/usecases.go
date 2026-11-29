@@ -54,7 +54,7 @@ type CardUseCase interface {
 // MediaUseCase는 미디어 직접 업로드와 갤러리를 관리한다.
 type MediaUseCase interface {
 	// PresignMediaUpload는 업로드 요청 정보에 대한 서명 URL 또는 기존 미디어를 반환한다.
-	PresignMediaUpload(ctx context.Context, userSub string, tripID domain.ID, input MediaUploadInput) (MediaPresignResult, error)
+	PresignMediaUpload(ctx context.Context, userSub string, tripID domain.ID, input PresignMediaInput) (MediaPresignResult, error)
 	// ConfirmMediaUpload는 객체 업로드를 확인하고 메타데이터 등록과 후속 작업을 접수한다.
 	ConfirmMediaUpload(ctx context.Context, userSub string, tripID domain.ID, input ConfirmMediaInput) (MediaView, error)
 	// ListMedia는 갤러리 조건과 커서에 맞는 미디어를 조회한다.
@@ -215,7 +215,12 @@ type MediaPresignResult struct {
 }
 
 type PresignedMedia struct {
-	MediaID   domain.ID
+	MediaID domain.ID
+	PresignedObject
+	Poster *PresignedObject
+}
+
+type PresignedObject struct {
 	ObjectKey string
 	SignedURL
 }

@@ -125,9 +125,20 @@ type MediaUploadInput struct {
 	ByteSize  int64
 }
 
+type PresignMediaInput struct {
+	MediaUploadInput
+	Poster *PosterUploadInput
+}
+
+type PosterUploadInput struct {
+	MIMEType string
+	ByteSize int64
+}
+
 type ConfirmMediaInput struct {
-	MediaID   domain.ID
-	ObjectKey string
+	MediaID         domain.ID
+	ObjectKey       string
+	PosterObjectKey *string
 	MediaUploadInput
 }
 
