@@ -62,7 +62,7 @@ jobs:
               -e JOURNEY_ANDROID_KEYSTORE_B64 -e ANDROID_KEYSTORE_PASSWORD \
               -e ANDROID_KEY_ALIAS -e ANDROID_KEY_PASSWORD -e MAPS_API_KEY \
               -e JOURNEY_ANDROID_GOOGLE_SERVICES_B64 \
-              ghcr.io/cirruslabs/android-sdk:35 bash -c '
+              ghcr.io/cirruslabs/android-sdk:35@sha256:c724009e305b4607157287624033ab97f319af44c244bfc9f73b6293f3bb01b9 bash -c '
                 set -euo pipefail
                 umask 077
                 export ANDROID_KEYSTORE_PATH=/run/journey-signing/release.jks
