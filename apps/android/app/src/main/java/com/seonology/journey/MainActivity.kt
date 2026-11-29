@@ -1,35 +1,70 @@
 package com.seonology.journey
 
-// App entry point. 릴리즈 CI 가 이 모듈을 gradle assembleRelease 로 빌드하면
-// Firebase App Distribution 이 internal 그룹 테스터에게 APK 를 배포한다.
-//
-// 알림 없이 설치가 바로 되게 하려면 테스터는 Firebase App Tester 앱에서
-// 사전에 로그인 상태를 유지해 두면 된다.
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Surface
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.Modifier
+import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.seonology.journey.ui.AppViewModel
 import com.seonology.journey.ui.JourneyApp
+import com.seonology.journey.ui.TabRequest
+import com.seonology.journey.ui.components.MainTab
 import com.seonology.journey.ui.theme.JourneyTheme
 
 class MainActivity : ComponentActivity() {
+    private val vm: AppViewModel by viewModels()
+
+    /** 인텐트로 받은 탭 요청. singleTop 이라 알림을 눌러 다시 열 때는 onNewIntent 로 들어온다. */
+    private var tabRequest by mutableStateOf<TabRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Edge-to-edge so the sakura gradient background extends under status bar.
         enableEdgeToEdge()
+        if (savedInstanceState == null) tabRequest = requestFrom(intent, 0)
         setContent {
             JourneyTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    JourneyApp()
-                }
+                JourneyApp(vm, tabRequest)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        requestFrom(intent, (tabRequest?.seq ?: 0) + 1)?.let { tabRequest = it }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.acquireRealtime()
+    }
+
+    override fun onStop() {
+        vm.releaseRealtime()
+        super.onStop()
+    }
+
+    private fun requestFrom(intent: Intent?, seq: Int): TabRequest? {
+        val tab = when (intent?.getStringExtra(EXTRA_TAB)) {
+            TAB_NEARBY -> MainTab.NEARBY
+            TAB_GALLERY -> MainTab.GALLERY
+            TAB_SETTINGS -> MainTab.SETTINGS
+            TAB_SCHEDULE -> MainTab.SCHEDULE
+            else -> return null
+        }
+        return TabRequest(tab, seq)
+    }
+
+    companion object {
+        /** 시작 탭(알림·바로가기·검증용): schedule, nearby, gallery, settings. */
+        const val EXTRA_TAB = "tab"
+        const val TAB_SCHEDULE = "schedule"
+        const val TAB_NEARBY = "nearby"
+        const val TAB_GALLERY = "gallery"
+        const val TAB_SETTINGS = "settings"
     }
 }

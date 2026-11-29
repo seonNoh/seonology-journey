@@ -1,0 +1,264 @@
+package com.seonology.journey.data
+
+import android.content.Context
+import androidx.room.withTransaction
+import com.seonology.journey.api.model.MediaItem
+import com.seonology.journey.api.model.Me
+import com.seonology.journey.api.model.PlanCard
+import com.seonology.journey.api.model.Trip
+import com.seonology.journey.api.model.TripDay
+import com.seonology.journey.data.local.JourneyDatabase
+import com.seonology.journey.data.local.KeyValueEntity
+import com.seonology.journey.data.local.MediaEntity
+import com.seonology.journey.data.local.PlanCardEntity
+import com.seonology.journey.data.local.TripDayEntity
+import com.seonology.journey.data.local.TripEntity
+import com.seonology.journey.data.remote.ApiJson
+import com.seonology.journey.data.remote.JourneyApi
+import com.seonology.journey.data.remote.Network
+import com.seonology.journey.domain.ActiveTrip
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import java.io.File
+import java.time.LocalDate
+
+/**
+ * 서버 → Room 미러링과 Room 기반 조회.
+ * 화면은 Room 만 구독하므로 비행기 모드에서도 마지막으로 받은 여정·일차·카드·바우처를 연다.
+ */
+class JourneyRepository(
+    private val context: Context,
+    private val db: JourneyDatabase,
+    private val api: JourneyApi,
+) {
+    private val trips = db.trips()
+    private val media = db.media()
+    private val kv = db.kv()
+
+    val tripList: Flow<List<Trip>> = trips.observeTrips().map { list -> list.map { it.decodeTrip() } }
+
+    val selectedTripId: Flow<String?> = kv.observe(KEY_SELECTED_TRIP)
+    val lastSyncedAt: Flow<Long?> = kv.observe(KEY_LAST_SYNC).map { it?.toLongOrNull() }
+    val me: Flow<Me?> = kv.observe(KEY_ME).map { raw -> raw?.let { ApiJson.decodeFromString(Me.serializer(), it) } }
+
+    fun days(tripId: String): Flow<List<TripDay>> =
+        trips.observeDays(tripId).map { list -> list.map { ApiJson.decodeFromString(TripDay.serializer(), it.json) } }
+
+    fun cards(tripId: String): Flow<List<PlanCard>> =
+        trips.observeCards(tripId).map { list -> list.map { it.decodeCard() } }
+
+    fun vouchers(tripId: String): Flow<List<LocalMedia>> =
+        media.observe(tripId, "voucher").map { list -> list.map { it.toLocal() } }
+
+    val gallery: Flow<List<LocalMedia>> = media.observeGallery().map { list -> list.map { it.toLocal() } }
+
+    fun mapThumbnails(tripId: String) = media.observeThumbnails(tripId)
+
+    fun selectedTrip(): Flow<Trip?> = selectedTripId.flatMapLatest { id ->
+        if (id == null) flowOf(null) else tripList.map { list -> list.firstOrNull { it.id == id } }
+    }
+
+    suspend fun selectTrip(tripId: String) {
+        kv.put(KeyValueEntity(KEY_SELECTED_TRIP, tripId))
+        runCatching { mirrorTrip(tripId) }
+    }
+
+    suspend fun selectedTripIdNow(): String? = kv.get(KEY_SELECTED_TRIP)
+
+    suspend fun cachedTrip(tripId: String): Trip? = trips.trip(tripId)?.decodeTrip()
+
+    suspend fun cachedDays(tripId: String): List<TripDay> =
+        trips.days(tripId).map { ApiJson.decodeFromString(TripDay.serializer(), it.json) }
+
+    suspend fun cachedCards(tripId: String): List<PlanCard> = trips.cards(tripId).map { it.decodeCard() }
+
+    /**
+     * 내 정보·여정 목록을 받고, 활성 여정(또는 사용자가 고른 여정)의 일차·카드·바우처를 미러링한다.
+     * 실패하면 예외를 그대로 던지고 Room 내용은 건드리지 않는다.
+     */
+    suspend fun refresh(today: LocalDate = LocalDate.now()) = withContext(Dispatchers.IO) {
+        val profile = api.getMe()
+        kv.put(KeyValueEntity(KEY_ME, ApiJson.encodeToString(Me.serializer(), profile)))
+
+        val all = mutableListOf<Trip>()
+        var cursor: String? = null
+        do {
+            val page = api.listTrips(cursor = cursor)
+            all += page.items
+            cursor = page.nextCursor
+        } while (cursor != null)
+        val existing = trips.trips().associateBy { it.id }
+        trips.upsertTrips(all.map { it.toEntity(existing[it.id]?.mirroredAt) })
+
+        val selected = kv.get(KEY_SELECTED_TRIP)?.takeIf { id -> all.any { it.id == id } }
+        val active = ActiveTrip.select(all, today)
+        val target = selected ?: active?.id
+        if (target != null) {
+            if (selected == null) kv.put(KeyValueEntity(KEY_SELECTED_TRIP, target))
+            mirrorTrip(target)
+        }
+        if (active != null && active.id != target) mirrorTrip(active.id)
+        kv.put(KeyValueEntity(KEY_ACTIVE_TRIP, active?.id ?: ""))
+        kv.put(KeyValueEntity(KEY_LAST_SYNC, System.currentTimeMillis().toString()))
+    }
+
+    suspend fun activeTripId(): String? = kv.get(KEY_ACTIVE_TRIP)?.takeIf { it.isNotEmpty() }
+
+    /** 한 여정의 일차·카드·바우처(원본 파일 포함)를 Room 과 앱 저장소에 둔다. */
+    suspend fun mirrorTrip(tripId: String) = withContext(Dispatchers.IO) {
+        val detail = api.getTrip(tripId)
+        val cards = mutableListOf<PlanCard>()
+        var cursor: String? = null
+        do {
+            val page = api.listPlanCards(tripId, cursor = cursor)
+            cards += page.items
+            cursor = page.nextCursor
+        } while (cursor != null)
+        trips.upsertTrips(listOf(detail.trip.toEntity(System.currentTimeMillis())))
+        trips.replaceTripContents(
+            tripId,
+            detail.days.map { it.toEntity() },
+            cards.map { it.toEntity() },
+            System.currentTimeMillis(),
+        )
+        mirrorVouchers(tripId)
+    }
+
+    private suspend fun mirrorVouchers(tripId: String) {
+        val items = mutableListOf<MediaItem>()
+        var cursor: String? = null
+        do {
+            val page = api.listMedia(tripId = tripId, mediaType = "voucher", cursor = cursor)
+            items += page.items
+            cursor = page.nextCursor
+        } while (cursor != null)
+        val dir = File(context.filesDir, "vouchers").apply { mkdirs() }
+        val entities = items.map { item ->
+            val previous = media.get(item.id)?.localPath?.takeIf { File(it).exists() }
+            val local = previous ?: download(item, dir)
+            item.toEntity(local)
+        }
+        media.deleteByTrip(tripId, "voucher")
+        media.upsert(entities)
+    }
+
+    /** 바우처 원본을 내려받는다. 서명 URL 이므로 인증 헤더를 붙이지 않는다. */
+    private fun download(item: MediaItem, dir: File): String? {
+        val url = item.originalUrl ?: item.thumbLgUrl ?: return null
+        val ext = when {
+            item.mimeType == "application/pdf" -> "pdf"
+            item.mimeType.startsWith("image/") -> item.mimeType.substringAfter('/').substringBefore(';')
+            else -> "bin"
+        }
+        val file = File(dir, "${item.id}.$ext")
+        return runCatching {
+            Network.plainClient.newCall(Request.Builder().url(url).build()).execute().use { res ->
+                if (!res.isSuccessful) return null
+                file.outputStream().use { out -> res.body!!.byteStream().copyTo(out) }
+            }
+            file.absolutePath
+        }.getOrNull()
+    }
+
+    /** 갤러리 목록을 받아 메타데이터만 캐시한다(사진 파일은 Coil 디스크 캐시가 맡는다). */
+    suspend fun refreshGallery(
+        tripId: String?,
+        scene: String? = null,
+        q: String? = null,
+        favorite: Boolean? = null,
+        collapseBursts: Boolean? = null,
+    ): List<LocalMedia> = withContext(Dispatchers.IO) {
+        val page = api.listMedia(
+            tripId = tripId,
+            scene = scene,
+            q = q,
+            favorite = favorite,
+            collapseBursts = collapseBursts,
+            limit = 200,
+        )
+        val photos = page.items.filter { it.mediaType.value != "voucher" }
+        if (scene == null && q == null && favorite == null && collapseBursts == null) {
+            media.clearGallery()
+            media.upsert(photos.map { it.toEntity(null) })
+        }
+        photos.map { LocalMedia(it, null) }
+    }
+
+    /**
+     * 로그아웃 때 기기에 미러링한 여정·카드·사진 목록·바우처·지도 썸네일을 지운다.
+     * 아직 올라가지 않은 사진이 사라지지 않도록 업로드 대기열과 그 파일은 남긴다.
+     */
+    suspend fun clearLocal() = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            trips.clearCards()
+            trips.clearDays()
+            trips.clearTrips()
+            media.clearAll()
+            media.clearThumbnails()
+            kv.clear()
+        }
+        File(context.filesDir, "vouchers").deleteRecursively()
+        File(context.filesDir, "maps").deleteRecursively()
+    }
+
+    suspend fun applyCardChange(card: PlanCard, deleted: Boolean) {
+        if (deleted) trips.deleteCard(card.id) else trips.upsertCards(listOf(card.toEntity()))
+    }
+
+    companion object {
+        const val KEY_SELECTED_TRIP = "selected_trip"
+        const val KEY_ACTIVE_TRIP = "active_trip"
+        const val KEY_LAST_SYNC = "last_sync"
+        const val KEY_ME = "me"
+    }
+}
+
+/** 미디어와 기기에 내려받은 원본 파일 경로. */
+data class LocalMedia(val item: MediaItem, val localPath: String?)
+
+private fun TripEntity.decodeTrip(): Trip = ApiJson.decodeFromString(Trip.serializer(), json)
+private fun PlanCardEntity.decodeCard(): PlanCard = ApiJson.decodeFromString(PlanCard.serializer(), json)
+private fun MediaEntity.toLocal(): LocalMedia =
+    LocalMedia(ApiJson.decodeFromString(MediaItem.serializer(), json), localPath)
+
+private fun Trip.toEntity(mirroredAt: Long?) = TripEntity(
+    id = id,
+    status = status.value,
+    startDate = startDate,
+    endDate = endDate,
+    json = ApiJson.encodeToString(Trip.serializer(), this),
+    mirroredAt = mirroredAt,
+)
+
+private fun TripDay.toEntity() = TripDayEntity(
+    id = id,
+    tripId = tripId,
+    dayNumber = dayNumber,
+    travelDate = travelDate,
+    json = ApiJson.encodeToString(TripDay.serializer(), this),
+)
+
+private fun PlanCard.toEntity() = PlanCardEntity(
+    id = id,
+    tripId = tripId,
+    dayId = dayId,
+    category = category.value,
+    sortOrder = sortOrder,
+    startAt = startAt,
+    json = ApiJson.encodeToString(PlanCard.serializer(), this),
+)
+
+private fun MediaItem.toEntity(localPath: String?) = MediaEntity(
+    id = id,
+    tripId = tripId,
+    cardId = cardId,
+    mediaType = mediaType.value,
+    takenAt = takenAt ?: createdAt,
+    json = ApiJson.encodeToString(MediaItem.serializer(), this),
+    localPath = localPath,
+)

@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "seonology-journey-android"
+rootProject.name = "journey-android"
 include(":app")

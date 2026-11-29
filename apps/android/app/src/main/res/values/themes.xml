@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Splash/activity theme. Status bar transparent so the Compose
-         sakura gradient painted by JourneyApp bleeds behind it when
-         enableEdgeToEdge() is on. -->
     <style name="Theme.Journey" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/sakura_50</item>
+        <item name="android:windowBackground">@color/surface_white</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- 공유 수신 화면: 창을 그리지 않고 대기열 등록 후 바로 닫는다. -->
+    <style name="Theme.Journey.Transparent" parent="Theme.Journey">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
     </style>
 </resources>

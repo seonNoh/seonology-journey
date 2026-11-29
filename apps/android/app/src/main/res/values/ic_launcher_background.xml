@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive icon background color. Sakura pink to match the app theme. -->
 <resources>
-    <color name="ic_launcher_background">#F25C7A</color>
+    <!-- 런처 아이콘 바탕: 기본 지면 #ffffff(Hopper color-white). -->
+    <color name="ic_launcher_background">#FFFFFFFF</color>
 </resources>

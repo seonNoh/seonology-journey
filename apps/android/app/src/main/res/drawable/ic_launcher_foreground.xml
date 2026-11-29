@@ -1,65 +1,30 @@
-<!-- Foreground layer of the adaptive launcher icon.
-     Simple sakura petal silhouette. 108dp canvas, 72dp safe zone. -->
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 런처 아이콘 전경: 웹 Brand Kit v2 파비콘(apps/web/public/favicon.svg)을 108dp 캔버스 안전 영역에 옮겼다. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- 5-petal sakura centered at (54, 54) -->
-    <group
-        android:pivotX="54"
-        android:pivotY="54">
+    <group android:translateX="22" android:translateY="22">
         <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M54,28
-                c4,6 8,12 8,18
-                c0,6 -4,10 -8,14
-                c-4,-4 -8,-8 -8,-14
-                c0,-6 4,-12 8,-18z" />
+            android:fillColor="#151B23"
+            android:strokeColor="#33404F"
+            android:strokeWidth="2"
+            android:pathData="M12,4 H42 L60,22 V52 A8,8 0 0 1 52,60 H12 A8,8 0 0 1 4,52 V12 A8,8 0 0 1 12,4 Z" />
         <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M54,28
-                c4,6 8,12 8,18
-                c0,6 -4,10 -8,14
-                c-4,-4 -8,-8 -8,-14
-                c0,-6 4,-12 8,-18z"
-            android:pivotX="54"
-            android:pivotY="54"
-            android:rotation="72" />
+            android:fillColor="#39C5BB"
+            android:pathData="M42,4 L60,22 H48 A6,6 0 0 1 42,16 Z" />
         <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M54,28
-                c4,6 8,12 8,18
-                c0,6 -4,10 -8,14
-                c-4,-4 -8,-8 -8,-14
-                c0,-6 4,-12 8,-18z"
-            android:pivotX="54"
-            android:pivotY="54"
-            android:rotation="144" />
+            android:strokeColor="#F0F6FC"
+            android:strokeWidth="3.4"
+            android:strokeLineCap="round"
+            android:pathData="M16,46.5 C26,46.5 16.5,34 25,34" />
         <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M54,28
-                c4,6 8,12 8,18
-                c0,6 -4,10 -8,14
-                c-4,-4 -8,-8 -8,-14
-                c0,-6 4,-12 8,-18z"
-            android:pivotX="54"
-            android:pivotY="54"
-            android:rotation="216" />
+            android:fillColor="#F0F6FC"
+            android:pathData="M12.8,46.5 A3.2,3.2 0 1 0 19.2,46.5 A3.2,3.2 0 1 0 12.8,46.5 Z" />
         <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M54,28
-                c4,6 8,12 8,18
-                c0,6 -4,10 -8,14
-                c-4,-4 -8,-8 -8,-14
-                c0,-6 4,-12 8,-18z"
-            android:pivotX="54"
-            android:pivotY="54"
-            android:rotation="288" />
-        <!-- center dot -->
-        <path
-            android:fillColor="#FFFFD5E0"
-            android:pathData="M54,50 a4,4 0 1,0 0.1,0 z" />
+            android:fillColor="#39C5BB"
+            android:fillType="evenOdd"
+            android:pathData="M36,22 C31.3,22 27.5,25.8 27.5,30.5 C27.5,36.8 36,46 36,46 C36,46 44.5,36.8 44.5,30.5 C44.5,25.8 40.7,22 36,22 Z M36,27.2 A3.3,3.3 0 1 0 36,33.8 A3.3,3.3 0 1 0 36,27.2 Z" />
     </group>
 </vector>
