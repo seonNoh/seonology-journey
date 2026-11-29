@@ -1,0 +1,464 @@
+package application
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"image"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
+)
+
+const signedURLTTL = 15 * time.Minute
+const mediaAnalysisJob = "media.analyze"
+const mediaDeleteJob = "media.delete_objects"
+
+func mediaExtension(mediaType domain.MediaType, mime string) string {
+	switch mediaType {
+	case domain.MediaPhoto:
+		switch mime {
+		case "image/jpeg":
+			return "jpg"
+		case "image/png":
+			return "png"
+		}
+	case domain.MediaVideo:
+		switch mime {
+		case "video/mp4":
+			return "mp4"
+		case "video/webm":
+			return "webm"
+		}
+	case domain.MediaVoucher:
+		switch mime {
+		case "image/jpeg":
+			return "jpg"
+		case "image/png":
+			return "png"
+		case "application/pdf":
+			return "pdf"
+		}
+	}
+	return ""
+}
+
+func (s *Service) validateUpload(in ports.MediaUploadInput) (string, error) {
+	ext := mediaExtension(in.MediaType, in.MIMEType)
+	if ext == "" || !s.UploadMIME[in.MIMEType] || in.ByteSize < 1 || in.ByteSize > s.UploadLimit ||
+		len(in.SHA256Hex) != 64 || strings.ToLower(in.SHA256Hex) != in.SHA256Hex {
+		return "", domain.ErrValidation
+	}
+	if _, err := hex.DecodeString(in.SHA256Hex); err != nil {
+		return "", domain.ErrValidation
+	}
+	return ext, nil
+}
+
+func mediaPrefix(tripID, id domain.ID) string { return "trips/" + tripID.String() + "/" + id.String() }
+
+func (s *Service) PresignMediaUpload(ctx context.Context, _ string, tripID domain.ID, in ports.MediaUploadInput) (ports.MediaPresignResult, error) {
+	var result ports.MediaPresignResult
+	ext, err := s.validateUpload(in)
+	if err != nil {
+		return result, err
+	}
+	if _, err := s.Trips.Get(ctx, tripID); err != nil {
+		return result, err
+	}
+	existing, err := s.Media.GetByTripSHA256(ctx, tripID, in.SHA256Hex)
+	if err == nil {
+		view, err := s.mediaView(ctx, existing)
+		result.Media = &view
+		return result, err
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
+		return result, err
+	}
+	id, err := newID()
+	if err != nil {
+		return result, err
+	}
+	key := mediaPrefix(tripID, id) + "/original." + ext
+	url, err := providerCall(ctx, s, "storage", func(ctx context.Context) (ports.SignedURL, error) {
+		return s.Storage.PresignUpload(ctx, ports.ObjectUpload{Key: key, MIMEType: in.MIMEType, ByteSize: in.ByteSize, SHA256Hex: in.SHA256Hex, TTL: signedURLTTL})
+	})
+	if err != nil {
+		return result, err
+	}
+	result.Upload = &ports.PresignedMedia{MediaID: id, ObjectKey: key, SignedURL: url}
+	return result, nil
+}
+
+func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID domain.ID, in ports.ConfirmMediaInput) (ports.MediaView, error) {
+	defer s.measure("total")()
+	var result ports.MediaView
+	ext, err := s.validateUpload(in.MediaUploadInput)
+	if err != nil {
+		return result, err
+	}
+	if !tripID.Valid() || !in.MediaID.Valid() {
+		return result, domain.ErrValidation
+	}
+	prefix := mediaPrefix(tripID, in.MediaID)
+	key := prefix + "/original." + ext
+	if in.ObjectKey != key {
+		return result, domain.ErrValidation
+	}
+	trip, err := s.Trips.Get(ctx, tripID)
+	if err != nil {
+		return result, err
+	}
+	existing, err := s.Media.GetByTripSHA256(ctx, tripID, in.SHA256Hex)
+	if err == nil {
+		return s.mediaView(ctx, existing)
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
+		return result, err
+	}
+
+	media := domain.MediaItem{ID: in.MediaID, TripID: &tripID, UploaderSub: sub, MediaType: in.MediaType, R2OriginalKey: key,
+		SHA256Hex: in.SHA256Hex, MIMEType: in.MIMEType, ByteSize: in.ByteSize, AIStatus: domain.AIDone,
+		IsGroupPrimary: true, Version: 1, CreatedAt: now()}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	finish := s.measure("range_read")
+	header, err := s.Storage.GetObjectBytes(ctx, key, &ports.ByteRange{Start: 0, End: min(in.ByteSize, photoHeaderBytes-1)})
+	finish()
+	if err := s.recordProvider("storage", err); err != nil {
+		return result, providerError(err)
+	}
+	if len(header) == 0 || http.DetectContentType(header) != in.MIMEType {
+		return result, domain.ErrValidation
+	}
+	orientation := 1
+	if in.MediaType == domain.MediaPhoto {
+		location, err := time.LoadLocation(trip.Timezone)
+		if err != nil {
+			return result, err
+		}
+		finish := s.measure("exif")
+		orientation = extractPhotoMetadata(&media, header, location)
+		finish()
+		finish = s.measure("matching_query")
+		err = s.assignPhoto(ctx, trip, location, &media)
+		finish()
+		if err != nil {
+			return result, err
+		}
+	}
+
+	data := header
+	if int64(len(data)) < in.ByteSize {
+		finish := s.measure("range_read")
+		rest, err := s.Storage.GetObjectBytes(ctx, key, &ports.ByteRange{Start: int64(len(data)), End: in.ByteSize})
+		finish()
+		if err := s.recordProvider("storage", err); err != nil {
+			return result, providerError(err)
+		}
+		data = append(data, rest...)
+	}
+	hash := sha256.Sum256(data)
+	if int64(len(data)) != in.ByteSize || hex.EncodeToString(hash[:]) != in.SHA256Hex {
+		return result, domain.ErrValidation
+	}
+	if in.MediaType == domain.MediaPhoto {
+		finish := s.measure("decode")
+		source, err := decodePhoto(data)
+		finish()
+		if err != nil {
+			return result, err
+		}
+		w, h := source.Bounds().Dx(), source.Bounds().Dy()
+		media.WidthPx, media.HeightPx = &w, &h
+		sm, lg := prefix+"/thumb-400.webp", prefix+"/thumb-1600.webp"
+		if err := s.storeThumbnails(ctx, source, orientation, sm, lg); err != nil {
+			return result, err
+		}
+		media.R2ThumbSMKey, media.R2ThumbLGKey = &sm, &lg
+		media.AIStatus = domain.AIPending
+	}
+
+	view, err := s.mediaView(ctx, media)
+	if err != nil {
+		return result, err
+	}
+	isDuplicate := false
+	err = s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.TripLocker.LockTrip(ctx, tripID); err != nil {
+			return err
+		}
+		existing, err := s.Media.GetByTripSHA256(ctx, tripID, in.SHA256Hex)
+		if err == nil {
+			media = existing
+			isDuplicate = true
+			return nil
+		}
+		if !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		if err := s.Media.Create(ctx, media); err != nil {
+			return err
+		}
+		if media.MediaType == domain.MediaPhoto {
+			key := media.ID.String()
+			if err := s.enqueue(ctx, mediaAnalysisJob, &key, media.ID); err != nil {
+				return err
+			}
+		}
+		return s.mediaEvent(ctx, view)
+	})
+	if err != nil {
+		return result, err
+	}
+	if isDuplicate {
+		return s.mediaView(ctx, media)
+	}
+	return view, nil
+}
+
+func (s *Service) measure(stage string) func() {
+	start := time.Now()
+	return func() {
+		if s.ObserveConfirm != nil {
+			s.ObserveConfirm(stage, time.Since(start))
+		}
+	}
+}
+
+func (s *Service) assignPhoto(ctx context.Context, trip domain.Trip, location *time.Location, media *domain.MediaItem) error {
+	if media.TakenAt == nil {
+		return nil
+	}
+	date := domain.Date(media.TakenAt.In(location).Format(time.DateOnly))
+	days, err := s.Days.ListByTrip(ctx, trip.ID)
+	if err != nil {
+		return err
+	}
+	for _, day := range days {
+		if day.TravelDate == date {
+			media.DayID = &day.ID
+			break
+		}
+	}
+	card, err := s.PhotoMatcher.MatchPhoto(ctx, trip.ID, *media.TakenAt, media.Geom)
+	if err == nil {
+		media.CardID = &card
+	}
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+func (s *Service) ListMedia(ctx context.Context, _ string, query ports.MediaListQuery) (ports.Page[ports.MediaView], error) {
+	var result ports.Page[ports.MediaView]
+	if (query.MediaType != nil && !query.MediaType.Valid()) || (query.Scene != nil && !query.Scene.Valid()) {
+		return result, domain.ErrValidation
+	}
+	var embedding *domain.Embedding
+	if query.Query != nil && strings.TrimSpace(*query.Query) != "" {
+		value, err := providerCall(ctx, s, "embedding", func(ctx context.Context) (domain.Embedding, error) { return s.Embedding.EmbedText(ctx, *query.Query) })
+		if err != nil {
+			return result, err
+		}
+		embedding = &value
+	}
+	page, err := s.Media.List(ctx, query, embedding)
+	if err != nil {
+		return result, err
+	}
+	result.Items = make([]ports.MediaView, 0, len(page.Items))
+	result.NextCursor = page.NextCursor
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	for _, item := range page.Items {
+		view, err := s.mediaView(ctx, item)
+		if err != nil {
+			return result, err
+		}
+		result.Items = append(result.Items, view)
+	}
+	return result, nil
+}
+
+func (s *Service) mediaView(ctx context.Context, item domain.MediaItem) (ports.MediaView, error) {
+	view := ports.MediaView{Versioned: wrapVersion(item, item.Version)}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	for _, pair := range []struct {
+		key *string
+		url **string
+	}{
+		{&item.R2OriginalKey, &view.OriginalURL}, {item.R2ThumbSMKey, &view.ThumbSMURL}, {item.R2ThumbLGKey, &view.ThumbLGURL},
+	} {
+		if pair.key == nil {
+			continue
+		}
+		signed, err := s.Storage.PresignDownload(ctx, *pair.key, signedURLTTL)
+		if err := s.recordProvider("storage", err); err != nil {
+			return view, providerError(err)
+		}
+		*pair.url = &signed.URL
+	}
+	return view, nil
+}
+
+func (s *Service) PatchMedia(ctx context.Context, _ string, id domain.ID, in ports.MediaPatchInput) (ports.MediaView, error) {
+	var view ports.MediaView
+	err := s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		item, err := s.Media.Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := checkVersion(item.Version, in.Version); err != nil {
+			return err
+		}
+		setOptional(&item.DayID, in.DayID)
+		setOptional(&item.CardID, in.CardID)
+		item.IsFavorite = option(in.IsFavorite, item.IsFavorite)
+		if item.TripID == nil && (item.DayID != nil || item.CardID != nil) {
+			return domain.ErrValidation
+		}
+		if item.TripID != nil {
+			if err := s.checkDay(ctx, *item.TripID, item.DayID); err != nil {
+				return err
+			}
+			if err := s.checkCard(ctx, *item.TripID, item.CardID); err != nil {
+				return err
+			}
+		}
+		if err := s.Media.Update(ctx, item); err != nil {
+			return err
+		}
+		item.Version++
+		view, err = s.mediaView(ctx, item)
+		if err != nil {
+			return err
+		}
+		return s.mediaEvent(ctx, view)
+	})
+	return view, err
+}
+
+func (s *Service) mediaEvent(ctx context.Context, view ports.MediaView) error {
+	item := view.Value
+	if item.TripID == nil {
+		return nil
+	}
+	return s.broadcast(ctx, *item.TripID, domain.EventMediaUpdated, domain.MediaUpdated{MediaID: item.ID, CardID: item.CardID,
+		ThumbSMURL: view.ThumbSMURL, AIStatus: item.AIStatus, AITags: item.AITags, BurstGroupID: item.BurstGroupID})
+}
+
+func (s *Service) DeleteMedia(ctx context.Context, _ string, id domain.ID) error {
+	return s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		item, err := s.Media.Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		keys := []string{item.R2OriginalKey}
+		for _, key := range []*string{item.R2ThumbSMKey, item.R2ThumbLGKey} {
+			if key != nil {
+				keys = append(keys, *key)
+			}
+		}
+		key := "delete:" + id.String()
+		if err := s.enqueue(ctx, mediaDeleteJob, &key, keys); err != nil {
+			return err
+		}
+		return s.Media.Delete(ctx, id)
+	})
+}
+
+func (s *Service) ParseTravelVoucher(ctx context.Context, sub string, tripID domain.ID, document ports.Document) (domain.VoucherDraft, error) {
+	var result domain.VoucherDraft
+	if _, err := s.Trips.Get(ctx, tripID); err != nil {
+		return result, err
+	}
+	data, err := io.ReadAll(io.LimitReader(document.Body, s.UploadLimit+1))
+	if err != nil {
+		return result, domain.ErrValidation
+	}
+	hash := sha256.Sum256(data)
+	in := ports.MediaUploadInput{MediaType: domain.MediaVoucher, SHA256Hex: hex.EncodeToString(hash[:]), MIMEType: document.MIMEType, ByteSize: int64(len(data))}
+	ext, err := s.validateUpload(in)
+	if err != nil || http.DetectContentType(data) != in.MIMEType {
+		return result, domain.ErrValidation
+	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	result, err = s.Parser.ParseTravelVoucher(ctx, ports.Document{MIMEType: document.MIMEType, Body: bytes.NewReader(data)})
+	if err := s.recordProvider("document_parser", err); err != nil {
+		return result, providerError(err)
+	}
+	if result.Details == nil || result.Details.Category() != result.Category || result.Details.Validate() != nil {
+		return result, domain.ErrProviderUnavailable
+	}
+	err = s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.TripLocker.LockTrip(ctx, tripID); err != nil {
+			return err
+		}
+		existing, err := s.Media.GetByTripSHA256(ctx, tripID, in.SHA256Hex)
+		if err == nil {
+			result.MediaID = existing.ID
+			return nil
+		}
+		if !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		id, err := newID()
+		if err != nil {
+			return err
+		}
+		key := mediaPrefix(tripID, id) + "/original." + ext
+		if err := s.recordProvider("storage", s.Storage.PutObject(ctx, key, in.MIMEType, bytes.NewReader(data))); err != nil {
+			return providerError(err)
+		}
+		media := domain.MediaItem{ID: id, TripID: &tripID, UploaderSub: sub, MediaType: domain.MediaVoucher, R2OriginalKey: key,
+			SHA256Hex: in.SHA256Hex, MIMEType: in.MIMEType, ByteSize: in.ByteSize, AIStatus: domain.AIDone, IsGroupPrimary: true, Version: 1, CreatedAt: now()}
+		result.MediaID = id
+		return s.Media.Create(ctx, media)
+	})
+	return result, err
+}
+
+func (s *Service) storeThumbnails(ctx context.Context, source image.Image, orientation int, small, large string) error {
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i, thumbnail := range []struct {
+		size int
+		key  string
+	}{{400, small}, {1600, large}} {
+		wg.Go(func() {
+			errs[i] = s.storeThumbnail(ctx, source, orientation, thumbnail.size, thumbnail.key)
+		})
+	}
+	wg.Wait()
+	return errors.Join(errs...)
+}
+
+func (s *Service) storeThumbnail(ctx context.Context, source image.Image, orientation, size int, key string) error {
+	finish := s.measure("resize")
+	img := resizePhoto(source, size, orientation)
+	finish()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	finish = s.measure("webp_encode")
+	var data bytes.Buffer
+	err := encodeThumbnail(&data, img)
+	finish()
+	if err != nil {
+		return fmt.Errorf("encode thumbnail: %w", err)
+	}
+	defer s.measure("upload")()
+	return providerError(s.recordProvider("storage", s.Storage.PutObject(ctx, key, "image/webp", &data)))
+}

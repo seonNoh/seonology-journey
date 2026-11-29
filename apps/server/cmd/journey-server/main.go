@@ -1,22 +1,26 @@
 package main
 
 import (
-	"log"
-	"net/http"
-	"time"
+	"context"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
 )
 
 func main() {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write([]byte("ok\n"))
-	})
-
-	server := &http.Server{
-		Addr:              ":8080",
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	cfg, err := loadConfig()
+	if err != nil {
+		log.Error("invalid configuration", "setting", err.Error())
+		os.Exit(1)
 	}
-	log.Fatal(server.ListenAndServe())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, cfg, log, func(p *application.Providers) { configureProviders(cfg, p) }); err != nil {
+		log.Error("server stopped", "reason", err.Error())
+		os.Exit(1)
+	}
 }

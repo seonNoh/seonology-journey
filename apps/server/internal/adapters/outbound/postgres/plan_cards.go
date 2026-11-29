@@ -1,0 +1,120 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
+	"time"
+)
+
+type Cards struct{ *Store }
+
+var _ ports.CardRepository = Cards{}
+
+const plan_cardsColumns = `id, trip_id, day_id, category, status, title, subtitle, start_at, end_at, timezone, all_day, sort_order, country_code, place_name, place_name_local, address, ST_Y(geom::geometry), ST_X(geom::geometry), geofence_radius_m, external_provider, external_place_id, cost_amount::text, cost_currency, booking_ref, notes, calendar_sync_on, alarm_minutes, details, created_by, updated_by, version, created_at, updated_at`
+
+func scanPlanCard(row scanner, extra ...any) (domain.PlanCard, error) {
+	var value domain.PlanCard
+	var lat, lng *float64
+	var amount *string
+	var details []byte
+	fields := []any{&value.ID, &value.TripID, &value.DayID, &value.Category, &value.Status, &value.Title, &value.Subtitle, &value.StartAt, &value.EndAt, &value.Timezone, &value.AllDay, &value.SortOrder, &value.CountryCode, &value.PlaceName, &value.PlaceNameLocal, &value.Address, &lat, &lng, &value.GeofenceRadiusM, &value.ExternalProvider, &value.ExternalPlaceID, &amount, &value.CostCurrency, &value.BookingRef, &value.Notes, &value.CalendarSyncOn, &value.AlarmMinutes, &details, &value.CreatedBy, &value.UpdatedBy, &value.Version, &value.CreatedAt, &value.UpdatedAt}
+	if err := row.Scan(append(fields, extra...)...); err != nil {
+		return value, databaseError(err)
+	}
+	value.Geom = point(lat, lng)
+	if amount != nil {
+		value.CostAmount = new(domain.Amount)
+		if err := value.CostAmount.UnmarshalJSON([]byte(*amount)); err != nil {
+			return value, err
+		}
+	}
+	var err error
+	value.Details, err = domain.DecodeCardDetails(value.Category, details)
+	if err != nil {
+		return value, err
+	}
+	return value, nil
+}
+func scanCard(row scanner) (domain.PlanCard, error) { return scanPlanCard(row) }
+
+func (r Cards) Get(ctx context.Context, id domain.ID) (domain.PlanCard, error) {
+	return scanCard(r.db(ctx).QueryRow(ctx, `SELECT `+plan_cardsColumns+` FROM plan_cards WHERE id=$1`, id))
+}
+
+func (r Cards) Create(ctx context.Context, value domain.PlanCard) error {
+	lat, lng := coordinates(value.Geom)
+	details, err := json.Marshal(value.Details)
+	if err != nil {
+		return err
+	}
+	return execute(ctx, r.db(ctx), `INSERT INTO plan_cards (id, trip_id, day_id, category, status, title, subtitle, start_at, end_at, timezone, all_day, sort_order, country_code, place_name, place_name_local, address, geom, geofence_radius_m, external_provider, external_place_id, cost_amount, cost_currency, booking_ref, notes, calendar_sync_on, alarm_minutes, details, created_by, updated_by, version, created_at, updated_at)
+ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, ST_SetSRID(ST_MakePoint($17::float8, $18::float8),4326)::geography, $19, $20, $21, $22::text::numeric, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)`, value.ID, value.TripID, value.DayID, value.Category, value.Status, value.Title, value.Subtitle, value.StartAt, value.EndAt, value.Timezone, value.AllDay, value.SortOrder, value.CountryCode, value.PlaceName, value.PlaceNameLocal, value.Address, lng, lat, value.GeofenceRadiusM, value.ExternalProvider, value.ExternalPlaceID, amountText(value.CostAmount), value.CostCurrency, value.BookingRef, value.Notes, value.CalendarSyncOn, finiteArray(value.AlarmMinutes), details, value.CreatedBy, value.UpdatedBy, initialVersion(value.Version), value.CreatedAt, value.UpdatedAt)
+}
+
+func (r Cards) Update(ctx context.Context, value domain.PlanCard, expectedVersion int) (domain.PlanCard, error) {
+	lat, lng := coordinates(value.Geom)
+	details, err := json.Marshal(value.Details)
+	if err != nil {
+		return value, err
+	}
+	return updateVersion(ctx, r.db(ctx), scanCard, `UPDATE plan_cards SET
+ day_id=$2, category=$3, status=$4, title=$5, subtitle=$6, start_at=$7, end_at=$8, timezone=$9, all_day=$10, sort_order=$11, country_code=$12, place_name=$13, place_name_local=$14, address=$15, geom=ST_SetSRID(ST_MakePoint($16::float8, $17::float8),4326)::geography, geofence_radius_m=$18, external_provider=$19, external_place_id=$20, cost_amount=$21::text::numeric, cost_currency=$22, booking_ref=$23, notes=$24, calendar_sync_on=$25, alarm_minutes=$26, details=$27, updated_by=$28, updated_at=$29, version=version+1
+ WHERE id=$1 AND version=$30 RETURNING `+plan_cardsColumns,
+		`SELECT version FROM plan_cards WHERE id=$1`, value.ID, value.DayID, value.Category, value.Status, value.Title, value.Subtitle, value.StartAt, value.EndAt, value.Timezone, value.AllDay, value.SortOrder, value.CountryCode, value.PlaceName, value.PlaceNameLocal, value.Address, lng, lat, value.GeofenceRadiusM, value.ExternalProvider, value.ExternalPlaceID, amountText(value.CostAmount), value.CostCurrency, value.BookingRef, value.Notes, value.CalendarSyncOn, finiteArray(value.AlarmMinutes), details, value.UpdatedBy, value.UpdatedAt, expectedVersion)
+}
+func (r Cards) Delete(ctx context.Context, id domain.ID) error {
+	return deleteRow(ctx, r.db(ctx), "DELETE FROM plan_cards WHERE id=$1", id)
+}
+
+func (r Cards) List(ctx context.Context, tripID domain.ID, query ports.CardListQuery) (ports.Page[domain.PlanCard], error) {
+	limit, cursor, err := pageParams(query.PageRequest)
+	if err != nil {
+		return ports.Page[domain.PlanCard]{}, err
+	}
+	items, err := collect(ctx, r.db(ctx), scanCard, `SELECT `+plan_cardsColumns+` FROM plan_cards
+		WHERE trip_id=$1 AND ($2::text IS NULL OR category=$2)
+			AND ($3::uuid IS NULL OR day_id=$3)
+			AND ($4::bool IS NULL OR (day_id IS NULL)=$4)
+			AND ($5::uuid IS NULL OR (sort_order, id) > (SELECT sort_order,id FROM plan_cards WHERE id=$5 AND trip_id=$1))
+		ORDER BY sort_order,id LIMIT $6`, tripID, query.Category, query.DayID, query.Unassigned, cursor, limit+1)
+	return makePage(items, limit, func(value domain.PlanCard) domain.ID { return value.ID }), err
+}
+
+func (r Cards) ListNearby(ctx context.Context, tripID domain.ID, query ports.NearbyCardQuery) ([]domain.NearbyCard, error) {
+	return collect(ctx, r.db(ctx), func(row scanner) (domain.NearbyCard, error) {
+		var item domain.NearbyCard
+		var err error
+		item.Card, err = scanPlanCard(row, &item.DistanceM)
+		return item, err
+	}, `SELECT `+plan_cardsColumns+`, ST_Distance(geom, origin) AS distance_m
+		FROM plan_cards, (SELECT ST_SetSRID(ST_MakePoint($2,$3),4326)::geography AS origin) AS point
+		WHERE trip_id=$1 AND ST_DWithin(geom, origin, CASE WHEN $4::float8=0 THEN greatest(geofence_radius_m,200) ELSE $4 END)
+			AND ($5::timestamptz IS NULL OR start_at BETWEEN $5 - interval '90 minutes' AND $5 + interval '90 minutes')
+		ORDER BY distance_m,id`, tripID, query.Point.Lng, query.Point.Lat, query.RadiusM, optionalTime(query.At))
+}
+
+func (r Cards) MatchPhoto(ctx context.Context, tripID domain.ID, at time.Time, location *domain.Point) (domain.ID, error) {
+	var id domain.ID
+	var err error
+	if location != nil {
+		err = r.db(ctx).QueryRow(ctx, `SELECT id FROM plan_cards,
+			(SELECT ST_SetSRID(ST_MakePoint($3,$4),4326)::geography AS origin) AS point
+			WHERE trip_id=$1 AND start_at BETWEEN $2::timestamptz - interval '90 minutes' AND $2 + interval '90 minutes'
+			AND ST_DWithin(geom,origin,500)
+			ORDER BY ST_Distance(geom,origin), abs(extract(epoch FROM (start_at-$2))), id LIMIT 1`, tripID, at, location.Lng, location.Lat).Scan(&id)
+	} else {
+		err = r.db(ctx).QueryRow(ctx, `SELECT id FROM plan_cards
+			WHERE trip_id=$1 AND start_at <= $2 AND coalesce(end_at,start_at) >= $2
+			ORDER BY start_at DESC,id LIMIT 1`, tripID, at).Scan(&id)
+	}
+	return id, databaseError(err)
+}
+
+func optionalTime(at time.Time) *time.Time {
+	if at.IsZero() {
+		return nil
+	}
+	return &at
+}

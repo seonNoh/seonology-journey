@@ -1,0 +1,275 @@
+package application
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
+)
+
+const curationJob = "media.curate_album"
+const curationPollJob = "media.curate_result"
+
+func (s *Service) Jobs() map[string]func(context.Context, domain.OutboxJob) error {
+	return map[string]func(context.Context, domain.OutboxJob) error{
+		calendarSyncJob:  s.runCalendar,
+		mediaAnalysisJob: s.runAnalysis,
+		mediaDeleteJob:   s.runDelete,
+		curationJob:      s.runCuration,
+		curationPollJob:  s.runCurationPoll,
+	}
+}
+
+func (s *Service) runCalendar(ctx context.Context, job domain.OutboxJob) error {
+	var payload calendarJob
+	if err := json.Unmarshal(job.Payload, &payload); err != nil {
+		return domain.ErrValidation
+	}
+	return s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.CalendarJobs.LockCalendarCard(ctx, payload.CardID); err != nil {
+			return err
+		}
+		return s.synchronizeCard(ctx, payload)
+	})
+}
+
+func (s *Service) runDelete(ctx context.Context, job domain.OutboxJob) error {
+	var keys []string
+	if err := json.Unmarshal(job.Payload, &keys); err != nil {
+		return domain.ErrValidation
+	}
+	for _, key := range keys {
+		if err := s.recordProvider("storage", s.Storage.DeleteObject(ctx, key)); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) runAnalysis(ctx context.Context, job domain.OutboxJob) error {
+	var id domain.ID
+	if err := json.Unmarshal(job.Payload, &id); err != nil {
+		return domain.ErrValidation
+	}
+	item, err := s.Media.Get(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil || item.AIStatus == domain.AIDone {
+		return err
+	}
+	analysis, embedding, err := s.inspectPhoto(ctx, item)
+	if err != nil && job.Attempts < job.MaxAttempts {
+		return err
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	save := s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if item.TripID != nil {
+			if lockErr := s.TripLocker.LockTrip(ctx, *item.TripID); lockErr != nil && !errors.Is(lockErr, domain.ErrNotFound) {
+				return lockErr
+			}
+		}
+		latest, loadErr := s.Media.Get(ctx, id)
+		if errors.Is(loadErr, domain.ErrNotFound) {
+			return nil
+		}
+		if loadErr != nil {
+			return loadErr
+		}
+		if latest.AIStatus == domain.AIDone {
+			return nil
+		}
+		latest.AIStatus = domain.AIFailed
+		if err == nil {
+			latest.AIStatus = domain.AIDone
+			latest.AITags, latest.AIScene, latest.AICaption, latest.AIScore = analysis.Tags, &analysis.Scene, &analysis.Caption, &analysis.Score
+			latest.Embedding = &embedding
+			if groupErr := s.groupBurst(ctx, &latest); groupErr != nil {
+				return groupErr
+			}
+		}
+		if updateErr := s.Media.Update(ctx, latest); updateErr != nil {
+			return updateErr
+		}
+		view, viewErr := s.mediaView(ctx, latest)
+		if viewErr != nil {
+			return viewErr
+		}
+		return s.mediaEvent(ctx, view)
+	})
+	return errors.Join(err, save)
+}
+
+func (s *Service) inspectPhoto(ctx context.Context, item domain.MediaItem) (ports.PhotoAnalysis, domain.Embedding, error) {
+	var analysis ports.PhotoAnalysis
+	var embedding domain.Embedding
+	data, err := s.Storage.GetObjectBytes(ctx, item.R2OriginalKey, &ports.ByteRange{Start: 0, End: item.ByteSize - 1})
+	if err := s.recordProvider("storage", err); err != nil {
+		return analysis, embedding, err
+	}
+	analysis, err = s.Vision.AnalyzePhoto(ctx, ports.Document{MIMEType: item.MIMEType, Body: bytes.NewReader(data)})
+	if err := s.recordProvider("vision", err); err != nil {
+		return analysis, embedding, err
+	}
+	if !analysis.Scene.Valid() || !finite(float64(analysis.Score)) {
+		return analysis, embedding, domain.ErrProviderUnavailable
+	}
+	embedding, err = s.Embedding.EmbedImage(ctx, ports.Document{MIMEType: item.MIMEType, Body: bytes.NewReader(data)})
+	err = s.recordProvider("embedding", err)
+	return analysis, embedding, err
+}
+
+func (s *Service) groupBurst(ctx context.Context, value *domain.MediaItem) error {
+	if value.TripID == nil || value.TakenAt == nil || s.BurstMatcher == nil {
+		return nil
+	}
+	neighbors, err := s.BurstMatcher.BurstNeighbors(ctx, *value)
+	if err != nil || len(neighbors) == 0 {
+		return err
+	}
+	groupID, primary := value.ID, value.ID
+	score := option(value.AIScore, float32(-math.MaxFloat32))
+	for _, neighbor := range neighbors {
+		candidate := option(neighbor.BurstGroupID, neighbor.ID)
+		if candidate.String() < groupID.String() {
+			groupID = candidate
+		}
+		rating := option(neighbor.AIScore, float32(-math.MaxFloat32))
+		if rating > score || rating == score && neighbor.ID.String() < primary.String() {
+			primary, score = neighbor.ID, rating
+		}
+	}
+	value.BurstGroupID, value.IsGroupPrimary = &groupID, value.ID == primary
+	for _, neighbor := range neighbors {
+		isPrimary := neighbor.ID == primary
+		if neighbor.BurstGroupID != nil && *neighbor.BurstGroupID == groupID && neighbor.IsGroupPrimary == isPrimary {
+			continue
+		}
+		neighbor.BurstGroupID, neighbor.IsGroupPrimary = &groupID, isPrimary
+		if err := s.Media.Update(ctx, neighbor); err != nil {
+			return err
+		}
+		view, err := s.mediaView(ctx, neighbor)
+		if err != nil {
+			return err
+		}
+		if err := s.mediaEvent(ctx, view); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) queueCuration(ctx context.Context, trip domain.Trip) error {
+	kind := domain.MediaPhoto
+	limit := 100
+	query := ports.MediaListQuery{TripID: &trip.ID, MediaType: &kind, PageRequest: ports.PageRequest{Limit: &limit}}
+	count := 0
+	for {
+		media, err := s.Media.List(ctx, query, nil)
+		if err != nil {
+			return err
+		}
+		count += len(media.Items)
+		if count >= 200 {
+			key := "curate:" + trip.ID.String()
+			return s.enqueue(ctx, curationJob, &key, trip.ID)
+		}
+		if media.NextCursor == nil {
+			return nil
+		}
+		query.Cursor = media.NextCursor
+	}
+}
+
+type curationPoll struct {
+	TripID domain.ID
+	JobID  string
+}
+
+func (s *Service) runCuration(ctx context.Context, job domain.OutboxJob) error {
+	var tripID domain.ID
+	if err := json.Unmarshal(job.Payload, &tripID); err != nil {
+		return domain.ErrValidation
+	}
+	trip, err := s.Trips.Get(ctx, tripID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if trip.Status != domain.TripCompleted {
+		return nil
+	}
+	kind := domain.MediaPhoto
+	query := ports.MediaListQuery{TripID: &tripID, MediaType: &kind}
+	request := ports.AlbumCurationRequest{TripID: tripID}
+	for {
+		media, err := s.Media.List(ctx, query, nil)
+		if err != nil {
+			return err
+		}
+		for _, item := range media.Items {
+			signed, err := s.Storage.PresignDownload(ctx, item.R2OriginalKey, signedURLTTL)
+			if err := s.recordProvider("storage", err); err != nil {
+				return err
+			}
+			request.Photos = append(request.Photos, ports.CurationPhoto{MediaID: item.ID, URL: signed.URL})
+		}
+		if media.NextCursor == nil {
+			break
+		}
+		query.Cursor = media.NextCursor
+	}
+	if len(request.Photos) < 200 {
+		return nil
+	}
+	jobID, err := s.Curation.SubmitAlbumCuration(ctx, request)
+	if err := s.recordProvider("album_curation", err); err != nil {
+		return err
+	}
+	if jobID == "" {
+		return domain.ErrProviderUnavailable
+	}
+	key := "curate-result:" + tripID.String()
+	return s.enqueue(ctx, curationPollJob, &key, curationPoll{TripID: tripID, JobID: jobID})
+}
+
+func (s *Service) runCurationPoll(ctx context.Context, job domain.OutboxJob) error {
+	var payload curationPoll
+	if err := json.Unmarshal(job.Payload, &payload); err != nil {
+		return domain.ErrValidation
+	}
+	result, err := s.Curation.GetJobResult(ctx, payload.JobID)
+	if err := s.recordProvider("album_curation", err); err != nil {
+		return err
+	}
+	if result.Status != domain.OutboxDone {
+		return domain.ErrProviderUnavailable
+	}
+	if result.CoverCandidate == nil {
+		return nil
+	}
+	return s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		trip, err := s.Trips.Get(ctx, payload.TripID)
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil
+		}
+		if err != nil || trip.CoverMediaID != nil || trip.Status != domain.TripCompleted {
+			return err
+		}
+		if err := s.checkMedia(ctx, trip.ID, result.CoverCandidate); err != nil {
+			return err
+		}
+		trip.CoverMediaID, trip.UpdatedAt = result.CoverCandidate, now()
+		_, err = s.Trips.Update(ctx, trip, trip.Version)
+		return err
+	})
+}
