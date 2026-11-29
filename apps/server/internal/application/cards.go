@@ -46,7 +46,7 @@ func (s *Service) CreatePlanCard(ctx context.Context, sub string, tripID domain.
 		card = domain.PlanCard{ID: id, TripID: tripID, DayID: in.DayID, Category: in.Category, Status: option(in.Status, status),
 			Title: in.Title, Subtitle: in.Subtitle, StartAt: in.StartAt, EndAt: in.EndAt, Timezone: option(in.Timezone, trip.Timezone),
 			AllDay: option(in.AllDay, false), SortOrder: option(in.SortOrder, 1000), CountryCode: in.CountryCode, PlaceName: in.PlaceName,
-			PlaceNameLocal: in.PlaceNameLocal, Address: in.Address, Geom: in.Geom, GeofenceRadiusM: option(in.GeofenceRadiusM, 350),
+			PlaceNameLocal: in.PlaceNameLocal, Address: in.Address, Phone: in.Phone, Geom: in.Geom, GeofenceRadiusM: option(in.GeofenceRadiusM, 350),
 			ExternalProvider: in.ExternalProvider, ExternalPlaceID: in.ExternalPlaceID, CostAmount: in.CostAmount, CostCurrency: &currency,
 			BookingRef: in.BookingRef, Notes: in.Notes, CalendarSyncOn: option(in.CalendarSyncOn, true), AlarmMinutes: in.AlarmMinutes,
 			Details: in.Details, CreatedBy: sub, UpdatedBy: sub, Version: 1, CreatedAt: stamp, UpdatedAt: stamp}
@@ -54,6 +54,7 @@ func (s *Service) CreatePlanCard(ctx context.Context, sub string, tripID domain.
 		if card.AlarmMinutes == nil {
 			card.AlarmMinutes = defaultAlarms(card)
 		}
+		card = snapshotRoute(card)
 		if err := s.validateCard(ctx, card); err != nil {
 			return err
 		}
@@ -71,15 +72,20 @@ func (s *Service) CreatePlanCard(ctx context.Context, sub string, tripID domain.
 func defaultAlarms(card domain.PlanCard) []int {
 	switch card.Category {
 	case domain.CategoryTransit:
-		if details, ok := card.Details.(*domain.TransitDetails); ok && details != nil && details.Mode != nil && *details.Mode == domain.TransitFlight {
-			return []int{180}
+		if details, ok := card.Details.(*domain.TransitDetails); ok && details != nil && details.Mode != nil {
+			switch *details.Mode {
+			case domain.TransitFlight:
+				return []int{180}
+			case domain.TransitRail, domain.TransitShinkansen, domain.TransitSubway:
+				return []int{60}
+			}
 		}
+	case domain.CategoryLodging:
 		return []int{60}
 	case domain.CategorySchedule, domain.CategoryDining:
 		return []int{30}
-	default:
-		return []int{60}
 	}
+	return []int{}
 }
 
 func (s *Service) validateCard(ctx context.Context, card domain.PlanCard) error {
@@ -135,9 +141,11 @@ func (s *Service) PatchPlanCard(ctx context.Context, sub string, id domain.ID, i
 		setOptional(&card.PlaceName, in.PlaceName)
 		setOptional(&card.PlaceNameLocal, in.PlaceNameLocal)
 		setOptional(&card.Address, in.Address)
+		setOptional(&card.Phone, in.Phone)
 		setOptional(&card.Geom, in.Geom)
 		setOptional(&card.ExternalProvider, in.ExternalProvider)
 		setOptional(&card.ExternalPlaceID, in.ExternalPlaceID)
+		card = snapshotRoute(card)
 		setOptional(&card.CostAmount, in.CostAmount)
 		setOptional(&card.CostCurrency, in.CostCurrency)
 		setOptional(&card.BookingRef, in.BookingRef)
@@ -234,4 +242,28 @@ func (s *Service) cardEvent(ctx context.Context, sub string, card domain.PlanCar
 	}
 	return s.broadcast(ctx, card.TripID, domain.EventCardChanged,
 		domain.CardChanged{Action: action, Card: card, Version: card.Version, Actor: user.Username})
+}
+
+func snapshotRoute(card domain.PlanCard) domain.PlanCard {
+	details, ok := card.Details.(*domain.TransitDetails)
+	if !ok || details == nil || card.ExternalProvider == nil {
+		return card
+	}
+	switch *card.ExternalProvider {
+	case "tmap", "tmap_pedestrian", "google_routes":
+		snapshot := *details
+		if snapshot.DurationMin == nil && snapshot.WalkingDurationMin == nil {
+			total := 0
+			for _, segment := range snapshot.Segments {
+				total += option(segment.DurationMin, 0)
+			}
+			if total > 0 {
+				snapshot.DurationMin = &total
+			}
+		}
+		snapshot.Polyline = nil
+		snapshot.Segments = nil
+		card.Details = &snapshot
+	}
+	return card
 }

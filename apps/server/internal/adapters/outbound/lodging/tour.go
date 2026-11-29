@@ -135,7 +135,7 @@ func (a *KoreaTourLodgingAdapter) get(ctx context.Context, s tourService, operat
 }
 
 func (a *KoreaTourLodgingAdapter) SearchLodging(ctx context.Context, q ports.PlaceSearchQuery) (ports.Page[domain.LodgingCandidate], error) {
-	return a.SearchLodgingInLanguage(ctx, q, a.cfg.LanguageCode)
+	return a.SearchLodgingInLanguage(ctx, q, q.Language)
 }
 
 func (a *KoreaTourLodgingAdapter) SearchLodgingInLanguage(ctx context.Context, q ports.PlaceSearchQuery, language string) (ports.Page[domain.LodgingCandidate], error) {

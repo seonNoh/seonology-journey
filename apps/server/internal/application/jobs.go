@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
+	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
@@ -16,11 +18,15 @@ const curationPollJob = "media.curate_result"
 
 func (s *Service) Jobs() map[string]func(context.Context, domain.OutboxJob) error {
 	return map[string]func(context.Context, domain.OutboxJob) error{
-		calendarSyncJob:  s.runCalendar,
-		mediaAnalysisJob: s.runAnalysis,
-		mediaDeleteJob:   s.runDelete,
-		curationJob:      s.runCuration,
-		curationPollJob:  s.runCurationPoll,
+		calendarSyncJob:      s.runCalendar,
+		calendarMoveEventJob: s.runCalendarMoveEvent,
+		calendarFinishJob:    s.runCalendarFinish,
+		mediaExtractExifJob:  s.runExtractExif,
+		contextPushJob:       s.runContextPush,
+		mediaAnalysisJob:     s.runAnalysis,
+		mediaDeleteJob:       s.runDelete,
+		curationJob:          s.runCuration,
+		curationPollJob:      s.runCurationPoll,
 	}
 }
 
@@ -30,6 +36,9 @@ func (s *Service) runCalendar(ctx context.Context, job domain.OutboxJob) error {
 		return domain.ErrValidation
 	}
 	return s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.CalendarJobs.LockCalendarSync(ctx); err != nil {
+			return err
+		}
 		if err := s.CalendarJobs.LockCalendarCard(ctx, payload.CardID); err != nil {
 			return err
 		}
@@ -109,6 +118,9 @@ func (s *Service) runAnalysis(ctx context.Context, job domain.OutboxJob) error {
 func (s *Service) inspectPhoto(ctx context.Context, item domain.MediaItem) (ports.PhotoAnalysis, domain.Embedding, error) {
 	var analysis ports.PhotoAnalysis
 	var embedding domain.Embedding
+	if s.Vision == nil {
+		return analysis, embedding, s.recordProvider("vision", domain.ErrProviderUnavailable)
+	}
 	data, err := s.Storage.GetObjectBytes(ctx, item.R2OriginalKey, &ports.ByteRange{Start: 0, End: item.ByteSize - 1})
 	if err := s.recordProvider("storage", err); err != nil {
 		return analysis, embedding, err
@@ -120,7 +132,7 @@ func (s *Service) inspectPhoto(ctx context.Context, item domain.MediaItem) (port
 	if !analysis.Scene.Valid() || !finite(float64(analysis.Score)) {
 		return analysis, embedding, domain.ErrProviderUnavailable
 	}
-	embedding, err = s.Embedding.EmbedImage(ctx, ports.Document{MIMEType: item.MIMEType, Body: bytes.NewReader(data)})
+	embedding, err = s.Embedding.EmbedImage(ctx, ports.Document{MIMEType: item.MIMEType, ObjectKey: item.R2OriginalKey, Body: bytes.NewReader(data)})
 	err = s.recordProvider("embedding", err)
 	return analysis, embedding, err
 }
@@ -178,8 +190,8 @@ func (s *Service) queueCuration(ctx context.Context, trip domain.Trip) error {
 		}
 		count += len(media.Items)
 		if count >= 200 {
-			key := "curate:" + trip.ID.String()
-			return s.enqueue(ctx, curationJob, &key, trip.ID)
+			key := fmt.Sprintf("curate:%s:%d", trip.ID, trip.Version)
+			return s.enqueue(ctx, &trip.ID, curationJob, &key, trip.ID)
 		}
 		if media.NextCursor == nil {
 			return nil
@@ -216,6 +228,9 @@ func (s *Service) runCuration(ctx context.Context, job domain.OutboxJob) error {
 		if err != nil {
 			return err
 		}
+		if len(request.Photos)+len(media.Items) > ports.AlbumCurationMaxPhotos {
+			return domain.ErrValidation
+		}
 		for _, item := range media.Items {
 			signed, err := s.Storage.PresignDownload(ctx, item.R2OriginalKey, signedURLTTL)
 			if err := s.recordProvider("storage", err); err != nil {
@@ -238,8 +253,8 @@ func (s *Service) runCuration(ctx context.Context, job domain.OutboxJob) error {
 	if jobID == "" {
 		return domain.ErrProviderUnavailable
 	}
-	key := "curate-result:" + tripID.String()
-	return s.enqueue(ctx, curationPollJob, &key, curationPoll{TripID: tripID, JobID: jobID})
+	key := "curate-result:" + job.ID.String()
+	return s.enqueue(ctx, &tripID, curationPollJob, &key, curationPoll{TripID: tripID, JobID: jobID})
 }
 
 func (s *Service) runCurationPoll(ctx context.Context, job domain.OutboxJob) error {
@@ -251,19 +266,31 @@ func (s *Service) runCurationPoll(ctx context.Context, job domain.OutboxJob) err
 	if err := s.recordProvider("album_curation", err); err != nil {
 		return err
 	}
+	if (result.Status == domain.OutboxQueued || result.Status == domain.OutboxRunning) && now().Before(job.CreatedAt.Add(2*time.Hour)) {
+		return domain.ErrJobPending
+	}
 	if result.Status != domain.OutboxDone {
 		return domain.ErrProviderUnavailable
 	}
-	if result.CoverCandidate == nil {
-		return nil
-	}
 	return s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.TripLocker.LockTrip(ctx, payload.TripID); err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return nil
+			}
+			return err
+		}
 		trip, err := s.Trips.Get(ctx, payload.TripID)
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil
 		}
-		if err != nil || trip.CoverMediaID != nil || trip.Status != domain.TripCompleted {
+		if err != nil || trip.Status != domain.TripCompleted {
 			return err
+		}
+		if err := s.Highlights.ReplaceHighlights(ctx, trip.ID, result.HighlightIDs); err != nil {
+			return err
+		}
+		if trip.CoverMediaID != nil || result.CoverCandidate == nil {
+			return nil
 		}
 		if err := s.checkMedia(ctx, trip.ID, result.CoverCandidate); err != nil {
 			return err

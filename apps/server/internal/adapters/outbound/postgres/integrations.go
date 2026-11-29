@@ -38,11 +38,11 @@ func (r Users) Upsert(ctx context.Context, u domain.User) error {
 
 func scanConnection(row scanner) (domain.CalendarConnection, error) {
 	var c domain.CalendarConnection
-	err := row.Scan(&c.UserSub, &c.GoogleEmail, &c.TargetCalendarID, &c.EncryptedToken, &c.SyncEnabled, &c.UpdatedAt)
+	err := row.Scan(&c.UserSub, &c.GoogleEmail, &c.TargetCalendarID, &c.EncryptedToken, &c.SyncEnabled, &c.UpdatedAt, &c.TransitionID)
 	return c, databaseError(err)
 }
 
-const connectionColumns = "user_sub,google_email,target_calendar_id,encrypted_token,sync_enabled,updated_at"
+const connectionColumns = "user_sub,google_email,target_calendar_id,encrypted_token,sync_enabled,updated_at,transition_id"
 
 func (r CalendarConnections) Get(ctx context.Context, sub string) (domain.CalendarConnection, error) {
 	return scanConnection(r.db(ctx).QueryRow(ctx, "SELECT "+connectionColumns+" FROM calendar_connections WHERE user_sub=$1", sub))
@@ -53,11 +53,11 @@ func (r CalendarConnections) ListEnabled(ctx context.Context) ([]domain.Calendar
 }
 
 func (r CalendarConnections) Upsert(ctx context.Context, c domain.CalendarConnection) error {
-	return execute(ctx, r.db(ctx), `INSERT INTO calendar_connections (`+connectionColumns+`) VALUES ($1,$2,$3,$4,$5,$6)
+	return execute(ctx, r.db(ctx), `INSERT INTO calendar_connections (`+connectionColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7)
 		ON CONFLICT (user_sub) DO UPDATE SET google_email=excluded.google_email,
 		target_calendar_id=excluded.target_calendar_id,encrypted_token=excluded.encrypted_token,
-		sync_enabled=excluded.sync_enabled,updated_at=excluded.updated_at`,
-		c.UserSub, c.GoogleEmail, c.TargetCalendarID, c.EncryptedToken, c.SyncEnabled, c.UpdatedAt)
+		sync_enabled=excluded.sync_enabled,updated_at=excluded.updated_at,transition_id=excluded.transition_id`,
+		c.UserSub, c.GoogleEmail, c.TargetCalendarID, c.EncryptedToken, c.SyncEnabled, c.UpdatedAt, c.TransitionID)
 }
 
 func (r CalendarConnections) Delete(ctx context.Context, sub string) error {
@@ -81,7 +81,8 @@ func (r CalendarMappings) ListByCard(ctx context.Context, cardID domain.ID) ([]d
 }
 
 func (r CalendarMappings) Upsert(ctx context.Context, m domain.CalendarEventMapping) error {
-	return execute(ctx, r.db(ctx), `INSERT INTO calendar_event_mappings (`+mappingColumns+`) VALUES ($1,$2,$3,$4,$5,$6)
+	return execute(ctx, r.db(ctx), `INSERT INTO calendar_event_mappings (`+mappingColumns+`,trip_id)
+		SELECT $1,$2,$3,$4,$5,$6,trip_id FROM plan_cards WHERE id=$1
 		ON CONFLICT (card_id,calendar_id) DO UPDATE SET google_event_id=excluded.google_event_id,etag=excluded.etag,
 		last_synced_ver=excluded.last_synced_ver,last_synced_at=excluded.last_synced_at
 		WHERE calendar_event_mappings.last_synced_ver<=excluded.last_synced_ver`,
@@ -105,24 +106,28 @@ func (r Cache) Upsert(ctx context.Context, entry domain.ProviderCache) error {
 		entry.CacheKey, entry.Provider, entry.Payload, entry.ExpiresAt)
 }
 
-const outboxColumns = "id,job_type,dedup_key,payload,status,attempts,max_attempts,next_run_at,last_error,created_at,updated_at"
+const outboxColumns = "id,job_type,dedup_key,payload,status,attempts,max_attempts,next_run_at,last_error,created_at,updated_at,trip_id"
 
 func scanJob(row scanner) (domain.OutboxJob, error) {
 	var j domain.OutboxJob
-	err := row.Scan(&j.ID, &j.JobType, &j.DedupKey, &j.Payload, &j.Status, &j.Attempts, &j.MaxAttempts, &j.NextRunAt, &j.LastError, &j.CreatedAt, &j.UpdatedAt)
+	err := row.Scan(&j.ID, &j.JobType, &j.DedupKey, &j.Payload, &j.Status, &j.Attempts, &j.MaxAttempts, &j.NextRunAt, &j.LastError, &j.CreatedAt, &j.UpdatedAt, &j.TripID)
 	return j, databaseError(err)
 }
 
 func (r Outbox) Enqueue(ctx context.Context, j domain.OutboxJob) error {
-	return execute(ctx, r.db(ctx), `INSERT INTO outbox_jobs (`+outboxColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-		ON CONFLICT (dedup_key) DO NOTHING`, j.ID, j.JobType, j.DedupKey, j.Payload, j.Status, j.Attempts, j.MaxAttempts, j.NextRunAt, j.LastError, j.CreatedAt, j.UpdatedAt)
+	return execute(ctx, r.db(ctx), `INSERT INTO outbox_jobs (`+outboxColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+		ON CONFLICT (dedup_key) DO NOTHING`, j.ID, j.JobType, j.DedupKey, j.Payload, j.Status, j.Attempts, j.MaxAttempts, j.NextRunAt, j.LastError, j.CreatedAt, j.UpdatedAt, j.TripID)
 }
 
 func (r Outbox) Claim(ctx context.Context, now time.Time, limit int) ([]domain.OutboxJob, error) {
 	if limit < 1 || limit > 10 {
 		return nil, domain.ErrValidation
 	}
-	return collect(ctx, r.db(ctx), scanJob, `WITH pruned AS (
+	return collect(ctx, r.db(ctx), scanJob, `WITH expired_cache AS (
+        DELETE FROM provider_cache WHERE cache_key IN (
+			SELECT cache_key FROM provider_cache WHERE expires_at<=$1 ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED
+		)
+    ), pruned AS (
         DELETE FROM outbox_jobs WHERE id IN (
 			SELECT id FROM outbox_jobs WHERE job_type='realtime.event' AND updated_at < $1::timestamptz - interval '1 hour'
 			LIMIT 100 FOR UPDATE SKIP LOCKED
@@ -134,7 +139,12 @@ func (r Outbox) Claim(ctx context.Context, now time.Time, limit int) ([]domain.O
 				AND attempts>=max_attempts LIMIT 10 FOR UPDATE SKIP LOCKED
 		)
 	), selected AS (
-		SELECT id FROM outbox_jobs WHERE attempts<max_attempts AND
+		SELECT id FROM outbox_jobs candidate WHERE attempts<max_attempts AND
+			NOT (candidate.job_type='media.analyze' AND EXISTS (
+				SELECT 1 FROM outbox_jobs exif
+				WHERE exif.dedup_key='media.extract_exif:' || (candidate.payload#>>'{}')
+					AND exif.job_type='media.extract_exif' AND exif.status<>'done'
+			)) AND
 			((status='queued' AND next_run_at<=$1) OR (status='running' AND updated_at<=$1::timestamptz - interval '2 minutes'))
 		ORDER BY next_run_at,id LIMIT $2 FOR UPDATE SKIP LOCKED
 	), claimed AS (

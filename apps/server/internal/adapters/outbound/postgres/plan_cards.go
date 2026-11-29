@@ -12,14 +12,14 @@ type Cards struct{ *Store }
 
 var _ ports.CardRepository = Cards{}
 
-const plan_cardsColumns = `id, trip_id, day_id, category, status, title, subtitle, start_at, end_at, timezone, all_day, sort_order, country_code, place_name, place_name_local, address, ST_Y(geom::geometry), ST_X(geom::geometry), geofence_radius_m, external_provider, external_place_id, cost_amount::text, cost_currency, booking_ref, notes, calendar_sync_on, alarm_minutes, details, created_by, updated_by, version, created_at, updated_at`
+const plan_cardsColumns = `id, trip_id, day_id, category, status, title, subtitle, start_at, end_at, timezone, all_day, sort_order, country_code, place_name, place_name_local, address, ST_Y(geom::geometry), ST_X(geom::geometry), geofence_radius_m, external_provider, external_place_id, cost_amount::text, cost_currency, booking_ref, notes, calendar_sync_on, alarm_minutes, details, created_by, updated_by, version, created_at, updated_at, phone`
 
 func scanPlanCard(row scanner, extra ...any) (domain.PlanCard, error) {
 	var value domain.PlanCard
 	var lat, lng *float64
 	var amount *string
 	var details []byte
-	fields := []any{&value.ID, &value.TripID, &value.DayID, &value.Category, &value.Status, &value.Title, &value.Subtitle, &value.StartAt, &value.EndAt, &value.Timezone, &value.AllDay, &value.SortOrder, &value.CountryCode, &value.PlaceName, &value.PlaceNameLocal, &value.Address, &lat, &lng, &value.GeofenceRadiusM, &value.ExternalProvider, &value.ExternalPlaceID, &amount, &value.CostCurrency, &value.BookingRef, &value.Notes, &value.CalendarSyncOn, &value.AlarmMinutes, &details, &value.CreatedBy, &value.UpdatedBy, &value.Version, &value.CreatedAt, &value.UpdatedAt}
+	fields := []any{&value.ID, &value.TripID, &value.DayID, &value.Category, &value.Status, &value.Title, &value.Subtitle, &value.StartAt, &value.EndAt, &value.Timezone, &value.AllDay, &value.SortOrder, &value.CountryCode, &value.PlaceName, &value.PlaceNameLocal, &value.Address, &lat, &lng, &value.GeofenceRadiusM, &value.ExternalProvider, &value.ExternalPlaceID, &amount, &value.CostCurrency, &value.BookingRef, &value.Notes, &value.CalendarSyncOn, &value.AlarmMinutes, &details, &value.CreatedBy, &value.UpdatedBy, &value.Version, &value.CreatedAt, &value.UpdatedAt, &value.Phone}
 	if err := row.Scan(append(fields, extra...)...); err != nil {
 		return value, databaseError(err)
 	}
@@ -49,8 +49,8 @@ func (r Cards) Create(ctx context.Context, value domain.PlanCard) error {
 	if err != nil {
 		return err
 	}
-	return execute(ctx, r.db(ctx), `INSERT INTO plan_cards (id, trip_id, day_id, category, status, title, subtitle, start_at, end_at, timezone, all_day, sort_order, country_code, place_name, place_name_local, address, geom, geofence_radius_m, external_provider, external_place_id, cost_amount, cost_currency, booking_ref, notes, calendar_sync_on, alarm_minutes, details, created_by, updated_by, version, created_at, updated_at)
- VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, ST_SetSRID(ST_MakePoint($17::float8, $18::float8),4326)::geography, $19, $20, $21, $22::text::numeric, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)`, value.ID, value.TripID, value.DayID, value.Category, value.Status, value.Title, value.Subtitle, value.StartAt, value.EndAt, value.Timezone, value.AllDay, value.SortOrder, value.CountryCode, value.PlaceName, value.PlaceNameLocal, value.Address, lng, lat, value.GeofenceRadiusM, value.ExternalProvider, value.ExternalPlaceID, amountText(value.CostAmount), value.CostCurrency, value.BookingRef, value.Notes, value.CalendarSyncOn, finiteArray(value.AlarmMinutes), details, value.CreatedBy, value.UpdatedBy, initialVersion(value.Version), value.CreatedAt, value.UpdatedAt)
+	return execute(ctx, r.db(ctx), `INSERT INTO plan_cards (id, trip_id, day_id, category, status, title, subtitle, start_at, end_at, timezone, all_day, sort_order, country_code, place_name, place_name_local, address, geom, geofence_radius_m, external_provider, external_place_id, cost_amount, cost_currency, booking_ref, notes, calendar_sync_on, alarm_minutes, details, created_by, updated_by, version, created_at, updated_at, phone)
+ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, ST_SetSRID(ST_MakePoint($17::float8, $18::float8),4326)::geography, $19, $20, $21, $22::text::numeric, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34)`, value.ID, value.TripID, value.DayID, value.Category, value.Status, value.Title, value.Subtitle, value.StartAt, value.EndAt, value.Timezone, value.AllDay, value.SortOrder, value.CountryCode, value.PlaceName, value.PlaceNameLocal, value.Address, lng, lat, value.GeofenceRadiusM, value.ExternalProvider, value.ExternalPlaceID, amountText(value.CostAmount), value.CostCurrency, value.BookingRef, value.Notes, value.CalendarSyncOn, finiteArray(value.AlarmMinutes), details, value.CreatedBy, value.UpdatedBy, initialVersion(value.Version), value.CreatedAt, value.UpdatedAt, value.Phone)
 }
 
 func (r Cards) Update(ctx context.Context, value domain.PlanCard, expectedVersion int) (domain.PlanCard, error) {
@@ -60,9 +60,9 @@ func (r Cards) Update(ctx context.Context, value domain.PlanCard, expectedVersio
 		return value, err
 	}
 	return updateVersion(ctx, r.db(ctx), scanCard, `UPDATE plan_cards SET
- day_id=$2, category=$3, status=$4, title=$5, subtitle=$6, start_at=$7, end_at=$8, timezone=$9, all_day=$10, sort_order=$11, country_code=$12, place_name=$13, place_name_local=$14, address=$15, geom=ST_SetSRID(ST_MakePoint($16::float8, $17::float8),4326)::geography, geofence_radius_m=$18, external_provider=$19, external_place_id=$20, cost_amount=$21::text::numeric, cost_currency=$22, booking_ref=$23, notes=$24, calendar_sync_on=$25, alarm_minutes=$26, details=$27, updated_by=$28, updated_at=$29, version=version+1
+ day_id=$2, category=$3, status=$4, title=$5, subtitle=$6, start_at=$7, end_at=$8, timezone=$9, all_day=$10, sort_order=$11, country_code=$12, place_name=$13, place_name_local=$14, address=$15, geom=ST_SetSRID(ST_MakePoint($16::float8, $17::float8),4326)::geography, geofence_radius_m=$18, external_provider=$19, external_place_id=$20, cost_amount=$21::text::numeric, cost_currency=$22, booking_ref=$23, notes=$24, calendar_sync_on=$25, alarm_minutes=$26, details=$27, updated_by=$28, updated_at=$29, phone=$31, version=version+1
  WHERE id=$1 AND version=$30 RETURNING `+plan_cardsColumns,
-		`SELECT version FROM plan_cards WHERE id=$1`, value.ID, value.DayID, value.Category, value.Status, value.Title, value.Subtitle, value.StartAt, value.EndAt, value.Timezone, value.AllDay, value.SortOrder, value.CountryCode, value.PlaceName, value.PlaceNameLocal, value.Address, lng, lat, value.GeofenceRadiusM, value.ExternalProvider, value.ExternalPlaceID, amountText(value.CostAmount), value.CostCurrency, value.BookingRef, value.Notes, value.CalendarSyncOn, finiteArray(value.AlarmMinutes), details, value.UpdatedBy, value.UpdatedAt, expectedVersion)
+		`SELECT version FROM plan_cards WHERE id=$1`, value.ID, value.DayID, value.Category, value.Status, value.Title, value.Subtitle, value.StartAt, value.EndAt, value.Timezone, value.AllDay, value.SortOrder, value.CountryCode, value.PlaceName, value.PlaceNameLocal, value.Address, lng, lat, value.GeofenceRadiusM, value.ExternalProvider, value.ExternalPlaceID, amountText(value.CostAmount), value.CostCurrency, value.BookingRef, value.Notes, value.CalendarSyncOn, finiteArray(value.AlarmMinutes), details, value.UpdatedBy, value.UpdatedAt, expectedVersion, value.Phone)
 }
 func (r Cards) Delete(ctx context.Context, id domain.ID) error {
 	return deleteRow(ctx, r.db(ctx), "DELETE FROM plan_cards WHERE id=$1", id)

@@ -33,6 +33,7 @@ type TransitRoute struct {
 	StartAt       *time.Time
 	EndAt         *time.Time
 	DurationMin   *int
+	DistanceM     *int
 	TransferCount *int
 	ICCardFare    *Amount
 	Currency      *Currency

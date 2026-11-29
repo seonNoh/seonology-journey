@@ -35,9 +35,18 @@ func (f *fakeCalendarPort) ListCalendars(_ context.Context, _ ports.CalendarCred
 	return f.pages[cursor], nil
 }
 
+type fakeTx struct{}
+
+func (fakeTx) WithinTx(ctx context.Context, run func(context.Context) error) error { return run(ctx) }
+
 type fakeCalendarJobs struct {
 	CalendarJobs
 	saved *ports.CalendarPatchInput
+}
+
+func (*fakeCalendarJobs) LockCalendarTransitions(context.Context) error { return nil }
+func (*fakeCalendarJobs) ListCalendarEvents(context.Context, string) ([]ports.CalendarTransitionEvent, error) {
+	return nil, nil
 }
 
 func (f *fakeCalendarJobs) UpdateCalendarSettings(_ context.Context, sub string, in ports.CalendarPatchInput, at time.Time) (domain.CalendarConnection, error) {
@@ -65,8 +74,9 @@ func calendarTestService(t *testing.T, pages map[string]ports.Page[domain.Calend
 	token := aead.Seal(nonce, nonce, []byte("refresh-token"), []byte("sub-a"))
 	port := &fakeCalendarPort{pages: pages}
 	jobs := &fakeCalendarJobs{}
-	s.CalendarConnections = &fakeCalendarConnections{connection: domain.CalendarConnection{UserSub: "sub-a", GoogleEmail: "a@example.com", EncryptedToken: token}}
+	s.CalendarConnections = &fakeCalendarConnections{connection: domain.CalendarConnection{UserSub: "sub-a", GoogleEmail: "a@example.com", TargetCalendarID: "primary", EncryptedToken: token}}
 	s.CalendarJobs = jobs
+	s.Tx = fakeTx{}
 	s.Calendar = port
 	return s, port, jobs
 }
@@ -122,8 +132,8 @@ func TestPatchGoogleCalendarSyncOnlySkipsLookup(t *testing.T) {
 	}
 }
 
-type syncOnlyJobs struct{ CalendarJobs }
+type syncOnlyJobs struct{ fakeCalendarJobs }
 
 func (syncOnlyJobs) UpdateCalendarSettings(_ context.Context, sub string, _ ports.CalendarPatchInput, at time.Time) (domain.CalendarConnection, error) {
-	return domain.CalendarConnection{UserSub: sub, UpdatedAt: at}, nil
+	return domain.CalendarConnection{UserSub: sub, GoogleEmail: "a@example.com", TargetCalendarID: "primary", UpdatedAt: at}, nil
 }

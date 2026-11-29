@@ -40,7 +40,7 @@ func (s *Service) calendarCipher() (cipher.AEAD, error) {
 
 func (s *Service) ConnectGoogleCalendar(ctx context.Context, sub string, in ports.CalendarConnectInput) (ports.CalendarConnectionView, error) {
 	var result ports.CalendarConnectionView
-	if in.Code == "" || in.State == "" || in.RedirectURI != s.CalendarRedirectURI {
+	if in.Code == "" || in.State == "" || (in.RedirectURI != "" && in.RedirectURI != s.CalendarRedirectURI) {
 		return result, domain.ErrValidation
 	}
 	aead, err := s.calendarCipher()
@@ -62,7 +62,22 @@ func (s *Service) ConnectGoogleCalendar(ctx context.Context, sub string, in port
 	}
 	value := domain.CalendarConnection{UserSub: sub, GoogleEmail: email, TargetCalendarID: "primary", SyncEnabled: true, UpdatedAt: now(),
 		EncryptedToken: aead.Seal(nonce, nonce, []byte(token), []byte(sub))}
-	return connectionView(value), s.CalendarConnections.Upsert(ctx, value)
+	err = s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.CalendarJobs.LockCalendarTransitions(ctx); err != nil {
+			return err
+		}
+		previous, err := s.CalendarConnections.Get(ctx, sub)
+		if err == nil {
+			if previous.TransitionID != nil || previous.GoogleEmail != value.GoogleEmail {
+				return domain.ErrValidation
+			}
+			value.TargetCalendarID, value.SyncEnabled = previous.TargetCalendarID, previous.SyncEnabled
+		} else if !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		return s.CalendarConnections.Upsert(ctx, value)
+	})
+	return connectionView(value), err
 }
 
 func (s *Service) PatchGoogleCalendar(ctx context.Context, sub string, in ports.CalendarPatchInput) (ports.CalendarConnectionView, error) {
@@ -71,12 +86,29 @@ func (s *Service) PatchGoogleCalendar(ctx context.Context, sub string, in ports.
 		(in.TargetCalendarID != nil && strings.TrimSpace(*in.TargetCalendarID) == "") {
 		return result, domain.ErrValidation
 	}
-	if in.TargetCalendarID != nil && *in.TargetCalendarID != "primary" {
-		if err := s.requireWritableCalendar(ctx, sub, *in.TargetCalendarID); err != nil {
-			return result, err
+	var value domain.CalendarConnection
+	err := s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.CalendarJobs.LockCalendarTransitions(ctx); err != nil {
+			return err
 		}
-	}
-	value, err := s.CalendarJobs.UpdateCalendarSettings(ctx, sub, in, now())
+		previous, err := s.CalendarConnections.Get(ctx, sub)
+		if err != nil {
+			return err
+		}
+		if previous.TransitionID != nil {
+			return domain.ErrValidation
+		}
+		if in.TargetCalendarID != nil && *in.TargetCalendarID != "primary" {
+			if err := s.requireWritableCalendar(ctx, sub, *in.TargetCalendarID); err != nil {
+				return err
+			}
+		}
+		value, err = s.CalendarJobs.UpdateCalendarSettings(ctx, sub, in, now())
+		if err != nil || calendarID(previous) == calendarID(value) {
+			return err
+		}
+		return s.queueCalendarTransition(ctx, previous, value, false)
+	})
 	return connectionView(value), err
 }
 
@@ -162,7 +194,7 @@ func (s *Service) SyncTripCalendar(ctx context.Context, sub string, tripID domai
 			}
 			for _, card := range page.Items {
 				if card.CalendarSyncOn && card.StartAt != nil {
-					if err := s.enqueue(ctx, calendarSyncJob, nil, calendarJob{CardID: card.ID, UserSub: sub}); err != nil {
+					if err := s.enqueue(ctx, &tripID, calendarSyncJob, nil, calendarJob{CardID: card.ID, UserSub: sub}); err != nil {
 						return err
 					}
 				}
@@ -176,7 +208,24 @@ func (s *Service) SyncTripCalendar(ctx context.Context, sub string, tripID domai
 }
 
 func (s *Service) DisconnectGoogleCalendar(ctx context.Context, sub string) error {
-	return s.CalendarConnections.Delete(ctx, sub)
+	return s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.CalendarJobs.LockCalendarTransitions(ctx); err != nil {
+			return err
+		}
+		connection, err := s.CalendarConnections.Get(ctx, sub)
+		if err != nil {
+			return err
+		}
+		if connection.TransitionID != nil {
+			if !connection.SyncEnabled {
+				return nil
+			}
+			return domain.ErrValidation
+		}
+		next := connection
+		next.SyncEnabled, next.UpdatedAt = false, now()
+		return s.queueCalendarTransition(ctx, connection, next, true)
+	})
 }
 
 func (s *Service) queueCalendar(ctx context.Context, card domain.PlanCard, remove bool) error {
@@ -185,14 +234,12 @@ func (s *Service) queueCalendar(ctx context.Context, card domain.PlanCard, remov
 	}
 	job := calendarJob{CardID: card.ID, Remove: remove}
 	if remove {
-		mappings, err := s.CalendarMappings.ListByCard(ctx, card.ID)
-		if err != nil {
+		if err := s.CalendarJobs.LockCalendarCard(ctx, card.ID); err != nil {
 			return err
 		}
-		job.Mappings = mappings
 	}
 	key := fmt.Sprintf("calendar:%s:%d:%t", card.ID, card.Version, remove)
-	return s.enqueue(ctx, calendarSyncJob, &key, job)
+	return s.enqueue(ctx, &card.TripID, calendarSyncJob, &key, job)
 }
 
 func calendarID(c domain.CalendarConnection) string {
@@ -217,18 +264,27 @@ func (s *Service) synchronizeCard(ctx context.Context, job calendarJob) error {
 	if !job.Remove && (!card.CalendarSyncOn || card.StartAt == nil) {
 		return nil
 	}
-	if job.Remove && !missing {
-		job.Mappings, err = s.CalendarMappings.ListByCard(ctx, card.ID)
+	var connections []domain.CalendarConnection
+	if job.Remove {
+		mappings, err := s.CalendarMappings.ListByCard(ctx, job.CardID)
 		if err != nil {
 			return err
 		}
-	}
-	if job.Remove && len(job.Mappings) == 0 {
-		return nil
-	}
-	connections, err := s.CalendarConnections.ListEnabled(ctx)
-	if err != nil {
-		return err
+		if len(mappings) != 0 {
+			job.Mappings = mappings
+		}
+		if len(job.Mappings) == 0 {
+			return nil
+		}
+		connections, err = s.CalendarJobs.ListCalendarConnections(ctx)
+		if err != nil {
+			return err
+		}
+	} else {
+		connections, err = s.CalendarConnections.ListEnabled(ctx)
+		if err != nil {
+			return err
+		}
 	}
 	seen := make(map[string]bool)
 	for _, c := range connections {
@@ -241,10 +297,21 @@ func (s *Service) synchronizeCard(ctx context.Context, job calendarJob) error {
 		}
 		seen[target] = true
 		if job.Remove {
+			if c.TransitionID != nil {
+				for _, mapping := range job.Mappings {
+					if mapping.CalendarID == target {
+						return domain.ErrJobPending
+					}
+				}
+				continue
+			}
 			if err := s.removeCalendarEvent(ctx, job, c, target); err != nil {
 				return err
 			}
 			continue
+		}
+		if c.TransitionID != nil {
+			return domain.ErrJobPending
 		}
 		if err := s.upsertCalendarEvent(ctx, job, card, c, target); err != nil {
 			return err
@@ -264,6 +331,7 @@ func (s *Service) removeCalendarEvent(ctx context.Context, job calendarJob, c do
 		}
 		external := mapping
 		external.CalendarID = c.TargetCalendarID
+		external.ETag = nil
 		err = s.recordProvider("calendar", s.Calendar.DeleteCardEvent(ctx, credentials, external))
 		if err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return err
@@ -283,6 +351,7 @@ func (s *Service) upsertCalendarEvent(ctx context.Context, job calendarJob, card
 		if job.UserSub == "" && mapping.LastSyncedVer >= card.Version {
 			return nil
 		}
+		mapping.CalendarID = c.TargetCalendarID
 		known = &mapping
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		return err

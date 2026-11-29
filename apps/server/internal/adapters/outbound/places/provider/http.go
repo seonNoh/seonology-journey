@@ -5,17 +5,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 )
 
 var (
-	ErrNotConfigured = errors.New("PROVIDER_UNAVAILABLE: configuration missing")
-	ErrUnavailable   = errors.New("PROVIDER_UNAVAILABLE")
-	ErrRateLimited   = errors.New("RATE_LIMITED")
+	ErrNotConfigured = fmt.Errorf("configuration missing: %w", domain.ErrProviderUnavailable)
+	ErrUnavailable   = domain.ErrProviderUnavailable
+	ErrRateLimited   = domain.ErrRateLimited
 )
 
 type HTTP struct {

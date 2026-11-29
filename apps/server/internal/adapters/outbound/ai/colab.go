@@ -19,10 +19,11 @@ type AlbumJobFormat interface {
 }
 
 type ColabBatchConfig struct {
-	HTTP     shared.HTTP
-	JobType  string
-	Format   AlbumJobFormat
-	CacheTTL time.Duration
+	HTTP        shared.HTTP
+	JobType     string
+	BearerToken string
+	Format      AlbumJobFormat
+	CacheTTL    time.Duration
 }
 
 func (cfg ColabBatchConfig) Validate() error {
@@ -50,6 +51,13 @@ func NewColabBatchAdapter(cfg ColabBatchConfig, cache shared.Cache) (*ColabBatch
 	return &ColabBatchAdapter{cfg, cache}, nil
 }
 
+func (a *ColabBatchAdapter) headers() http.Header {
+	if a.cfg.BearerToken == "" {
+		return nil
+	}
+	return http.Header{"Authorization": {"Bearer " + a.cfg.BearerToken}}
+}
+
 type colabJob struct {
 	ID        string            `json:"job_id"`
 	Type      string            `json:"job_type"`
@@ -68,7 +76,7 @@ func (a *ColabBatchAdapter) SubmitAlbumCuration(ctx context.Context, r ports.Alb
 	}
 	var job colabJob
 	input := map[string]any{"job_type": a.cfg.JobType, "params": params}
-	if err := a.cfg.HTTP.Request(ctx, http.MethodPost, "/v1/jobs", nil, nil, input, &job); err != nil {
+	if err := a.cfg.HTTP.Request(ctx, http.MethodPost, "/v1/jobs", nil, a.headers(), input, &job); err != nil {
 		return "", err
 	}
 	if job.ID == "" || job.Type != a.cfg.JobType || job.Status != "queued" {
@@ -90,7 +98,7 @@ func (a *ColabBatchAdapter) GetJobResult(ctx context.Context, id string) (ports.
 		}, func() (ports.AlbumCurationResult, error) {
 			var result ports.AlbumCurationResult
 			var job colabJob
-			err := a.cfg.HTTP.Request(ctx, http.MethodGet, "/v1/jobs/"+url.PathEscape(id), nil, nil, nil, &job)
+			err := a.cfg.HTTP.Request(ctx, http.MethodGet, "/v1/jobs/"+url.PathEscape(id), nil, a.headers(), nil, &job)
 			if shared.Status(err) == http.StatusNotFound {
 				return result, domain.ErrNotFound
 			}

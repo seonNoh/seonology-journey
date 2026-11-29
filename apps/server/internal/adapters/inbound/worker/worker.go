@@ -17,6 +17,7 @@ type Worker struct {
 	Outbox   ports.OutboxRepository
 	Handlers map[string]Handler
 	Log      *slog.Logger
+	Defer    func(context.Context, domain.OutboxJob, time.Time) error
 }
 
 func (w Worker) Run(ctx context.Context) {
@@ -57,6 +58,14 @@ func (w Worker) process(ctx context.Context, job domain.OutboxJob) {
 	}
 	now := time.Now().UTC()
 	job.UpdatedAt = now
+	if errors.Is(err, domain.ErrJobPending) && w.Defer != nil {
+		save, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if err := w.Defer(save, job, now.Add(10*time.Second)); err != nil {
+			w.Log.Error("outbox deferral failed", "job_id", job.ID.String())
+		}
+		return
+	}
 	if err != nil {
 		markFailure(&job, now, errorCode(err))
 		w.Log.Warn("outbox job failed", "job_type", job.JobType, "job_id", job.ID.String(), "attempt", job.Attempts, "status", job.Status, "code", *job.LastError)

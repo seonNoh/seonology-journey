@@ -64,6 +64,7 @@ type PlanCard struct {
 	PlaceName        *string
 	PlaceNameLocal   *string
 	Address          *string
+	Phone            *string
 	Geom             *Point
 	GeofenceRadiusM  int
 	ExternalProvider *string
@@ -146,6 +147,7 @@ type Checklist struct {
 }
 
 type CalendarConnection struct {
+	TransitionID     *ID
 	UserSub          string
 	GoogleEmail      string
 	TargetCalendarID string
@@ -171,6 +173,7 @@ type ProviderCache struct {
 }
 
 type OutboxJob struct {
+	TripID      *ID
 	ID          ID
 	JobType     string
 	DedupKey    *string

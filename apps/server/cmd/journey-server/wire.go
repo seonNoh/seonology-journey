@@ -17,15 +17,13 @@ import (
 	api "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/http"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/worker"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/ws"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/calendar"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 	"git.seonology.com/seonology/seonology-journey/apps/server/migrations"
 )
-
-// configureProviders is the injection point for external adapters.
-func configureProviders(_ config, _ *application.Providers) {}
 
 func run(ctx context.Context, cfg config, log *slog.Logger, override func(*application.Providers)) error {
 	ctx, cancel := context.WithCancel(ctx)
@@ -53,26 +51,28 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 		CalendarConnections: postgres.CalendarConnections{Store: store}, CalendarMappings: postgres.CalendarMappings{Store: store},
 		CalendarJobs: postgres.CalendarConnections{Store: store}, Cache: postgres.Cache{Store: store}, Outbox: postgres.Outbox{Store: store}, Tx: store, TripLocker: store,
 		PhotoMatcher: postgres.Cards{Store: store}, BurstMatcher: postgres.Media{Store: store},
+		JobFailures: postgres.Outbox{Store: store}, PushDevices: postgres.PushDevices{Store: store},
+		Highlights: postgres.Highlights{Store: store},
 	}
 	outbox := postgres.Outbox{Store: store}
 	registry.MustRegister(requests, latency, connections, external, cache, confirm, &outboxMetrics{store: outbox})
 	hub := ws.NewHub(store, repositories.Trips, log, func(delta int) { connections.Add(float64(delta)) })
 	unavailable := unavailableProvider{}
-	providers := application.Providers{Transit: unavailable, Lodging: unavailable, Places: unavailable, Parser: unavailable, Vision: unavailable,
+	providers := application.Providers{Transit: unavailable, Lodging: unavailable, Places: unavailable, Parser: unavailable,
 		Embedding: unavailable, Curation: unavailable, Calendar: unavailable, OAuth: unavailable, Storage: unavailable, Events: hub}
-	override(&providers)
+	if cfg.ProviderEnv == nil {
+		cfg.ProviderEnv = providerEnv
+	}
+	configureProviders(cfg, store, &providers, func(provider, outcome string) { cache.WithLabelValues(provider, outcome).Inc() })
+	if override != nil {
+		override(&providers)
+	}
 	service := &application.Service{
 		Repositories: repositories, Providers: providers, Presence: hub,
-		Config: application.Config{UploadMIME: cfg.UploadMIME, UploadLimit: cfg.UploadLimit, CalendarRedirectURI: cfg.CalendarRedirectURI,
+		Config: application.Config{UploadMIME: cfg.UploadMIME, UploadLimit: cfg.UploadLimit, CalendarRedirectURI: calendar.RedirectURI,
 			CalendarEncryptionKey: cfg.CalendarEncryptionKey,
-			ObserveProvider: func(provider, outcome string) {
-				switch outcome {
-				case "cache_hit", "cache_miss":
-					cache.WithLabelValues(provider, outcome).Inc()
-				default:
-					external.WithLabelValues(provider, outcome).Inc()
-				}
-			}, ObserveConfirm: func(stage string, elapsed time.Duration) { confirm.WithLabelValues(stage).Observe(elapsed.Seconds()) }},
+			ObserveProvider:       func(provider, outcome string) { external.WithLabelValues(provider, outcome).Inc() },
+			ObserveConfirm:        func(stage string, elapsed time.Duration) { confirm.WithLabelValues(stage).Observe(elapsed.Seconds()) }},
 	}
 	ready := hub.Start(ctx)
 	select {
@@ -85,13 +85,13 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	for kind, handler := range service.Jobs() {
 		handlers[kind] = handler
 	}
-	processor := worker.Worker{Outbox: repositories.Outbox, Handlers: handlers, Log: log}
+	processor := worker.Worker{Outbox: repositories.Outbox, Handlers: handlers, Log: log, Defer: outbox.Defer}
 
 	auth := &api.Authenticator{Issuer: cfg.Issuer, Audiences: cfg.Audiences, AdminSubs: cfg.AdminSubs, Users: repositories.Users,
 		JWKS: &api.KeySet{URL: cfg.JWKSURL, Client: &http.Client{Timeout: 8 * time.Second}}}
 	handler := (&api.API{Service: service, Ready: store.Ping}).Handler()
 	mux := http.NewServeMux()
-	mux.Handle("GET /ws/v1/trips/{tripId}", ws.Handler{Auth: auth, Hub: hub, Origins: cfg.Origins, Context: ctx, Here: service})
+	mux.Handle("GET /ws/v1/trips/{tripId}", ws.Handler{Auth: auth, Hub: hub, Origins: cfg.Origins, Context: ctx, Here: service, Alert: service.QueueContextAlert, PushSessions: repositories.PushDevices})
 	mux.Handle("/", auth.RequireJourneyAdmin(handler))
 	middleware := api.Middleware{Origins: cfg.Origins, JSONLimit: cfg.JSONLimit, MultipartLimit: cfg.UploadLimit + (64 << 10),
 		Log: log, Requests: requests, Latency: latency}
@@ -191,11 +191,6 @@ func (unavailableProvider) ParseTravelVoucher(_ context.Context, _ ports.Documen
 	return zero, domain.ErrProviderUnavailable
 }
 
-func (unavailableProvider) AnalyzePhoto(_ context.Context, _ ports.Document) (ports.PhotoAnalysis, error) {
-	var zero ports.PhotoAnalysis
-	return zero, domain.ErrProviderUnavailable
-}
-
 func (unavailableProvider) EmbedImage(_ context.Context, _ ports.Document) (domain.Embedding, error) {
 	var zero domain.Embedding
 	return zero, domain.ErrProviderUnavailable
@@ -254,4 +249,8 @@ func (unavailableProvider) DeleteObject(_ context.Context, _ string) error {
 
 func (unavailableProvider) Exchange(context.Context, string, ports.CalendarConnectInput) (string, string, error) {
 	return "", "", domain.ErrProviderUnavailable
+}
+
+func (unavailableProvider) Authorize(context.Context, string) (string, error) {
+	return "", domain.ErrProviderUnavailable
 }

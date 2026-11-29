@@ -2,48 +2,13 @@ package application
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
-
-func cachedLookup[Q any, T any](ctx context.Context, s *Service, provider string, query Q, ttl time.Duration,
-	lookup func(context.Context, Q) (ports.Page[T], error)) (ports.Page[T], error) {
-	var result ports.Page[T]
-	data, err := json.Marshal(query)
-	if err != nil {
-		return result, err
-	}
-	key := fmt.Sprintf("%s:%x", provider, sha256.Sum256(data))
-	entry, err := s.Cache.Get(ctx, key, now())
-	if err == nil {
-		if err := json.Unmarshal(entry.Payload, &result); err == nil {
-			s.observe(provider, "cache_hit")
-			return result, nil
-		}
-	} else if !errors.Is(err, domain.ErrNotFound) {
-		return result, err
-	}
-	s.observe(provider, "cache_miss")
-	result, err = providerCall(ctx, s, provider, func(ctx context.Context) (ports.Page[T], error) { return lookup(ctx, query) })
-	if err != nil {
-		return result, providerError(err)
-	}
-	if result.Items == nil {
-		result.Items = []T{}
-	}
-	payload, err := json.Marshal(result)
-	if err != nil {
-		return result, err
-	}
-	return result, s.Cache.Upsert(ctx, domain.ProviderCache{CacheKey: key, Provider: provider, Payload: payload, ExpiresAt: now().Add(ttl)})
-}
 
 func (s *Service) observe(provider, outcome string) {
 	if s.ObserveProvider != nil {
@@ -63,18 +28,15 @@ func (s *Service) SearchTransitRoutes(ctx context.Context, q ports.TransitSearch
 	if q.CountryCode != domain.CountryKR && q.CountryCode != domain.CountryJP || !q.Origin.Valid() || !q.Destination.Valid() {
 		return ports.Page[domain.TransitRoute]{}, domain.ErrValidation
 	}
-	ttl := 30 * time.Minute
-	road := len(q.Modes) > 0
 	for _, mode := range q.Modes {
 		if !mode.Valid() {
 			return ports.Page[domain.TransitRoute]{}, domain.ErrValidation
 		}
-		road = road && (mode == domain.TransitWalk || mode == domain.TransitCar || mode == domain.TransitTaxi)
 	}
-	if road && q.CountryCode == domain.CountryKR {
-		ttl = 15 * time.Minute
-	}
-	return cachedLookup(ctx, s, "transit.routes", q, ttl, s.Transit.SearchRoutes)
+	result, err := providerCall(ctx, s, "transit.routes", func(ctx context.Context) (ports.Page[domain.TransitRoute], error) {
+		return s.Transit.SearchRoutes(ctx, q)
+	})
+	return result, providerError(err)
 }
 
 func validPlaceSearch(q ports.PlaceSearchQuery) bool {
@@ -85,7 +47,10 @@ func (s *Service) SearchStations(ctx context.Context, q ports.PlaceSearchQuery) 
 	if !validPlaceSearch(q) {
 		return ports.Page[domain.Station]{}, domain.ErrValidation
 	}
-	return cachedLookup(ctx, s, "transit.stations", q, 24*time.Hour, s.Transit.SearchStations)
+	result, err := providerCall(ctx, s, "transit.stations", func(ctx context.Context) (ports.Page[domain.Station], error) {
+		return s.Transit.SearchStations(ctx, q)
+	})
+	return result, providerError(err)
 }
 
 func (s *Service) SearchLodging(ctx context.Context, q ports.PlaceSearchQuery) (ports.Page[domain.LodgingCandidate], error) {

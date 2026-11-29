@@ -79,6 +79,7 @@ func (a *KakaoMobilityAdapter) SearchRoutesWithFares(ctx context.Context, q port
 				ResultCode *int `json:"result_code"`
 				Summary    struct {
 					Duration int
+					Distance *int
 					Fare     struct{ Taxi, Toll *int64 }
 				}
 				Sections []struct {
@@ -96,7 +97,7 @@ func (a *KakaoMobilityAdapter) SearchRoutesWithFares(ctx context.Context, q port
 			if route.ResultCode == nil || *route.ResultCode != 0 {
 				continue
 			}
-			result := KakaoRoute{TransitRoute: domain.TransitRoute{Provider: "kakao_mobility", DurationMin: shared.Ptr(minutes(route.Summary.Duration))}}
+			result := KakaoRoute{TransitRoute: domain.TransitRoute{Provider: "kakao_mobility", DistanceM: route.Summary.Distance, DurationMin: shared.Ptr(minutes(route.Summary.Duration))}}
 			if departure != nil {
 				result.StartAt = departure
 				result.EndAt = shared.Ptr(departure.Add(time.Duration(route.Summary.Duration) * time.Second))
@@ -187,12 +188,13 @@ func (a *GoogleRoutesDriveWalkAdapter) SearchRoutes(ctx context.Context, q ports
 			input["departureTime"] = q.DepartureAt.UTC()
 		}
 	}
-	headers := http.Header{"X-Goog-Api-Key": {a.cfg.APIKey}, "X-Goog-Fieldmask": {"routes.duration,routes.polyline.encodedPolyline,routes.legs.steps.staticDuration,routes.legs.steps.polyline.encodedPolyline"}}
+	headers := http.Header{"X-Goog-Api-Key": {a.cfg.APIKey}, "X-Goog-Fieldmask": {"routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.steps.staticDuration,routes.legs.steps.polyline.encodedPolyline"}}
 	var out struct {
 		Routes []struct {
-			Duration string
-			Polyline routePolyline
-			Legs     []struct{ Steps []routeStep }
+			Duration       string
+			DistanceMeters *int
+			Polyline       routePolyline
+			Legs           []struct{ Steps []routeStep }
 		}
 	}
 	if err := a.cfg.HTTP.Request(ctx, http.MethodPost, "/directions/v2:computeRoutes", nil, headers, input, &out); err != nil {
@@ -200,7 +202,7 @@ func (a *GoogleRoutesDriveWalkAdapter) SearchRoutes(ctx context.Context, q ports
 	}
 	page.Items = make([]domain.TransitRoute, 0, len(out.Routes))
 	for _, route := range out.Routes {
-		result := domain.TransitRoute{Provider: "google_routes", Polyline: shared.Text(route.Polyline.EncodedPolyline), DurationMin: durationMinutes(route.Duration)}
+		result := domain.TransitRoute{Provider: "google_routes", DistanceM: route.DistanceMeters, Polyline: shared.Text(route.Polyline.EncodedPolyline), DurationMin: durationMinutes(route.Duration)}
 		for _, leg := range route.Legs {
 			for _, step := range leg.Steps {
 				result.Segments = append(result.Segments, domain.TransitSegment{Mode: mode, DurationMin: durationMinutes(step.StaticDuration), Polyline: shared.Text(step.Polyline.EncodedPolyline)})

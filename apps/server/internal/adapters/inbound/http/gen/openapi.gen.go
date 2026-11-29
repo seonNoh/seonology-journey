@@ -308,6 +308,36 @@ func (e EtcSubType) Valid() bool {
 	}
 }
 
+// Defines values for FailedJobReason.
+const (
+	FailedJobReasonDEADLINEEXCEEDED    FailedJobReason = "DEADLINE_EXCEEDED"
+	FailedJobReasonJOBFAILED           FailedJobReason = "JOB_FAILED"
+	FailedJobReasonPROVIDERUNAVAILABLE FailedJobReason = "PROVIDER_UNAVAILABLE"
+	FailedJobReasonRATELIMITED         FailedJobReason = "RATE_LIMITED"
+	FailedJobReasonVALIDATIONFAILED    FailedJobReason = "VALIDATION_FAILED"
+	FailedJobReasonWORKERLEASEEXPIRED  FailedJobReason = "WORKER_LEASE_EXPIRED"
+)
+
+// Valid indicates whether the value is a known member of the FailedJobReason enum.
+func (e FailedJobReason) Valid() bool {
+	switch e {
+	case FailedJobReasonDEADLINEEXCEEDED:
+		return true
+	case FailedJobReasonJOBFAILED:
+		return true
+	case FailedJobReasonPROVIDERUNAVAILABLE:
+		return true
+	case FailedJobReasonRATELIMITED:
+		return true
+	case FailedJobReasonVALIDATIONFAILED:
+		return true
+	case FailedJobReasonWORKERLEASEEXPIRED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HotelType.
 const (
 	Airbnb  HotelType = "airbnb"
@@ -467,6 +497,24 @@ const (
 func (e PartnerPresenceEventType) Valid() bool {
 	switch e {
 	case PresencePartner:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PushDeviceRequestProvider.
+const (
+	Fcm     PushDeviceRequestProvider = "fcm"
+	WebPush PushDeviceRequestProvider = "web_push"
+)
+
+// Valid indicates whether the value is a known member of the PushDeviceRequestProvider enum.
+func (e PushDeviceRequestProvider) Valid() bool {
+	switch e {
+	case Fcm:
+		return true
+	case WebPush:
 		return true
 	default:
 		return false
@@ -692,11 +740,18 @@ func (e VoucherDraftCategory) Valid() bool {
 // AIStatus defines model for AIStatus.
 type AIStatus string
 
+// CalendarAuthorization defines model for CalendarAuthorization.
+type CalendarAuthorization struct {
+	AuthorizationUrl string `json:"authorizationUrl"`
+}
+
 // CalendarConnectRequest defines model for CalendarConnectRequest.
 type CalendarConnectRequest struct {
-	Code        string `json:"code"`
-	RedirectUri string `json:"redirectUri"`
-	State       string `json:"state"`
+	Code string `json:"code"`
+
+	// RedirectUri Optional for older clients. If provided, must match the registered Journey callback.
+	RedirectUri *string `json:"redirectUri,omitempty"`
+	State       string  `json:"state"`
 }
 
 // CalendarConnection defines model for CalendarConnection.
@@ -963,6 +1018,26 @@ type ExpenseTotals struct {
 	KRW float64 `json:"KRW"`
 }
 
+// FailedJob defines model for FailedJob.
+type FailedJob struct {
+	Attempts int `json:"attempts"`
+
+	// Id UUIDv7 식별자
+	Id        ID              `json:"id"`
+	JobType   string          `json:"jobType"`
+	Reason    FailedJobReason `json:"reason"`
+	UpdatedAt time.Time       `json:"updatedAt"`
+}
+
+// FailedJobReason defines model for FailedJob.Reason.
+type FailedJobReason string
+
+// FailedJobPage defines model for FailedJobPage.
+type FailedJobPage struct {
+	Items      []FailedJob               `json:"items"`
+	NextCursor nullable.Nullable[string] `json:"nextCursor"`
+}
+
 // HereContext defines model for HereContext.
 type HereContext struct {
 	NearbyCards         []NearbyCard         `json:"nearby_cards"`
@@ -1227,6 +1302,7 @@ type PlanCard struct {
 	// Id UUIDv7 식별자
 	Id             ID                           `json:"id"`
 	Notes          nullable.Nullable[string]    `json:"notes,omitempty"`
+	Phone          nullable.Nullable[string]    `json:"phone,omitempty"`
 	PlaceName      nullable.Nullable[string]    `json:"place_name,omitempty"`
 	PlaceNameLocal nullable.Nullable[string]    `json:"place_name_local,omitempty"`
 	SortOrder      float64                      `json:"sort_order"`
@@ -1264,6 +1340,7 @@ type PlanCardCreateRequest struct {
 	GeofenceRadiusM  *int                           `json:"geofence_radius_m,omitempty"`
 	Geom             nullable.Nullable[Coordinates] `json:"geom,omitempty"`
 	Notes            nullable.Nullable[string]      `json:"notes,omitempty"`
+	Phone            nullable.Nullable[string]      `json:"phone,omitempty"`
 	PlaceName        nullable.Nullable[string]      `json:"place_name,omitempty"`
 	PlaceNameLocal   nullable.Nullable[string]      `json:"place_name_local,omitempty"`
 	SortOrder        *float64                       `json:"sort_order,omitempty"`
@@ -1303,6 +1380,7 @@ type PlanCardPatchRequest struct {
 	GeofenceRadiusM  *int                           `json:"geofence_radius_m,omitempty"`
 	Geom             nullable.Nullable[Coordinates] `json:"geom,omitempty"`
 	Notes            nullable.Nullable[string]      `json:"notes,omitempty"`
+	Phone            nullable.Nullable[string]      `json:"phone,omitempty"`
 	PlaceName        nullable.Nullable[string]      `json:"place_name,omitempty"`
 	PlaceNameLocal   nullable.Nullable[string]      `json:"place_name_local,omitempty"`
 	SortOrder        *float64                       `json:"sort_order,omitempty"`
@@ -1347,6 +1425,28 @@ type PresignedUpload struct {
 	ObjectKey string `json:"object_key"`
 	UploadUrl string `json:"upload_url"`
 }
+
+// PushDeviceRegistration defines model for PushDeviceRegistration.
+type PushDeviceRegistration struct {
+	// DeviceId UUIDv7 식별자
+	DeviceId ID `json:"deviceId"`
+}
+
+// PushDeviceRequest defines model for PushDeviceRequest.
+type PushDeviceRequest struct {
+	Auth *string `json:"auth,omitempty"`
+
+	// Endpoint Web Push 구독 주소
+	Endpoint *string                   `json:"endpoint,omitempty"`
+	P256dh   *string                   `json:"p256dh,omitempty"`
+	Provider PushDeviceRequestProvider `json:"provider"`
+
+	// Token FCM 등록 토큰
+	Token *string `json:"token,omitempty"`
+}
+
+// PushDeviceRequestProvider defines model for PushDeviceRequest.Provider.
+type PushDeviceRequestProvider string
 
 // ReorderItem defines model for ReorderItem.
 type ReorderItem struct {
@@ -1408,21 +1508,24 @@ type StationPage struct {
 
 // TransitDetails defines model for TransitDetails.
 type TransitDetails struct {
-	ArrPlatform     *string                `json:"arr_platform,omitempty"`
-	ArrStation      *string                `json:"arr_station,omitempty"`
-	Category        TransitDetailsCategory `json:"category"`
-	DelayStatus     *string                `json:"delay_status,omitempty"`
-	DepPlatform     *string                `json:"dep_platform,omitempty"`
-	DepStation      *string                `json:"dep_station,omitempty"`
-	IcCardFare      *float64               `json:"ic_card_fare,omitempty"`
-	LineName        *string                `json:"line_name,omitempty"`
-	Mode            *TransitMode           `json:"mode,omitempty"`
-	Operator        *string                `json:"operator,omitempty"`
-	Polyline        *string                `json:"polyline,omitempty"`
-	SeatInfo        *string                `json:"seat_info,omitempty"`
-	Segments        *[]TransitSegment      `json:"segments,omitempty"`
-	TrainOrFlightNo *string                `json:"train_or_flight_no,omitempty"`
-	TransferCount   *int                   `json:"transfer_count,omitempty"`
+	ArrPlatform        *string                `json:"arr_platform,omitempty"`
+	ArrStation         *string                `json:"arr_station,omitempty"`
+	Category           TransitDetailsCategory `json:"category"`
+	DelayStatus        *string                `json:"delay_status,omitempty"`
+	DepPlatform        *string                `json:"dep_platform,omitempty"`
+	DepStation         *string                `json:"dep_station,omitempty"`
+	DurationMin        *int                   `json:"duration_min,omitempty"`
+	IcCardFare         *float64               `json:"ic_card_fare,omitempty"`
+	LineName           *string                `json:"line_name,omitempty"`
+	Mode               *TransitMode           `json:"mode,omitempty"`
+	Operator           *string                `json:"operator,omitempty"`
+	Polyline           *string                `json:"polyline,omitempty"`
+	SeatInfo           *string                `json:"seat_info,omitempty"`
+	Segments           *[]TransitSegment      `json:"segments,omitempty"`
+	TrainOrFlightNo    *string                `json:"train_or_flight_no,omitempty"`
+	TransferCount      *int                   `json:"transfer_count,omitempty"`
+	WalkingDistanceM   *int                   `json:"walking_distance_m,omitempty"`
+	WalkingDurationMin *int                   `json:"walking_duration_min,omitempty"`
 }
 
 // TransitDetailsCategory defines model for TransitDetails.Category.
@@ -1434,6 +1537,7 @@ type TransitMode string
 // TransitRoute defines model for TransitRoute.
 type TransitRoute struct {
 	Currency      *Currency        `json:"currency,omitempty"`
+	DistanceM     *int             `json:"distance_m,omitempty"`
 	DurationMin   *int             `json:"duration_min,omitempty"`
 	EndAt         *time.Time       `json:"end_at,omitempty"`
 	IcCardFare    *float64         `json:"ic_card_fare,omitempty"`
@@ -1581,6 +1685,11 @@ type TripStatus string
 // Username defines model for Username.
 type Username string
 
+// VAPIDPublicKey defines model for VAPIDPublicKey.
+type VAPIDPublicKey struct {
+	PublicKey string `json:"publicKey"`
+}
+
 // Version defines model for Version.
 type Version = int32
 
@@ -1718,6 +1827,9 @@ type SearchLodgingParams struct {
 
 	// Limit 한 페이지에 요청할 항목 수
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// AcceptLanguage 한국어와 일본어를 지원한다. 기본값은 ko이다.
+	AcceptLanguage *string `json:"Accept-Language,omitempty"`
 }
 
 // SearchPlacesParams defines parameters for SearchPlaces.
@@ -1733,6 +1845,9 @@ type SearchPlacesParams struct {
 
 	// Limit 한 페이지에 요청할 항목 수
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// AcceptLanguage 한국어와 일본어를 지원한다. 기본값은 ko이다.
+	AcceptLanguage *string `json:"Accept-Language,omitempty"`
 }
 
 // SearchStationsParams defines parameters for SearchStations.
@@ -1831,6 +1946,15 @@ type ListExpensesParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListFailedJobsParams defines parameters for ListFailedJobs.
+type ListFailedJobsParams struct {
+	// Cursor 직전 목록 응답의 nextCursor 값
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit 한 페이지에 요청할 항목 수
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // PatchPlanCardJSONRequestBody defines body for PatchPlanCard for application/json ContentType.
 type PatchPlanCardJSONRequestBody = PlanCardPatchRequest
 
@@ -1851,6 +1975,9 @@ type SearchTransitRoutesJSONRequestBody = TransitSearchRequest
 
 // PatchMediaJSONRequestBody defines body for PatchMedia for application/json ContentType.
 type PatchMediaJSONRequestBody = MediaPatchRequest
+
+// RegisterPushDeviceJSONRequestBody defines body for RegisterPushDevice for application/json ContentType.
+type RegisterPushDeviceJSONRequestBody = PushDeviceRequest
 
 // CreateTripJSONRequestBody defines body for CreateTrip for application/json ContentType.
 type CreateTripJSONRequestBody = TripCreateRequest
@@ -2489,6 +2616,9 @@ type ServerInterface interface {
 	// ListGoogleCalendars 연결 계정의 캘린더 목록
 	// (GET /api/v1/integrations/google-calendar/calendars)
 	ListGoogleCalendars(w http.ResponseWriter, r *http.Request, params ListGoogleCalendarsParams)
+	// AuthorizeGoogleCalendar Google 캘린더 인증 주소 발급
+	// (POST /api/v1/integrations/google-calendar:authorize)
+	AuthorizeGoogleCalendar(w http.ResponseWriter, r *http.Request)
 	// ConnectGoogleCalendar Google OAuth2 코드 교환·캘린더 연결
 	// (POST /api/v1/integrations/google-calendar:connect)
 	ConnectGoogleCalendar(w http.ResponseWriter, r *http.Request)
@@ -2516,6 +2646,15 @@ type ServerInterface interface {
 	// PatchMedia 미디어 배정·즐겨찾기 수정
 	// (PATCH /api/v1/media/{mediaId})
 	PatchMedia(w http.ResponseWriter, r *http.Request, mediaId MediaId)
+	// RegisterPushDevice FCM 토큰 또는 Web Push 구독 등록
+	// (POST /api/v1/push/devices)
+	RegisterPushDevice(w http.ResponseWriter, r *http.Request)
+	// DeletePushDevice 기기 푸시 등록 삭제
+	// (DELETE /api/v1/push/devices/{deviceId})
+	DeletePushDevice(w http.ResponseWriter, r *http.Request, deviceId ID)
+	// GetVAPIDPublicKey Web Push VAPID 공개키 조회
+	// (GET /api/v1/push/vapid-public-key)
+	GetVAPIDPublicKey(w http.ResponseWriter, r *http.Request)
 	// ListTrips 여정 목록
 	// (GET /api/v1/trips)
 	ListTrips(w http.ResponseWriter, r *http.Request, params ListTripsParams)
@@ -2564,6 +2703,15 @@ type ServerInterface interface {
 	// CreateExpense 지출 생성
 	// (POST /api/v1/trips/{tripId}/expenses)
 	CreateExpense(w http.ResponseWriter, r *http.Request, tripId TripId)
+	// ListFailedJobs 여정의 실패 작업 목록
+	// (GET /api/v1/trips/{tripId}/jobs/failed)
+	ListFailedJobs(w http.ResponseWriter, r *http.Request, tripId TripId, params ListFailedJobsParams)
+	// RetryFailedJob 여정의 실패 작업 재시도
+	// (POST /api/v1/trips/{tripId}/jobs/{jobId}/retry)
+	RetryFailedJob(w http.ResponseWriter, r *http.Request, tripId TripId, jobId ID)
+	// ListTripHighlights 여정의 하이라이트 사진 목록
+	// (GET /api/v1/trips/{tripId}/media/highlights)
+	ListTripHighlights(w http.ResponseWriter, r *http.Request, tripId TripId)
 	// ConfirmMediaUpload 미디어 업로드 확정·자동 배정
 	// (POST /api/v1/trips/{tripId}/media:confirm)
 	ConfirmMediaUpload(w http.ResponseWriter, r *http.Request, tripId TripId)
@@ -2823,6 +2971,20 @@ func (siw *ServerInterfaceWrapper) ListGoogleCalendars(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// AuthorizeGoogleCalendar operation middleware
+func (siw *ServerInterfaceWrapper) AuthorizeGoogleCalendar(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AuthorizeGoogleCalendar(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ConnectGoogleCalendar operation middleware
 func (siw *ServerInterfaceWrapper) ConnectGoogleCalendar(w http.ResponseWriter, r *http.Request) {
 
@@ -2898,6 +3060,27 @@ func (siw *ServerInterfaceWrapper) SearchLodging(w http.ResponseWriter, r *http.
 		return
 	}
 
+	headers := r.Header
+
+	// ------------- Optional header parameter "Accept-Language" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Accept-Language")]; found {
+		var AcceptLanguage string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Accept-Language", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Accept-Language", valueList[0], &AcceptLanguage, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Accept-Language", Err: err})
+			return
+		}
+
+		params.AcceptLanguage = &AcceptLanguage
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SearchLodging(w, r, params)
 	}))
@@ -2968,6 +3151,27 @@ func (siw *ServerInterfaceWrapper) SearchPlaces(w http.ResponseWriter, r *http.R
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
 		}
 		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Accept-Language" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Accept-Language")]; found {
+		var AcceptLanguage string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Accept-Language", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Accept-Language", valueList[0], &AcceptLanguage, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Accept-Language", Err: err})
+			return
+		}
+
+		params.AcceptLanguage = &AcceptLanguage
+
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -3332,6 +3536,60 @@ func (siw *ServerInterfaceWrapper) PatchMedia(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PatchMedia(w, r, mediaId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegisterPushDevice operation middleware
+func (siw *ServerInterfaceWrapper) RegisterPushDevice(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegisterPushDevice(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePushDevice operation middleware
+func (siw *ServerInterfaceWrapper) DeletePushDevice(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "deviceId" -------------
+	var deviceId ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deviceId", r.PathValue("deviceId"), &deviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deviceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePushDevice(w, r, deviceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetVAPIDPublicKey operation middleware
+func (siw *ServerInterfaceWrapper) GetVAPIDPublicKey(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetVAPIDPublicKey(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3990,6 +4248,122 @@ func (siw *ServerInterfaceWrapper) CreateExpense(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListFailedJobs operation middleware
+func (siw *ServerInterfaceWrapper) ListFailedJobs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tripId" -------------
+	var tripId TripId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tripId", r.PathValue("tripId"), &tripId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tripId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListFailedJobsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFailedJobs(w, r, tripId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RetryFailedJob operation middleware
+func (siw *ServerInterfaceWrapper) RetryFailedJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tripId" -------------
+	var tripId TripId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tripId", r.PathValue("tripId"), &tripId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tripId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "jobId" -------------
+	var jobId ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "jobId", r.PathValue("jobId"), &jobId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "jobId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryFailedJob(w, r, tripId, jobId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTripHighlights operation middleware
+func (siw *ServerInterfaceWrapper) ListTripHighlights(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tripId" -------------
+	var tripId TripId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tripId", r.PathValue("tripId"), &tripId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tripId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTripHighlights(w, r, tripId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ConfirmMediaUpload operation middleware
 func (siw *ServerInterfaceWrapper) ConfirmMediaUpload(w http.ResponseWriter, r *http.Request) {
 
@@ -4267,6 +4641,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/trips/{tripId}/calendar:sync", wrapper.SyncTripCalendar)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/integrations/google-calendar", wrapper.DisconnectGoogleCalendar)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/integrations/google-calendar", wrapper.PatchGoogleCalendar)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/integrations/google-calendar:authorize", wrapper.AuthorizeGoogleCalendar)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/trips/{tripId}/jobs/failed", wrapper.ListFailedJobs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/trips/{tripId}/jobs/{jobId}/retry", wrapper.RetryFailedJob)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/trips/{tripId}/media/highlights", wrapper.ListTripHighlights)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/push/devices", wrapper.RegisterPushDevice)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/push/devices/{deviceId}", wrapper.DeletePushDevice)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/push/vapid-public-key", wrapper.GetVAPIDPublicKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealth)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/readyz", wrapper.GetReadiness)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/metrics", wrapper.GetMetrics)
@@ -5133,6 +5514,71 @@ type ListGoogleCalendars503JSONResponse struct {
 }
 
 func (response ListGoogleCalendars503JSONResponse) VisitListGoogleCalendarsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AuthorizeGoogleCalendarRequestObject struct {
+}
+
+type AuthorizeGoogleCalendarResponseObject interface {
+	VisitAuthorizeGoogleCalendarResponse(w http.ResponseWriter) error
+}
+
+type AuthorizeGoogleCalendar200JSONResponse CalendarAuthorization
+
+func (response AuthorizeGoogleCalendar200JSONResponse) VisitAuthorizeGoogleCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AuthorizeGoogleCalendar401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response AuthorizeGoogleCalendar401JSONResponse) VisitAuthorizeGoogleCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AuthorizeGoogleCalendar403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response AuthorizeGoogleCalendar403JSONResponse) VisitAuthorizeGoogleCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AuthorizeGoogleCalendar503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response AuthorizeGoogleCalendar503JSONResponse) VisitAuthorizeGoogleCalendarResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -6017,6 +6463,193 @@ func (response PatchMedia500JSONResponse) VisitPatchMediaResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterPushDeviceRequestObject struct {
+	Body *RegisterPushDeviceJSONRequestBody
+}
+
+type RegisterPushDeviceResponseObject interface {
+	VisitRegisterPushDeviceResponse(w http.ResponseWriter) error
+}
+
+type RegisterPushDevice201JSONResponse PushDeviceRegistration
+
+func (response RegisterPushDevice201JSONResponse) VisitRegisterPushDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterPushDevice400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response RegisterPushDevice400JSONResponse) VisitRegisterPushDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterPushDevice401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RegisterPushDevice401JSONResponse) VisitRegisterPushDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterPushDevice403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RegisterPushDevice403JSONResponse) VisitRegisterPushDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePushDeviceRequestObject struct {
+	DeviceId ID `json:"deviceId"`
+}
+
+type DeletePushDeviceResponseObject interface {
+	VisitDeletePushDeviceResponse(w http.ResponseWriter) error
+}
+
+type DeletePushDevice204Response struct {
+}
+
+func (response DeletePushDevice204Response) VisitDeletePushDeviceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePushDevice401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeletePushDevice401JSONResponse) VisitDeletePushDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePushDevice403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeletePushDevice403JSONResponse) VisitDeletePushDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePushDevice404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeletePushDevice404JSONResponse) VisitDeletePushDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVAPIDPublicKeyRequestObject struct {
+}
+
+type GetVAPIDPublicKeyResponseObject interface {
+	VisitGetVAPIDPublicKeyResponse(w http.ResponseWriter) error
+}
+
+type GetVAPIDPublicKey200JSONResponse VAPIDPublicKey
+
+func (response GetVAPIDPublicKey200JSONResponse) VisitGetVAPIDPublicKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVAPIDPublicKey401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetVAPIDPublicKey401JSONResponse) VisitGetVAPIDPublicKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVAPIDPublicKey403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetVAPIDPublicKey403JSONResponse) VisitGetVAPIDPublicKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVAPIDPublicKey503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response GetVAPIDPublicKey503JSONResponse) VisitGetVAPIDPublicKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7491,6 +8124,238 @@ func (response CreateExpense500JSONResponse) VisitCreateExpenseResponse(w http.R
 	return err
 }
 
+type ListFailedJobsRequestObject struct {
+	TripId TripId `json:"tripId"`
+	Params ListFailedJobsParams
+}
+
+type ListFailedJobsResponseObject interface {
+	VisitListFailedJobsResponse(w http.ResponseWriter) error
+}
+
+type ListFailedJobs200JSONResponse FailedJobPage
+
+func (response ListFailedJobs200JSONResponse) VisitListFailedJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFailedJobs400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ListFailedJobs400JSONResponse) VisitListFailedJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFailedJobs401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListFailedJobs401JSONResponse) VisitListFailedJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFailedJobs403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListFailedJobs403JSONResponse) VisitListFailedJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFailedJobs404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListFailedJobs404JSONResponse) VisitListFailedJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryFailedJobRequestObject struct {
+	TripId TripId `json:"tripId"`
+	JobId  ID     `json:"jobId"`
+}
+
+type RetryFailedJobResponseObject interface {
+	VisitRetryFailedJobResponse(w http.ResponseWriter) error
+}
+
+type RetryFailedJob202Response struct {
+}
+
+func (response RetryFailedJob202Response) VisitRetryFailedJobResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type RetryFailedJob400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response RetryFailedJob400JSONResponse) VisitRetryFailedJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryFailedJob401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RetryFailedJob401JSONResponse) VisitRetryFailedJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryFailedJob403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RetryFailedJob403JSONResponse) VisitRetryFailedJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryFailedJob404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RetryFailedJob404JSONResponse) VisitRetryFailedJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTripHighlightsRequestObject struct {
+	TripId TripId `json:"tripId"`
+}
+
+type ListTripHighlightsResponseObject interface {
+	VisitListTripHighlightsResponse(w http.ResponseWriter) error
+}
+
+type ListTripHighlights200JSONResponse []MediaItem
+
+func (response ListTripHighlights200JSONResponse) VisitListTripHighlightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTripHighlights401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListTripHighlights401JSONResponse) VisitListTripHighlightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTripHighlights403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListTripHighlights403JSONResponse) VisitListTripHighlightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTripHighlights404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListTripHighlights404JSONResponse) VisitListTripHighlightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTripHighlights503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response ListTripHighlights503JSONResponse) VisitListTripHighlightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ConfirmMediaUploadRequestObject struct {
 	TripId TripId `json:"tripId"`
 	Body   *ConfirmMediaUploadJSONRequestBody
@@ -7976,6 +8841,9 @@ type StrictServerInterface interface {
 	// ListGoogleCalendars 연결 계정의 캘린더 목록
 	// (GET /api/v1/integrations/google-calendar/calendars)
 	ListGoogleCalendars(ctx context.Context, request ListGoogleCalendarsRequestObject) (ListGoogleCalendarsResponseObject, error)
+	// AuthorizeGoogleCalendar Google 캘린더 인증 주소 발급
+	// (POST /api/v1/integrations/google-calendar:authorize)
+	AuthorizeGoogleCalendar(ctx context.Context, request AuthorizeGoogleCalendarRequestObject) (AuthorizeGoogleCalendarResponseObject, error)
 	// ConnectGoogleCalendar Google OAuth2 코드 교환·캘린더 연결
 	// (POST /api/v1/integrations/google-calendar:connect)
 	ConnectGoogleCalendar(ctx context.Context, request ConnectGoogleCalendarRequestObject) (ConnectGoogleCalendarResponseObject, error)
@@ -8003,6 +8871,15 @@ type StrictServerInterface interface {
 	// PatchMedia 미디어 배정·즐겨찾기 수정
 	// (PATCH /api/v1/media/{mediaId})
 	PatchMedia(ctx context.Context, request PatchMediaRequestObject) (PatchMediaResponseObject, error)
+	// RegisterPushDevice FCM 토큰 또는 Web Push 구독 등록
+	// (POST /api/v1/push/devices)
+	RegisterPushDevice(ctx context.Context, request RegisterPushDeviceRequestObject) (RegisterPushDeviceResponseObject, error)
+	// DeletePushDevice 기기 푸시 등록 삭제
+	// (DELETE /api/v1/push/devices/{deviceId})
+	DeletePushDevice(ctx context.Context, request DeletePushDeviceRequestObject) (DeletePushDeviceResponseObject, error)
+	// GetVAPIDPublicKey Web Push VAPID 공개키 조회
+	// (GET /api/v1/push/vapid-public-key)
+	GetVAPIDPublicKey(ctx context.Context, request GetVAPIDPublicKeyRequestObject) (GetVAPIDPublicKeyResponseObject, error)
 	// ListTrips 여정 목록
 	// (GET /api/v1/trips)
 	ListTrips(ctx context.Context, request ListTripsRequestObject) (ListTripsResponseObject, error)
@@ -8051,6 +8928,15 @@ type StrictServerInterface interface {
 	// CreateExpense 지출 생성
 	// (POST /api/v1/trips/{tripId}/expenses)
 	CreateExpense(ctx context.Context, request CreateExpenseRequestObject) (CreateExpenseResponseObject, error)
+	// ListFailedJobs 여정의 실패 작업 목록
+	// (GET /api/v1/trips/{tripId}/jobs/failed)
+	ListFailedJobs(ctx context.Context, request ListFailedJobsRequestObject) (ListFailedJobsResponseObject, error)
+	// RetryFailedJob 여정의 실패 작업 재시도
+	// (POST /api/v1/trips/{tripId}/jobs/{jobId}/retry)
+	RetryFailedJob(ctx context.Context, request RetryFailedJobRequestObject) (RetryFailedJobResponseObject, error)
+	// ListTripHighlights 여정의 하이라이트 사진 목록
+	// (GET /api/v1/trips/{tripId}/media/highlights)
+	ListTripHighlights(ctx context.Context, request ListTripHighlightsRequestObject) (ListTripHighlightsResponseObject, error)
 	// ConfirmMediaUpload 미디어 업로드 확정·자동 배정
 	// (POST /api/v1/trips/{tripId}/media:confirm)
 	ConfirmMediaUpload(ctx context.Context, request ConfirmMediaUploadRequestObject) (ConfirmMediaUploadResponseObject, error)
@@ -8368,6 +9254,30 @@ func (sh *strictHandler) ListGoogleCalendars(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// AuthorizeGoogleCalendar operation middleware
+func (sh *strictHandler) AuthorizeGoogleCalendar(w http.ResponseWriter, r *http.Request) {
+	var request AuthorizeGoogleCalendarRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AuthorizeGoogleCalendar(ctx, request.(AuthorizeGoogleCalendarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AuthorizeGoogleCalendar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AuthorizeGoogleCalendarResponseObject); ok {
+		if err := validResponse.VisitAuthorizeGoogleCalendarResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ConnectGoogleCalendar operation middleware
 func (sh *strictHandler) ConnectGoogleCalendar(w http.ResponseWriter, r *http.Request) {
 	var request ConnectGoogleCalendarRequestObject
@@ -8612,6 +9522,87 @@ func (sh *strictHandler) PatchMedia(w http.ResponseWriter, r *http.Request, medi
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PatchMediaResponseObject); ok {
 		if err := validResponse.VisitPatchMediaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegisterPushDevice operation middleware
+func (sh *strictHandler) RegisterPushDevice(w http.ResponseWriter, r *http.Request) {
+	var request RegisterPushDeviceRequestObject
+
+	var body RegisterPushDeviceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RegisterPushDevice(ctx, request.(RegisterPushDeviceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegisterPushDevice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegisterPushDeviceResponseObject); ok {
+		if err := validResponse.VisitRegisterPushDeviceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeletePushDevice operation middleware
+func (sh *strictHandler) DeletePushDevice(w http.ResponseWriter, r *http.Request, deviceId ID) {
+	var request DeletePushDeviceRequestObject
+
+	request.DeviceId = deviceId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeletePushDevice(ctx, request.(DeletePushDeviceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePushDevice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeletePushDeviceResponseObject); ok {
+		if err := validResponse.VisitDeletePushDeviceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetVAPIDPublicKey operation middleware
+func (sh *strictHandler) GetVAPIDPublicKey(w http.ResponseWriter, r *http.Request) {
+	var request GetVAPIDPublicKeyRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetVAPIDPublicKey(ctx, request.(GetVAPIDPublicKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetVAPIDPublicKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetVAPIDPublicKeyResponseObject); ok {
+		if err := validResponse.VisitGetVAPIDPublicKeyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -9081,6 +10072,86 @@ func (sh *strictHandler) CreateExpense(w http.ResponseWriter, r *http.Request, t
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateExpenseResponseObject); ok {
 		if err := validResponse.VisitCreateExpenseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListFailedJobs operation middleware
+func (sh *strictHandler) ListFailedJobs(w http.ResponseWriter, r *http.Request, tripId TripId, params ListFailedJobsParams) {
+	var request ListFailedJobsRequestObject
+
+	request.TripId = tripId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListFailedJobs(ctx, request.(ListFailedJobsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFailedJobs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFailedJobsResponseObject); ok {
+		if err := validResponse.VisitListFailedJobsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetryFailedJob operation middleware
+func (sh *strictHandler) RetryFailedJob(w http.ResponseWriter, r *http.Request, tripId TripId, jobId ID) {
+	var request RetryFailedJobRequestObject
+
+	request.TripId = tripId
+	request.JobId = jobId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RetryFailedJob(ctx, request.(RetryFailedJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetryFailedJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetryFailedJobResponseObject); ok {
+		if err := validResponse.VisitRetryFailedJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTripHighlights operation middleware
+func (sh *strictHandler) ListTripHighlights(w http.ResponseWriter, r *http.Request, tripId TripId) {
+	var request ListTripHighlightsRequestObject
+
+	request.TripId = tripId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTripHighlights(ctx, request.(ListTripHighlightsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTripHighlights")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTripHighlightsResponseObject); ok {
+		if err := validResponse.VisitListTripHighlightsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

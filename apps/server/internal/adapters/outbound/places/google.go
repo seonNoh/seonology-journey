@@ -15,8 +15,8 @@ const GoogleProvider = "google_places"
 
 var ErrNotConfigured = shared.ErrNotConfigured
 
-const generalFields = "id,displayName,formattedAddress,addressComponents,location,photos"
-const lodgingFields = generalFields + ",types,internationalPhoneNumber,nationalPhoneNumber,rating,websiteUri"
+const generalFields = "id,displayName,formattedAddress,addressComponents,location,photos,internationalPhoneNumber,nationalPhoneNumber"
+const lodgingFields = generalFields + ",types,rating,websiteUri"
 
 type GooglePlacesConfig struct {
 	HTTP         shared.HTTP
@@ -45,7 +45,7 @@ func NewGooglePlacesAdapter(cfg GooglePlacesConfig) (*GooglePlacesAdapter, error
 }
 
 func (a *GooglePlacesAdapter) SearchPlaces(ctx context.Context, q ports.PlaceSearchQuery) (ports.Page[domain.Place], error) {
-	return a.SearchPlacesInLanguage(ctx, q, "")
+	return a.SearchPlacesInLanguage(ctx, q, q.Language)
 }
 
 func (a *GooglePlacesAdapter) SearchPlacesInLanguage(ctx context.Context, q ports.PlaceSearchQuery, language string) (ports.Page[domain.Place], error) {
