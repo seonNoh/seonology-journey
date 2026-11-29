@@ -5,6 +5,7 @@
       2,
       "always",
       [
+        "server",
         "back",
         "api",
         "web",
