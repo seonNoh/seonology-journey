@@ -46,3 +46,25 @@ web-dev:
 
 deploy-render:
 	kubectl kustomize deploy/overlays/production
+
+.PHONY: gen gen-check server-build server-test server-lint migrate-check
+
+gen:
+	cd apps/server && go tool oapi-codegen -config oapi-codegen.yaml ../../packages/api-schema/openapi.yaml
+	pnpm --filter @seonology/journey-web exec openapi-typescript ../../packages/api-schema/openapi.yaml -o src/api/schema.d.ts
+	pnpm exec prettier --write apps/web/src/api/schema.d.ts
+
+gen-check: gen
+	git diff --exit-code -- apps/server/internal/adapters/inbound/http/gen/openapi.gen.go apps/web/src/api/schema.d.ts
+
+server-build:
+	cd apps/server && go build ./...
+
+server-test:
+	cd apps/server && go test -race ./...
+
+server-lint:
+	cd apps/server && go tool golangci-lint run ./...
+
+migrate-check:
+	sh scripts/check-migration.sh
