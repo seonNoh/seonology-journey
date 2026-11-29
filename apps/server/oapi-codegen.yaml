@@ -1,0 +1,11 @@
+package: gen
+output: internal/adapters/inbound/http/gen/openapi.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+output-options:
+  nullable-type: true
+  # WebSocket 업그레이드는 별도 인바운드 어댑터가 처리한다.
+  exclude-tags: [Realtime]
+  skip-prune: true

@@ -1,0 +1,21 @@
+version: '2'
+
+linters:
+  enable:
+    - depguard
+  settings:
+    depguard:
+      rules:
+        domain:
+          list-mode: strict
+          files:
+            - '${config-path}/internal/domain/**.go'
+          allow:
+            - $gostd
+        ports:
+          list-mode: strict
+          files:
+            - '${config-path}/internal/ports/**.go'
+          allow:
+            - $gostd
+            - git.seonology.com/seonology/seonology-journey/apps/server/internal/domain$

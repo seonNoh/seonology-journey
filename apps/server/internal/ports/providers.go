@@ -1,0 +1,185 @@
+package ports
+
+import (
+	"context"
+	"io"
+	"time"
+
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
+)
+
+// TransitPort는 경로·역 검색과 실시간 운행 상태 조회를 제공한다.
+type TransitPort interface {
+	// SearchRoutes는 좌표·국가·출발 시각에 맞는 경로를 조회한다.
+	SearchRoutes(ctx context.Context, query TransitSearchQuery) (Page[domain.TransitRoute], error)
+	// SearchStations는 이름으로 역과 정류장을 찾는다.
+	SearchStations(ctx context.Context, query PlaceSearchQuery) (Page[domain.Station], error)
+	// GetRealtimeStatus는 공급자가 게시한 운행 상태를 조회한다.
+	GetRealtimeStatus(ctx context.Context, query RealtimeStatusQuery) (RealtimeStatus, error)
+}
+
+// LodgingPort는 숙소 후보와 상세 정보를 조회한다.
+type LodgingPort interface {
+	// SearchLodging은 검색 조건에 맞는 숙소를 찾는다.
+	SearchLodging(ctx context.Context, query PlaceSearchQuery) (Page[domain.LodgingCandidate], error)
+	// GetLodgingDetail은 공급자 식별자로 숙소 상세를 조회한다.
+	GetLodgingDetail(ctx context.Context, ref ProviderRef) (domain.LodgingCandidate, error)
+}
+
+// DocumentParserPort는 바우처에서 플랜 카드 초안을 추출한다.
+type DocumentParserPort interface {
+	// ParseTravelVoucher는 이미지나 PDF에서 예약 정보를 읽는다.
+	ParseTravelVoucher(ctx context.Context, document Document) (domain.VoucherDraft, error)
+}
+
+// VisionPort는 사진 장면·검색 태그·캡션·품질 점수를 제공한다.
+type VisionPort interface {
+	// AnalyzePhoto는 사진을 분석한다.
+	AnalyzePhoto(ctx context.Context, photo Document) (PhotoAnalysis, error)
+}
+
+// EmbeddingPort는 이미지와 텍스트를 동일 공간의 벡터로 변환한다.
+type EmbeddingPort interface {
+	// EmbedImage는 이미지에서 768차원 벡터를 생성한다.
+	EmbedImage(ctx context.Context, image Document) (domain.Embedding, error)
+	// EmbedText는 검색어에서 768차원 벡터를 생성한다.
+	EmbedText(ctx context.Context, text string) (domain.Embedding, error)
+}
+
+// BatchCurationPort는 여정 앨범의 대표 사진을 선별하는 작업을 관리한다.
+type BatchCurationPort interface {
+	// SubmitAlbumCuration은 앨범 선별 작업을 접수하고 공급자 작업 ID를 반환한다.
+	SubmitAlbumCuration(ctx context.Context, request AlbumCurationRequest) (string, error)
+	// GetJobResult는 공급자 작업 ID에 해당하는 상태와 선별 결과를 조회한다.
+	GetJobResult(ctx context.Context, jobID string) (AlbumCurationResult, error)
+}
+
+// CalendarPort는 연결된 캘린더의 일정과 목록을 관리한다.
+type CalendarPort interface {
+	// UpsertCardEvent는 카드 일정과 알람을 등록하거나 변경한다.
+	UpsertCardEvent(ctx context.Context, request CalendarEventRequest) (domain.CalendarEventMapping, error)
+	// DeleteCardEvent는 매핑에 해당하는 캘린더 일정을 삭제한다.
+	DeleteCardEvent(ctx context.Context, credentials CalendarCredentials, mapping domain.CalendarEventMapping) error
+	// ListCalendars는 연결된 계정에서 선택할 수 있는 캘린더를 조회한다.
+	ListCalendars(ctx context.Context, credentials CalendarCredentials, page PageRequest) (Page[domain.CalendarListEntry], error)
+}
+
+// StoragePort는 원본 및 파생 파일의 객체 저장소를 제공한다.
+type StoragePort interface {
+	// PresignUpload는 지정한 객체를 직접 업로드할 수 있는 URL과 헤더를 발급한다.
+	PresignUpload(ctx context.Context, request ObjectUpload) (SignedURL, error)
+	// PresignDownload는 지정한 객체를 조회할 수 있는 URL을 발급한다.
+	PresignDownload(ctx context.Context, key string, ttl time.Duration) (SignedURL, error)
+	// GetObjectBytes는 전체 객체 또는 지정한 바이트 구간을 읽는다.
+	GetObjectBytes(ctx context.Context, key string, byteRange *ByteRange) ([]byte, error)
+	// PutObject는 읽기 스트림을 객체로 저장한다.
+	PutObject(ctx context.Context, key string, mimeType string, body io.Reader) error
+	// DeleteObject는 지정한 객체를 삭제한다.
+	DeleteObject(ctx context.Context, key string) error
+}
+
+// NotificationPort는 사용자 푸시와 여정 실시간 이벤트를 전달한다.
+type NotificationPort interface {
+	// SendPush는 대상 사용자에게 푸시 알림을 전송한다.
+	SendPush(ctx context.Context, userSub string, message PushMessage) error
+	// BroadcastTripEvent는 여정 방에 이벤트를 전달한다.
+	BroadcastTripEvent(ctx context.Context, tripID domain.ID, event domain.TripEvent) error
+}
+
+type ProviderRef struct {
+	Provider string
+	ID       string
+}
+
+type TransitSearchQuery struct {
+	PageRequest
+	CountryCode domain.CountryCode
+	Origin      domain.Point
+	Destination domain.Point
+	DepartureAt *time.Time
+	Modes       []domain.TransitMode
+}
+
+type PlaceSearchQuery struct {
+	PageRequest
+	Query       string
+	CountryCode *domain.CountryCode
+}
+
+type RealtimeStatusQuery struct {
+	Provider        string
+	CountryCode     domain.CountryCode
+	Operator        string
+	LineName        string
+	TrainOrFlightNo string
+}
+
+type RealtimeStatus struct {
+	DelayStatus string
+	UpdatedAt   time.Time
+}
+
+type Document struct {
+	MIMEType string
+	Body     io.Reader
+}
+
+type PhotoAnalysis struct {
+	Scene   domain.Scene
+	Tags    []string
+	Caption string
+	Score   float32
+}
+
+type AlbumCurationRequest struct {
+	TripID domain.ID
+	Photos []CurationPhoto
+}
+
+type CurationPhoto struct {
+	MediaID domain.ID
+	URL     string
+}
+
+type AlbumCurationResult struct {
+	Status         domain.OutboxStatus
+	HighlightIDs   []domain.ID
+	CoverCandidate *domain.ID
+}
+
+type CalendarCredentials struct {
+	RefreshToken string
+}
+
+type CalendarEventRequest struct {
+	Credentials CalendarCredentials
+	CalendarID  string
+	Card        domain.PlanCard
+	Mapping     *domain.CalendarEventMapping
+}
+
+type ObjectUpload struct {
+	Key       string
+	MIMEType  string
+	ByteSize  int64
+	SHA256Hex string
+	TTL       time.Duration
+}
+
+// ByteRange는 양 끝을 포함하는 바이트 범위이다.
+type ByteRange struct {
+	Start int64
+	End   int64
+}
+
+type SignedURL struct {
+	URL       string
+	Headers   map[string]string
+	ExpiresAt time.Time
+}
+
+type PushMessage struct {
+	Title string
+	Body  string
+	Data  map[string]string
+}
