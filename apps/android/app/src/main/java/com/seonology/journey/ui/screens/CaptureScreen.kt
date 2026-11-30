@@ -93,14 +93,14 @@ fun CaptureScreen(
 
     Column(Modifier.fillMaxSize().background(JourneyColors.White).statusBarsPadding()) {
         AppHeader("즉시 촬영", trailing = { TextAction("닫기", onClose) })
-        Box(Modifier.weight(1f).fillMaxWidth().background(JourneyColors.Text)) {
+        Box(Modifier.weight(1f).fillMaxWidth().background(JourneyColors.Scrim)) {
             if (granted) {
                 AndroidView({ previewView }, Modifier.fillMaxSize())
             } else {
                 Text(
                     "카메라 권한이 필요합니다",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = JourneyColors.White,
+                    color = JourneyColors.OnScrim,
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
@@ -135,7 +135,7 @@ fun CaptureScreen(
                         .semantics { contentDescription = "셔터" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.PhotoCamera, contentDescription = null, tint = JourneyColors.White, modifier = Modifier.size(26.dp))
+                    Icon(Icons.Outlined.PhotoCamera, contentDescription = null, tint = JourneyColors.OnPrimary, modifier = Modifier.size(26.dp))
                 }
             }
         }

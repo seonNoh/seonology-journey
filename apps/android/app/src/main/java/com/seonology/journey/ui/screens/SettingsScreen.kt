@@ -48,11 +48,15 @@ import com.seonology.journey.ui.components.ListRow
 import com.seonology.journey.ui.components.JourneySwitch
 import com.seonology.journey.ui.components.ListTitle
 import com.seonology.journey.ui.components.NoticeBar
+import com.seonology.journey.ui.components.Pill
+import com.seonology.journey.ui.components.PillRow
 import com.seonology.journey.ui.components.TextAction
 import com.seonology.journey.ui.components.Tone
 import com.seonology.journey.ui.theme.JourneyColors
 import com.seonology.journey.ui.theme.JourneyDimens
 import com.seonology.journey.ui.theme.MonoBody
+import com.seonology.journey.ui.theme.ThemeMode
+import com.seonology.journey.ui.theme.ThemeModeStore
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -132,6 +136,13 @@ fun SettingsScreen(
             subtitle = me?.username?.value,
             trailing = { TextAction("로그아웃", onSignOut, color = JourneyColors.Danger) },
         )
+
+        ListTitle("화면 모드")
+        PillRow(Modifier.background(JourneyColors.White)) {
+            listOf(ThemeMode.SYSTEM to "기기 설정", ThemeMode.LIGHT to "라이트", ThemeMode.DARK to "다크").forEach { (mode, label) ->
+                Pill(label, selected = ThemeModeStore.mode == mode, onClick = { ThemeModeStore.set(context, mode) })
+            }
+        }
 
         ListTitle("Google 캘린더")
         val connection = me?.calendarConnection
@@ -301,6 +312,6 @@ private fun CheckMark(checked: Boolean) {
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) Icon(Icons.Outlined.Check, contentDescription = "완료", tint = JourneyColors.White, modifier = Modifier.size(16.dp))
+        if (checked) Icon(Icons.Outlined.Check, contentDescription = "완료", tint = JourneyColors.OnPrimary, modifier = Modifier.size(16.dp))
     }
 }

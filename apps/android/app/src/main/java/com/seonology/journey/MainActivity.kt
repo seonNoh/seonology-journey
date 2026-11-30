@@ -1,19 +1,29 @@
 package com.seonology.journey
 
 import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import com.seonology.journey.ui.AppViewModel
 import com.seonology.journey.ui.JourneyApp
 import com.seonology.journey.ui.TabRequest
 import com.seonology.journey.ui.components.MainTab
+import com.seonology.journey.ui.theme.DarkPalette
 import com.seonology.journey.ui.theme.JourneyTheme
+import com.seonology.journey.ui.theme.LightPalette
+import com.seonology.journey.ui.theme.ThemeMode
+import com.seonology.journey.ui.theme.ThemeModeStore
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -23,10 +33,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        ThemeModeStore.load(this)
         if (savedInstanceState == null) tabRequest = requestFrom(intent, 0)
         setContent {
-            JourneyTheme {
+            val dark = when (ThemeModeStore.mode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            // 앱 안에서 고른 모드에 맞춰 상태 표시줄·탐색 막대 아이콘 색을 바꾼다
+            DisposableEffect(dark) {
+                val bars = if (dark) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+                // 기기 설정과 다른 모드를 고른 경우에도 창 바탕이 화면 색과 같게 한다
+                window.setBackgroundDrawable(ColorDrawable((if (dark) DarkPalette else LightPalette).white.toArgb()))
+                onDispose {}
+            }
+            JourneyTheme(dark = dark) {
                 JourneyApp(vm, tabRequest)
             }
         }

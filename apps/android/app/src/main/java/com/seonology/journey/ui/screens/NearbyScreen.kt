@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.ComposeMapColorScheme
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapEffect
 import com.google.maps.android.compose.MapUiSettings
@@ -61,6 +62,7 @@ import com.seonology.journey.ui.components.OutlineButton
 import com.seonology.journey.ui.components.Tone
 import com.seonology.journey.ui.theme.JourneyColors
 import com.seonology.journey.ui.theme.JourneyDimens
+import com.seonology.journey.ui.theme.LocalJourneyPalette
 import com.seonology.journey.ui.theme.MonoBody
 import java.io.File
 import java.time.Duration
@@ -226,6 +228,7 @@ private fun MapArea(
                     modifier = Modifier.fillMaxSize(),
                     cameraPositionState = camera,
                     uiSettings = MapUiSettings(zoomControlsEnabled = false, mapToolbarEnabled = false),
+                    mapColorScheme = if (LocalJourneyPalette.current.isDark) ComposeMapColorScheme.DARK else ComposeMapColorScheme.LIGHT,
                     onMapLoaded = { loaded = true },
                 ) {
                     points.forEach { (card, pos) -> Marker(state = MarkerState(pos), title = card.title) }

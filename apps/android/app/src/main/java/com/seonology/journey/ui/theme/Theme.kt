@@ -1,11 +1,15 @@
 package com.seonology.journey.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -56,33 +60,37 @@ val JourneyTypography = Typography(
 val MonoCaption = TextStyle(fontFamily = Mono, fontSize = 11.sp, lineHeight = 1.5.em)
 val MonoBody = TextStyle(fontFamily = Mono, fontSize = 15.sp, lineHeight = BodyLeading)
 
-private val JourneyColorScheme = lightColorScheme(
-    primary = JourneyColors.Primary,
-    onPrimary = JourneyColors.White,
-    primaryContainer = JourneyColors.PrimaryTint,
-    onPrimaryContainer = JourneyColors.Primary,
-    secondary = JourneyColors.TextBody,
-    onSecondary = JourneyColors.White,
-    secondaryContainer = JourneyColors.Gray05,
-    onSecondaryContainer = JourneyColors.Text,
-    tertiary = JourneyColors.Success,
-    tertiaryContainer = JourneyColors.SuccessTint,
-    background = JourneyColors.White,
-    onBackground = JourneyColors.Text,
-    surface = JourneyColors.White,
-    onSurface = JourneyColors.Text,
-    surfaceVariant = JourneyColors.Gray05,
-    onSurfaceVariant = JourneyColors.TextBody,
-    surfaceContainer = JourneyColors.White,
-    surfaceContainerLow = JourneyColors.White,
-    surfaceContainerHigh = JourneyColors.White,
-    surfaceContainerHighest = JourneyColors.Gray05,
-    outline = JourneyColors.Line,
-    outlineVariant = JourneyColors.Border,
-    error = JourneyColors.Danger,
-    onError = JourneyColors.White,
-    scrim = JourneyColors.Text,
-)
+/** Material 구성 요소(다이얼로그, 메뉴 등)도 같은 색 묶음을 쓰게 한다. */
+private fun colorSchemeOf(p: JourneyPalette): ColorScheme {
+    val base = if (p.isDark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = p.primary,
+        onPrimary = p.onPrimary,
+        primaryContainer = p.primaryTint,
+        onPrimaryContainer = p.primary,
+        secondary = p.textBody,
+        onSecondary = p.white,
+        secondaryContainer = p.gray05,
+        onSecondaryContainer = p.text,
+        tertiary = p.success,
+        tertiaryContainer = p.successTint,
+        background = p.white,
+        onBackground = p.text,
+        surface = p.white,
+        onSurface = p.text,
+        surfaceVariant = p.gray05,
+        onSurfaceVariant = p.textBody,
+        surfaceContainer = p.white,
+        surfaceContainerLow = p.white,
+        surfaceContainerHigh = p.white,
+        surfaceContainerHighest = p.gray05,
+        outline = p.line,
+        outlineVariant = p.border,
+        error = p.danger,
+        onError = p.onPrimary,
+        scrim = p.scrim,
+    )
+}
 
 private val JourneyShapes = Shapes(
     small = RoundedCornerShape(JourneyDimens.RadiusButton),
@@ -92,11 +100,14 @@ private val JourneyShapes = Shapes(
 )
 
 @Composable
-fun JourneyTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = JourneyColorScheme,
-        typography = JourneyTypography,
-        shapes = JourneyShapes,
-        content = content,
-    )
+fun JourneyTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val palette = if (dark) DarkPalette else LightPalette
+    CompositionLocalProvider(LocalJourneyPalette provides palette) {
+        MaterialTheme(
+            colorScheme = colorSchemeOf(palette),
+            typography = JourneyTypography,
+            shapes = JourneyShapes,
+            content = content,
+        )
+    }
 }

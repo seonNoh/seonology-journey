@@ -34,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,6 +104,8 @@ fun CardCategory.icon(): ImageVector = when (this) {
 }
 
 /** 시간축 점 색. 카테고리마다 다른 색을 주는 배치는 Mobilekit 시간축 화면을 따르고, 값은 Hopper 토큰에서 고른다. */
+@Composable
+@ReadOnlyComposable
 fun CardCategory.dotColor(): Color = when (this) {
     CardCategory.SCHEDULE -> JourneyColors.Primary
     CardCategory.TRANSIT -> JourneyColors.Text
@@ -295,10 +298,11 @@ private fun TimelineItem(card: PlanCard, last: Boolean, onClick: () -> Unit) {
             )
             // 점: 80dp 선에서 왼쪽 5dp(.dot left: -5px), 지름 12dp, 흰 3dp 테두리.
             Spacer(Modifier.width(JourneyDimens.TimelineInset - JourneyDimens.TimelineTimeWidth - 5.dp))
+            val ring = JourneyColors.White
             Box(
                 Modifier.size(JourneyDimens.TimelineDot).drawBehind {
                     val r = size.minDimension / 2
-                    drawCircle(Color.White, radius = r + JourneyDimens.TimelineDotRing.toPx())
+                    drawCircle(ring, radius = r + JourneyDimens.TimelineDotRing.toPx())
                     drawCircle(dotColor, radius = r)
                 },
             )

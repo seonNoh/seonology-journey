@@ -122,7 +122,7 @@ fun BottomBar(selected: MainTab, onSelect: (MainTab) -> Unit, onCapture: () -> U
                         .semantics { contentDescription = "즉시 촬영" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.PhotoCamera, contentDescription = null, tint = JourneyColors.White, modifier = Modifier.size(26.dp))
+                    Icon(Icons.Outlined.PhotoCamera, contentDescription = null, tint = JourneyColors.OnPrimary, modifier = Modifier.size(26.dp))
                 }
             }
             BottomItem(MainTab.GALLERY, selected, onSelect)
@@ -214,7 +214,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.titleSmall, color = JourneyColors.White)
+        Text(text, style = MaterialTheme.typography.titleSmall, color = JourneyColors.OnPrimary)
     }
 }
 
@@ -310,7 +310,7 @@ fun JourneySwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolea
             Modifier
                 .padding(start = if (checked) 28.dp else 4.dp, top = 3.dp)
                 .size(24.dp)
-                .background(JourneyColors.White, CircleShape),
+                .background(if (checked) JourneyColors.OnPrimary else JourneyColors.SwitchThumbOff, CircleShape),
         )
     }
 }
@@ -325,7 +325,7 @@ fun Badge(text: String, tone: Tone, modifier: Modifier = Modifier) {
         Tone.ACTIVE -> JourneyColors.Primary to JourneyColors.PrimaryTint
         Tone.SUCCESS -> JourneyColors.Success to JourneyColors.SuccessTint
         Tone.WARNING -> JourneyColors.Warning to JourneyColors.WarningTint
-        Tone.DANGER -> JourneyColors.White to JourneyColors.Danger
+        Tone.DANGER -> JourneyColors.OnPrimary to JourneyColors.Danger
     }
     Text(
         text,

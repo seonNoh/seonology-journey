@@ -255,14 +255,14 @@ private fun BoxScope.PlayBadge(enabled: Boolean = true, onClick: (() -> Unit)? =
             .align(Alignment.Center)
             .size(48.dp)
             .clip(CircleShape)
-            .background(if (enabled) JourneyColors.Text else JourneyColors.Caption)
+            .background(if (enabled) JourneyColors.Scrim else JourneyColors.Caption)
             .then(clickable),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             Icons.Filled.PlayArrow,
             contentDescription = if (onClick != null) "동영상 재생" else null,
-            tint = JourneyColors.White,
+            tint = JourneyColors.OnScrim,
             modifier = Modifier.size(22.dp),
         )
     }

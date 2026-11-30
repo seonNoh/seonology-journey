@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 기기가 다크 모드일 때 시스템 창 바탕. Compose DarkPalette.white(Raycast color-bg)와 같은 값을 쓴다. -->
+<resources>
+    <color name="surface_white">#FF07080A</color>
+</resources>
