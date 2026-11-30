@@ -515,7 +515,6 @@ route('POST', '/api/v1/trips/{tripId}/media:presign', 'presignMediaUpload', (c) 
   const t = trip(c.params.tripId!)
   const b = c.body
   const isVideo = b.media_type === 'video'
-  if (isVideo && !b.poster) throw bad('동영상은 poster가 필요합니다.')
   if (!isVideo && b.poster) throw bad('poster는 동영상에서만 보냅니다.')
   if (b.poster && b.poster.byte_size > 2 * 1024 * 1024) throw bad('poster는 2MiB 이하여야 합니다.')
   const dup = [...store.media.values()].find(
@@ -577,7 +576,8 @@ route('POST', '/api/v1/trips/{tripId}/media:confirm', 'confirmMediaUpload', (c) 
     throw bad('poster_object_key는 동영상에서만 보냅니다.')
   }
   store.pending.delete(b.media_id)
-  const size = p.poster ? null : pngSize(p.bytes)
+  const noThumb = p.mediaType === 'video' && !p.poster
+  const size = p.mediaType === 'video' ? null : pngSize(p.bytes)
   const posterSize = p.poster?.bytes ? imageSize(p.poster.bytes) : null
   const today = dateInTz(new Date(), t.timezone)
   const item = putPhoto(
@@ -589,14 +589,15 @@ route('POST', '/api/v1/trips/{tripId}/media:confirm', 'confirmMediaUpload', (c) 
       sha256_hex: b.sha256_hex,
       mime_type: b.mime_type,
       byte_size: b.byte_size,
-      width_px: posterSize?.w ?? size?.w ?? 1600,
-      height_px: posterSize?.h ?? size?.h ?? 1200,
+      width_px: posterSize?.w ?? size?.w ?? (noThumb ? undefined : 1600),
+      height_px: posterSize?.h ?? size?.h ?? (noThumb ? undefined : 1200),
       taken_at: nowIso(),
       taken_tz: t.timezone,
       ai_status: 'pending',
       original_url: `/files/up-${b.media_id}`,
-      thumb_sm_url: `/files/up-${b.media_id}?s=sm`,
-      thumb_lg_url: `/files/up-${b.media_id}?s=lg`,
+      // 포스터가 없는 동영상은 썸네일이 없다
+      thumb_sm_url: noThumb ? undefined : `/files/up-${b.media_id}?s=sm`,
+      thumb_lg_url: noThumb ? undefined : `/files/up-${b.media_id}?s=lg`,
     },
     0,
   )

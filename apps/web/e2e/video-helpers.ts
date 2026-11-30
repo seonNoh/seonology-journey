@@ -44,6 +44,44 @@ export async function uploadVideo(
   return { poster: poster!, media: media! }
 }
 
+export interface NoPosterResult {
+  poster: undefined
+  media: { size: number; sha256Matches: boolean }
+  /** presign·confirm 요청 본문에 포스터 관련 필드가 있었는지 */
+  sentPoster: boolean
+}
+
+/** 포스터를 만들지 못하는 동영상을 올리고, 포스터 없이 원본만 올라갔는지 돌려준다 */
+export async function uploadVideoWithoutPoster(
+  page: Page,
+  request: APIRequestContext,
+  file: { name: string; mimeType: string; buffer: Buffer },
+): Promise<NoPosterResult> {
+  const id = await ongoingTripId(request)
+  await page.goto(`/trips/${id}/gallery`)
+  await expect(page.getByTestId('photo-item').first()).toBeVisible()
+  const before = (await mockStats(request)).uploads.length
+  const sent: string[] = []
+  page.on('request', (r) => {
+    if (/media:(presign|confirm)$/.test(r.url())) sent.push(r.postData() ?? '')
+  })
+  await page.getByTestId('upload-input').setInputFiles(file)
+  await expect(page.getByTestId('upload-tray')).toContainText('완료', { timeout: 40_000 })
+  const added = (await mockStats(request)).uploads.slice(before)
+  expect(
+    added.find((u) => u.kind === 'poster'),
+    '포스터는 올라가지 않는다',
+  ).toBeUndefined()
+  const media = added.find((u) => u.kind === 'media')
+  expect(media, '원본이 올라가야 한다').toBeTruthy()
+  expect(sent).toHaveLength(2)
+  return {
+    poster: undefined,
+    media: media!,
+    sentPoster: sent.some((b) => b.includes('poster')),
+  }
+}
+
 /** 방금 올린 동영상(`/files/up-` 썸네일)에 재생 표시가 있고 눌러서 재생되는지 */
 export async function expectUploadedVideoPlays(page: Page): Promise<void> {
   const uploaded = page
@@ -55,6 +93,28 @@ export async function expectUploadedVideoPlays(page: Page): Promise<void> {
   const video = page.getByTestId('lightbox-video')
   await expect(video).toBeVisible()
   await expect(video).toHaveAttribute('poster', /\/files\/up-/)
+  await expect
+    .poll(
+      () =>
+        video.evaluate((v: HTMLVideoElement) => ({
+          ok: !v.error && v.readyState >= 2,
+          moved: v.currentTime > 0 || !v.paused || v.ended,
+        })),
+      { timeout: 15_000 },
+    )
+    .toEqual({ ok: true, moved: true })
+}
+
+/** 썸네일이 없는 동영상: 동영상 기호 타일로 보이고, 눌러서 재생된다(포스터 없이 열린다) */
+export async function expectNoThumbVideoPlays(page: Page): Promise<void> {
+  const tiles = page.getByTestId('photo-item').filter({ has: page.getByTestId('video-tile') })
+  await expect(tiles).toHaveCount(1)
+  await expect(tiles.getByTestId('video-badge')).toBeVisible()
+  await expect(tiles.locator('img')).toHaveCount(0)
+  await tiles.locator('button').click()
+  const video = page.getByTestId('lightbox-video')
+  await expect(video).toBeVisible()
+  await expect(video).not.toHaveAttribute('poster', /.+/)
   await expect
     .poll(
       () =>

@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test'
-import { expectContractClean, login, mockStats, ongoingTripId, resetMock, shot } from './helpers'
-import { expectUploadedVideoPlays, POSTER_MAX_BYTES, uploadVideo, videoFile } from './video-helpers'
+import { expectContractClean, login, ongoingTripId, resetMock, shot } from './helpers'
+import {
+  expectNoThumbVideoPlays,
+  expectUploadedVideoPlays,
+  POSTER_MAX_BYTES,
+  uploadVideo,
+  uploadVideoWithoutPoster,
+  videoFile,
+} from './video-helpers'
 
 test.beforeEach(async ({ page, request }) => {
   await resetMock(request)
@@ -130,27 +137,41 @@ test('동영상 업로드: WebP를 만들지 못하는 브라우저는 JPEG 포�
   await expectContractClean(request)
 })
 
-test('동영상 업로드: 디코드할 수 없는 파일은 올리지 않고 이유를 알린다', async ({
+test('동영상 업로드: 포스터를 인코드하지 못하면 포스터 없이 올리고, 동영상 타일을 눌러 재생한다', async ({
+  page,
+  request,
+}, info) => {
+  // WebP도 JPEG도 만들지 못하는 브라우저를 가장한다(toBlob이 null을 돌려준다)
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.toBlob = function (cb) {
+      cb(null)
+    }
+  })
+  const r = await uploadVideoWithoutPoster(page, request, videoFile('clip.webm', 'video/webm'))
+  expect(r.sentPoster).toBe(false)
+  expect(r.media.sha256Matches).toBe(true)
+  // 안내 문구를 내지 않는다
+  await expect(page.getByTestId('toast').filter({ hasText: '미리보기' })).toHaveCount(0)
+  await shot(page, info, 'gallery-video-no-thumb', { fullPage: false })
+  await expectNoThumbVideoPlays(page)
+  await expectContractClean(request)
+})
+
+test('동영상 업로드: 디코드할 수 없는 파일도 막지 않고 포스터 없이 올린다', async ({
   page,
   request,
 }) => {
-  const id = await ongoingTripId(request)
-  await page.goto(`/trips/${id}/gallery`)
-  await expect(page.getByTestId('photo-item').first()).toBeVisible()
-  const before = await mockStats(request)
-  await page.getByTestId('upload-input').setInputFiles({
+  const r = await uploadVideoWithoutPoster(page, request, {
     name: 'broken.mp4',
     mimeType: 'video/mp4',
     buffer: Buffer.from('이것은 동영상이 아닙니다'),
   })
+  expect(r.sentPoster).toBe(false)
+  await expect(page.getByTestId('toast').filter({ hasText: '올릴 수 없습니다' })).toHaveCount(0)
   await expect(
-    page
-      .getByTestId('toast')
-      .filter({ hasText: '미리보기 이미지를 만들 수 없어 올릴 수 없습니다' }),
-  ).toBeVisible({ timeout: 25_000 })
-  const after = await mockStats(request)
-  expect(after.uploads).toHaveLength(before.uploads.length)
-  expect(after.counts.media).toBe(before.counts.media)
+    page.getByTestId('photo-item').filter({ has: page.getByTestId('video-tile') }),
+  ).toHaveCount(1)
+  await expectContractClean(request)
 })
 
 test('갤러리: 동영상 썸네일에 재생 표시가 있고 눌러서 재생한다(시드 동영상)', async ({
