@@ -42,7 +42,14 @@ func (c *conversion) convertMedia(s snapshot, inventory []object) {
 		}
 		m.inventory[id] = o
 	}
-	c.convertRows("media", s.tables["media"], m.mediaRow)
+	reuploads := m.duplicateUploads(s.tables["media"])
+	c.convertRows("media", s.tables["media"], func(r record) error {
+		if reuploads[r.id()] {
+			c.p.exclude("duplicate-media-upload", "media", r)
+			return nil
+		}
+		return m.mediaRow(r)
+	})
 	c.convertRows("receipts", s.tables["receipts"], m.receipt)
 	for _, r := range s.tables["expenses"] {
 		if value := r.text("receiptImage", "receiptS3Key"); value != "" && c.expenses[r.id()] != nil {
@@ -96,6 +103,51 @@ func (c *conversion) convertMedia(s snapshot, inventory []object) {
 		}
 		sources[id] = true
 	}
+}
+
+// duplicateUploads finds legacy media items that upload the same original bytes (same object
+// size and ETag) again to the same trip with the same day, card and expense references.
+// media_items allows one row per trip and SHA-256, so only the earliest upload is migrated.
+// Later uploads stay in the DynamoDB snapshot backup and their objects in the S3 backup prefix.
+func (m *mediaConverter) duplicateUploads(entries []record) map[string]bool {
+	type content struct{ trip, refs, etag string }
+	type upload struct {
+		r    record
+		size int64
+	}
+	kept := make(map[content]upload)
+	later := make(map[string]bool)
+	for _, r := range entries {
+		source, err := m.locate(r.text("s3Key", "fileUrl", "objectKey"))
+		etag := strings.Trim(source.ETag, `"`)
+		if err != nil || etag == "" || r.id() == "" || r.flag("isCover") {
+			continue
+		}
+		refs := strings.Join([]string{
+			r.dayID(), r.text("scheduleId"), r.text("mealId"), r.text("accommodationId"), r.text("expenseId"),
+		}, "\x00")
+		key := content{r.foreign("tripId", "TRIP"), refs, etag}
+		first, seen := kept[key]
+		switch {
+		case !seen:
+			kept[key] = upload{r, source.Size}
+		case first.size != source.Size:
+			continue
+		case uploadedBefore(r, first.r):
+			later[first.r.id()] = true
+			kept[key] = upload{r, source.Size}
+		default:
+			later[r.id()] = true
+		}
+	}
+	return later
+}
+
+func uploadedBefore(a, b record) bool {
+	if ca, cb := a.created(), b.created(); !ca.Equal(cb) {
+		return ca.Before(cb)
+	}
+	return a.id() < b.id()
 }
 
 func (m *mediaConverter) locate(value string) (object, error) {

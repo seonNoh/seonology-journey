@@ -141,6 +141,61 @@ func TestScheduleIdentityTakesPrecedenceOverExpense(t *testing.T) {
 	}
 }
 
+func TestRepeatedUploadKeepsEarliestMedia(t *testing.T) {
+	s, inventory := legacyConflictFixture()
+	s.tables["media"][0]["createdAt"] = "2025-01-02T11:55:14Z"
+	s.tables["media"] = append(s.tables["media"], record{
+		"id": "photo-again", "tripId": "trip", "dayId": "day", "scheduleId": "expense",
+		"s3Key": "again.jpg", "mediaType": "photo", "createdAt": "2025-01-02T14:37:12Z",
+	})
+	inventory[0].ETag = `"same-bytes"`
+	inventory = append(inventory, object{Bucket: mediaBucket, Key: "again.jpg", Size: 5, ETag: `"same-bytes"`})
+	p := convert(s, inventory, nil)
+	if len(p.issues) != 0 {
+		t.Fatalf("unresolved conflicts: %v", p.issues)
+	}
+	if len(p.rows["media_items"]) != 1 || p.rows["expenses"][0]["receipt_media_id"] != p.rows["media_items"][0]["id"] {
+		t.Fatalf("media = %v", p.rows["media_items"])
+	}
+	if c := p.counts["media"]; c.output != 1 || c.excluded != 1 {
+		t.Fatalf("media counts = %+v", c)
+	}
+	var backup bool
+	for _, o := range p.objects {
+		backup = backup || o.key == "_legacy_backup/s3-2026/"+mediaBucket+"/again.jpg"
+	}
+	if !backup {
+		t.Fatal("the later upload's object is not kept in the backup prefix")
+	}
+	var planOut bytes.Buffer
+	if err := printPlan(&planOut, p); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(planOut.Bytes(), []byte("excluded duplicate-media-upload: 1")) ||
+		!bytes.Contains(planOut.Bytes(), []byte("photo-again")) {
+		t.Fatalf("plan output:\n%s", planOut.String())
+	}
+
+	// A different size, card reference or cover flag keeps both items.
+	for name, change := range map[string]func(){
+		"size":  func() { inventory[1].Size = 6 },
+		"card":  func() { s.tables["media"][1]["scheduleId"] = "schedule" },
+		"cover": func() { s.tables["media"][1]["isCover"] = true },
+	} {
+		s, inventory = legacyConflictFixture()
+		inventory[0].ETag = `"same-bytes"`
+		s.tables["media"] = append(s.tables["media"], record{
+			"id": "photo-again", "tripId": "trip", "dayId": "day", "scheduleId": "expense",
+			"s3Key": "again.jpg", "mediaType": "photo",
+		})
+		inventory = append(inventory, object{Bucket: mediaBucket, Key: "again.jpg", Size: 5, ETag: `"same-bytes"`})
+		change()
+		if p := convert(s, inventory, nil); p.counts["media"].excluded != 0 {
+			t.Errorf("%s: excluded = %d", name, p.counts["media"].excluded)
+		}
+	}
+}
+
 func TestVerifySourceCoverageDoesNotCancelTableMismatches(t *testing.T) {
 	s, inventory := legacyConflictFixture()
 	s.tables["shares"] = []record{{"id": "legacy-share"}}
