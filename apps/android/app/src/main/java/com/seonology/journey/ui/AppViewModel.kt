@@ -113,8 +113,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val gallery = _gallery.asStateFlow()
     val cachedGallery = repo.gallery.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private val _here = MutableStateFlow<HereContext?>(null)
-    val here = _here.asStateFlow()
+    private val hereLoader = HereLoader(viewModelScope) { tripId, lat, lng -> container.api.getHereContext(tripId, lat, lng) }
+    val here: StateFlow<HereContext?> = hereLoader.here
 
     private val _expenses = MutableStateFlow<ExpensePage?>(null)
     val expenses = _expenses.asStateFlow()
@@ -156,6 +156,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             selectedTrip.map { it?.id }.distinctUntilChanged().collect { id ->
                 if (previous != null && id != previous && sharing.value) setSharing(false)
                 previous = id
+                // 이전 여정의 현장 브리핑을 지우고 마지막 위치로 새 여정을 바로 다시 조회한다.
+                hereLoader.onTrip(id)
                 if (foreground && id != null) container.realtime.acquire(FOREGROUND_HOLDER, id)
             }
         }
@@ -164,7 +166,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             signedIn.collect { on ->
                 if (!on) {
                     _gallery.value = emptyList()
-                    _here.value = null
+                    hereLoader.clear()
                     _expenses.value = null
                     _checklists.value = emptyList()
                     _calendars.value = emptyList()
@@ -241,10 +243,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun loadHere(lat: Double, lng: Double) = viewModelScope.launch {
-        val tripId = selectedTrip.value?.id ?: return@launch
-        _here.value = runCatching { container.api.getHereContext(tripId, lat, lng) }.getOrNull()
-    }
+    fun loadHere(lat: Double, lng: Double) = hereLoader.onLocated(lat, lng)
 
     fun loadSettings() = viewModelScope.launch {
         val tripId = selectedTrip.value?.id
