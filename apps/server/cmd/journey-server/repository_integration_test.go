@@ -282,7 +282,7 @@ func checkOutbox(t *testing.T, ctx context.Context, stores []*postgres.Store, id
 	go func() {
 		done <- stores[0].WithinTx(ctx, func(ctx context.Context) error {
 			var err error
-			first, err = primary.Claim(ctx, stamp, 10)
+			first, err = primary.Claim(ctx, stamp, ports.OutboxScope{}, 10)
 			close(locked)
 			if err != nil {
 				return err
@@ -298,7 +298,7 @@ func checkOutbox(t *testing.T, ctx context.Context, stores []*postgres.Store, id
 	}
 	// The second worker must claim while the first transaction still holds locks.
 	wait, cancel := context.WithTimeout(ctx, 3*time.Second)
-	second, err := secondary.Claim(wait, stamp, 10)
+	second, err := secondary.Claim(wait, stamp, ports.OutboxScope{}, 10)
 	cancel()
 	close(release)
 	must(t, <-done)
@@ -315,10 +315,25 @@ func checkOutbox(t *testing.T, ctx context.Context, stores []*postgres.Store, id
 		j.Status = domain.OutboxDone
 		must(t, primary.Update(ctx, j))
 	}
-	none, err := primary.Claim(ctx, stamp, 10)
+	none, err := primary.Claim(ctx, stamp, ports.OutboxScope{}, 10)
 	must(t, err)
 	if len(none) != 0 {
 		t.Fatal("completed item reclaimed")
+	}
+	slow := job(100)
+	slow.JobType = "slow"
+	must(t, primary.Enqueue(ctx, slow))
+	must(t, primary.Enqueue(ctx, job(101)))
+	except, err := primary.Claim(ctx, stamp, ports.OutboxScope{Except: []string{"slow"}}, 10)
+	must(t, err)
+	only, err := secondary.Claim(ctx, stamp, ports.OutboxScope{Only: []string{"slow"}}, 10)
+	must(t, err)
+	if len(except) != 1 || except[0].JobType != "test" || len(only) != 1 || only[0].JobType != "slow" {
+		t.Fatalf("scoped claims = %+v / %+v", except, only)
+	}
+	for _, j := range append(except, only...) {
+		j.Status = domain.OutboxDone
+		must(t, primary.Update(ctx, j))
 	}
 	for i := 20; i < 40; i++ {
 		must(t, primary.Enqueue(ctx, job(i)))

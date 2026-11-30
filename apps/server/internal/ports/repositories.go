@@ -135,12 +135,18 @@ type ProviderCacheRepository interface {
 	Upsert(ctx context.Context, entry domain.ProviderCache) error
 }
 
+// OutboxScope는 한 번의 Claim이 가져올 작업 유형이다. Only가 비어 있으면 Except를 뺀 모든 유형을 가져온다.
+type OutboxScope struct {
+	Only   []string
+	Except []string
+}
+
 // OutboxRepository는 트랜잭션 아웃박스의 작업과 시도 상태를 관리한다.
 type OutboxRepository interface {
 	// Enqueue는 현재 트랜잭션에 작업을 적재한다.
 	Enqueue(ctx context.Context, job domain.OutboxJob) error
-	// Claim은 실행 가능한 항목을 잠그고 중복 실행을 막도록 처리 상태를 변경한다.
-	Claim(ctx context.Context, now time.Time, limit int) ([]domain.OutboxJob, error)
+	// Claim은 범위에 드는 실행 가능한 항목을 잠그고 중복 실행을 막도록 처리 상태를 변경한다.
+	Claim(ctx context.Context, now time.Time, scope OutboxScope, limit int) ([]domain.OutboxJob, error)
 	// Update는 작업 상태와 시도·재시도 정보를 저장한다.
 	Update(ctx context.Context, job domain.OutboxJob) error
 }

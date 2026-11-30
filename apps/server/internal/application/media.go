@@ -20,7 +20,9 @@ import (
 )
 
 const signedURLTTL = 15 * time.Minute
-const mediaAnalysisJob = "media.analyze"
+
+// MediaAnalysisJob은 사진 AI 분석 작업 유형이다. ui-embed가 한 번에 1장만 계산하므로 작업 처리기에서 1건씩 처리한다.
+const MediaAnalysisJob = "media.analyze"
 const mediaDeleteJob = "media.delete_objects"
 const quickTimeMIME = "video/quicktime"
 
@@ -315,7 +317,7 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 		}
 		if media.MediaType == domain.MediaPhoto {
 			key := media.ID.String()
-			if err := s.enqueue(ctx, &tripID, mediaAnalysisJob, &key, media.ID); err != nil {
+			if err := s.enqueue(ctx, &tripID, MediaAnalysisJob, &key, media.ID); err != nil {
 				return err
 			}
 		}

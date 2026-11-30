@@ -119,7 +119,7 @@ func (r Outbox) Enqueue(ctx context.Context, j domain.OutboxJob) error {
 		ON CONFLICT (dedup_key) DO NOTHING`, j.ID, j.JobType, j.DedupKey, j.Payload, j.Status, j.Attempts, j.MaxAttempts, j.NextRunAt, j.LastError, j.CreatedAt, j.UpdatedAt, j.TripID)
 }
 
-func (r Outbox) Claim(ctx context.Context, now time.Time, limit int) ([]domain.OutboxJob, error) {
+func (r Outbox) Claim(ctx context.Context, now time.Time, scope ports.OutboxScope, limit int) ([]domain.OutboxJob, error) {
 	if limit < 1 || limit > 10 {
 		return nil, domain.ErrValidation
 	}
@@ -140,6 +140,8 @@ func (r Outbox) Claim(ctx context.Context, now time.Time, limit int) ([]domain.O
 		)
 	), selected AS (
 		SELECT id FROM outbox_jobs candidate WHERE attempts<max_attempts AND
+			(cardinality($3::text[])=0 OR candidate.job_type=ANY($3::text[])) AND
+			NOT candidate.job_type=ANY($4::text[]) AND
 			NOT (candidate.job_type='media.analyze' AND EXISTS (
 				SELECT 1 FROM outbox_jobs exif
 				WHERE exif.dedup_key='media.extract_exif:' || (candidate.payload#>>'{}')
@@ -151,7 +153,15 @@ func (r Outbox) Claim(ctx context.Context, now time.Time, limit int) ([]domain.O
 		UPDATE outbox_jobs SET status='running',attempts=attempts+1,updated_at=$1
 		WHERE id IN (SELECT id FROM selected) RETURNING `+outboxColumns+`
 	)
-	SELECT `+outboxColumns+` FROM claimed`, now, limit)
+	SELECT `+outboxColumns+` FROM claimed`, now, limit, nonNil(scope.Only), nonNil(scope.Except))
+}
+
+// nonNil은 nil 슬라이스가 NULL 배열로 전달되어 범위 조건이 거짓이 되지 않게 빈 배열로 바꾼다.
+func nonNil(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
 }
 
 func (r Outbox) Update(ctx context.Context, j domain.OutboxJob) error {

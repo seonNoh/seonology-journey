@@ -23,7 +23,7 @@ func (s *Service) Jobs() map[string]func(context.Context, domain.OutboxJob) erro
 		calendarFinishJob:    s.runCalendarFinish,
 		mediaExtractExifJob:  s.runExtractExif,
 		contextPushJob:       s.runContextPush,
-		mediaAnalysisJob:     s.runAnalysis,
+		MediaAnalysisJob:     s.runAnalysis,
 		mediaDeleteJob:       s.runDelete,
 		curationJob:          s.runCuration,
 		curationPollJob:      s.runCurationPoll,

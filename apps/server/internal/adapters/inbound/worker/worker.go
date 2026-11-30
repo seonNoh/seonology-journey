@@ -18,13 +18,25 @@ type Worker struct {
 	Handlers map[string]Handler
 	Log      *slog.Logger
 	Defer    func(context.Context, domain.OutboxJob, time.Time) error
+	// Serial은 유형마다 별도 루프에서 한 번에 1건씩 처리하는 작업 유형이다.
+	// 느린 외부 서비스를 부르는 작업이 다른 작업을 붙잡지 않고, 그 서비스에 요청을 한꺼번에 보내지 않게 한다.
+	Serial []string
 }
 
 func (w Worker) Run(ctx context.Context) {
+	var loops sync.WaitGroup
+	loops.Go(func() { w.loop(ctx, ports.OutboxScope{Except: w.Serial}, 10) })
+	for _, kind := range w.Serial {
+		loops.Go(func() { w.loop(ctx, ports.OutboxScope{Only: []string{kind}}, 1) })
+	}
+	loops.Wait()
+}
+
+func (w Worker) loop(ctx context.Context, scope ports.OutboxScope, limit int) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		w.poll(ctx)
+		w.poll(ctx, scope, limit)
 		select {
 		case <-ctx.Done():
 			return
@@ -33,8 +45,8 @@ func (w Worker) Run(ctx context.Context) {
 	}
 }
 
-func (w Worker) poll(ctx context.Context) {
-	jobs, err := w.Outbox.Claim(ctx, time.Now().UTC(), 10)
+func (w Worker) poll(ctx context.Context, scope ports.OutboxScope, limit int) {
+	jobs, err := w.Outbox.Claim(ctx, time.Now().UTC(), scope, limit)
 	if err != nil {
 		if ctx.Err() == nil {
 			w.Log.Error("outbox claim failed")

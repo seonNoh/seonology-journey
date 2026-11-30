@@ -61,7 +61,7 @@ func (s *Service) runExtractExif(ctx context.Context, job domain.OutboxJob) erro
 			return err
 		}
 		key := id.String()
-		return s.enqueue(ctx, &tripID, mediaAnalysisJob, &key, id)
+		return s.enqueue(ctx, &tripID, MediaAnalysisJob, &key, id)
 	})
 }
 
