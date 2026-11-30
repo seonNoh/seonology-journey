@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 런처 아이콘 바탕: 기본 지면 #ffffff(Hopper color-white). -->
-    <color name="ic_launcher_background">#FFFFFFFF</color>
+    <!-- 런처 아이콘 바탕: 설계서 8.2 활성 배경 #e7f8ff. -->
+    <color name="ic_launcher_background">#FFE7F8FF</color>
 </resources>
