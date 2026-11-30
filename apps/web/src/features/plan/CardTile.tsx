@@ -13,6 +13,8 @@ import { Badge } from '@/components/ui'
 import { Icon } from '@/components/Icon'
 import { CATEGORY_DOT_CLASS, isOdptCard } from '@/lib/cardMeta'
 import { formatTime } from '@/lib/format'
+import { mapsTravelMode } from '@/lib/mapsUrl'
+import { GoogleTransitLink } from './GoogleTransitLink'
 import { OdptNotice } from './OdptNotice'
 
 const statusTone = {
@@ -100,8 +102,9 @@ export function CardTile({ card, onOpen, draggable = true, showTime = true }: Ca
     disabled: !draggable,
   })
   const odpt = isOdptCard(card)
-  const delay =
-    card.category === 'transit' ? (card.details as TransitDetails).delay_status : undefined
+  const transit = card.category === 'transit' ? (card.details as TransitDetails) : undefined
+  const delay = transit?.delay_status
+  const mapsMode = transit ? mapsTravelMode(transit.mode) : null
   const time =
     showTime && card.start_at
       ? `${formatTime(card.start_at, card.timezone)}${card.end_at ? `–${formatTime(card.end_at, card.timezone)}` : ''}`
@@ -142,6 +145,16 @@ export function CardTile({ card, onOpen, draggable = true, showTime = true }: Ca
           </p>
         ) : null}
       </button>
+      {mapsMode && transit?.dep_station && transit.arr_station ? (
+        <div className="px-4 pb-4">
+          <GoogleTransitLink
+            origin={transit.dep_station}
+            destination={transit.arr_station}
+            travelmode={mapsMode}
+            testId="card-google-maps"
+          />
+        </div>
+      ) : null}
       {odpt ? (
         <div className="px-4 pb-4">
           <OdptNotice card={card} />

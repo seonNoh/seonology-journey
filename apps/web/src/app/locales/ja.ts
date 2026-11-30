@@ -315,6 +315,8 @@ export const ja: Translation = {
     added: '交通カードを追加しました。',
     minutes: '{{count}} 分',
     transfers: '乗換 {{count}} 回',
+    openGoogleMaps: 'Google マップで経路を開く',
+    japanGoogleMaps: '日本の公共交通の経路は Google マップで確認します。',
   },
   lodging: {
     title: '宿泊の検索',

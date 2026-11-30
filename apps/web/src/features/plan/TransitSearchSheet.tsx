@@ -10,6 +10,7 @@ import { errorText, useErrorReporter } from '@/hooks/useErrorReporter'
 import { defaultAlarmMinutes } from '@/lib/cardMeta'
 import { formatMoney, formatTime, zonedLocalToIso } from '@/lib/format'
 import { loadAlarmDefaults } from '@/features/settings/alarmDefaults'
+import { GoogleTransitLink } from './GoogleTransitLink'
 import { StationField } from './StationField'
 import { transitCardFromRoute } from './searchCards'
 
@@ -38,6 +39,17 @@ export function TransitSearchSheet({ open, onClose, trip, days, defaultDayId }: 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const tz = trip.timezone
+  // 일본 대중교통 경로는 Google 경로 API가 돌려주지 않아 서버 검색 대신 Google 지도로 연다.
+  const japan = country === 'JP'
+
+  const selectCountry = (c: CountryCode) => {
+    if (c === country) return
+    setCountry(c)
+    setOrigin(null)
+    setDest(null)
+    setRoutes(null)
+    setError(null)
+  }
 
   const search = async () => {
     if (!origin?.geom || !dest?.geom) {
@@ -101,7 +113,7 @@ export function TransitSearchSheet({ open, onClose, trip, days, defaultDayId }: 
             <Pill
               key={c}
               active={country === c}
-              onClick={() => setCountry(c)}
+              onClick={() => selectCountry(c)}
               data-testid={`transit-country-${c}`}
             >
               {t(`country.${c}`)}
@@ -124,7 +136,17 @@ export function TransitSearchSheet({ open, onClose, trip, days, defaultDayId }: 
             onChange={setDest}
           />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        {japan ? (
+          <div className="flex flex-col items-start gap-2" data-testid="transit-japan">
+            <p className="text-sub text-gray-80">{t('transit.japanGoogleMaps')}</p>
+            {origin && dest ? (
+              <GoogleTransitLink origin={origin} destination={dest} testId="transit-google-maps" />
+            ) : (
+              <p className="text-sub text-gray-80">{t('transit.needStations')}</p>
+            )}
+          </div>
+        ) : null}
+        <div className={`grid gap-3 sm:grid-cols-2 ${japan ? 'hidden' : ''}`}>
           <Field label={t('transit.departure')} htmlFor="transit-departure">
             <Input
               id="transit-departure"
@@ -144,15 +166,17 @@ export function TransitSearchSheet({ open, onClose, trip, days, defaultDayId }: 
             </Select>
           </Field>
         </div>
-        <Button
-          variant="primary"
-          size="lg"
-          onClick={search}
-          disabled={busy}
-          data-testid="transit-run"
-        >
-          {busy ? t('common.searching') : t('transit.searchRoute')}
-        </Button>
+        {japan ? null : (
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={search}
+            disabled={busy}
+            data-testid="transit-run"
+          >
+            {busy ? t('common.searching') : t('transit.searchRoute')}
+          </Button>
+        )}
         {error ? (
           <p
             role="alert"

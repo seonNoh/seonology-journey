@@ -93,6 +93,13 @@ test('카드 편집 시트와 추가 메뉴, 바우처 업로드', async ({ page
 test('교통 경로 검색과 교통 카드로 추가, 숙소·장소 검색', async ({ page, request }, info) => {
   const id = await ongoingTripId(request)
   await page.goto(`/trips/${id}`)
+  // 항공편 교통 카드에는 Google 지도 길찾기를 붙이지 않는다.
+  await expect(
+    page
+      .getByTestId('card-tile')
+      .filter({ hasText: '인천 → 하네다' })
+      .getByTestId('card-google-maps'),
+  ).toHaveCount(0)
   await page.getByTestId('add-card').click()
   await page.getByTestId('add-transit-search').click()
   await expect(page.getByTestId('transit-sheet')).toBeVisible()
@@ -100,13 +107,29 @@ test('교통 경로 검색과 교통 카드로 추가, 숙소·장소 검색', a
   await page.getByTestId('station-option').first().click()
   await page.getByTestId('transit-dest').fill('하코네')
   await page.getByTestId('station-option').first().click()
+  // 일본 대중교통은 서버 검색 없이 Google 지도 길찾기로 연다.
+  await expect(page.getByTestId('transit-run')).toHaveCount(0)
+  await expect(page.getByTestId('transit-google-maps')).toHaveAttribute(
+    'href',
+    'https://www.google.com/maps/dir/?api=1&origin=35.6896%2C139.7006&destination=35.2326%2C139.1074&travelmode=transit',
+  )
+  await shot(page, info, 'transit-search-japan')
+
+  await page.getByTestId('transit-country-KR').click()
+  await expect(page.getByTestId('transit-google-maps')).toHaveCount(0)
+  await page.getByTestId('transit-origin').fill('서울')
+  await page.getByTestId('station-option').first().click()
+  await page.getByTestId('transit-dest').fill('강남')
+  await page.getByTestId('station-option').first().click()
   await page.getByTestId('transit-run').click()
   await expect(page.getByTestId('route-result')).toHaveCount(2)
   await shot(page, info, 'transit-search')
   const before = await page.getByTestId('card-tile').count()
+  const links = await page.getByTestId('card-google-maps').count()
   await page.getByTestId('route-add').first().click()
   await expect(page.getByTestId('transit-sheet')).toBeHidden()
   await expect(page.getByTestId('card-tile')).toHaveCount(before + 1)
+  await expect(page.getByTestId('card-google-maps')).toHaveCount(links + 1)
 
   await page.getByTestId('add-card').click()
   await page.getByTestId('add-lodging-search').click()

@@ -313,6 +313,8 @@ export const ko = {
     added: '교통 카드를 추가했습니다.',
     minutes: '{{count}}분',
     transfers: '환승 {{count}}회',
+    openGoogleMaps: 'Google 지도에서 경로 열기',
+    japanGoogleMaps: '일본 대중교통 경로는 Google 지도에서 확인합니다.',
   },
   lodging: {
     title: '숙소 검색',

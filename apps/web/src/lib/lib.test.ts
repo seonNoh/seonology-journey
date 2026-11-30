@@ -7,6 +7,7 @@ import {
   isValidTimeZone,
   zonedLocalToIso,
 } from './format'
+import { googleDirectionsUrl, mapsTravelMode } from './mapsUrl'
 import { decodePolyline, encodePolyline } from './polyline'
 import { sha256Hex } from './sha256'
 
@@ -61,5 +62,43 @@ describe('sha256', () => {
     expect(await sha256Hex(new Blob(['abc']))).toBe(
       'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     )
+  })
+})
+
+describe('googleDirectionsUrl', () => {
+  it('좌표가 있으면 좌표로, 없으면 역 이름으로 대중교통 길찾기 주소를 만든다', () => {
+    expect(
+      googleDirectionsUrl(
+        { name: '東京', geom: { lat: 35.681236, lng: 139.767125 } },
+        { name: '新宿', geom: { lat: 35.690921, lng: 139.700258 } },
+      ),
+    ).toBe(
+      'https://www.google.com/maps/dir/?api=1&origin=35.681236%2C139.767125&destination=35.690921%2C139.700258&travelmode=transit',
+    )
+    expect(googleDirectionsUrl('東京駅', '京都駅')).toBe(
+      'https://www.google.com/maps/dir/?api=1&origin=%E6%9D%B1%E4%BA%AC%E9%A7%85&destination=%E4%BA%AC%E9%83%BD%E9%A7%85&travelmode=transit',
+    )
+    expect(googleDirectionsUrl({ name: '서울역' }, '강남 역')).toBe(
+      'https://www.google.com/maps/dir/?api=1&origin=%EC%84%9C%EC%9A%B8%EC%97%AD&destination=%EA%B0%95%EB%82%A8+%EC%97%AD&travelmode=transit',
+    )
+  })
+
+  it('출발지나 도착지가 비면 주소를 만들지 않는다', () => {
+    expect(googleDirectionsUrl(' ', '新宿')).toBeNull()
+    expect(googleDirectionsUrl({ name: '' }, '新宿')).toBeNull()
+  })
+
+  it('도보·자동차 길찾기 주소를 만든다', () => {
+    expect(googleDirectionsUrl('新宿', '渋谷', 'walking')).toContain('&travelmode=walking')
+    expect(googleDirectionsUrl('新宿', '渋谷', 'driving')).toContain('&travelmode=driving')
+  })
+
+  it('교통 카드의 이동 수단을 travelmode로 바꾸고, 항공편은 제외한다', () => {
+    expect(mapsTravelMode('shinkansen')).toBe('transit')
+    expect(mapsTravelMode('bus')).toBe('transit')
+    expect(mapsTravelMode(undefined)).toBe('transit')
+    expect(mapsTravelMode('taxi')).toBe('driving')
+    expect(mapsTravelMode('walk')).toBe('walking')
+    expect(mapsTravelMode('flight')).toBeNull()
   })
 })
