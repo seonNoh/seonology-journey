@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.HorizontalDivider
@@ -45,6 +47,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.seonology.journey.api.model.MediaItem
+import com.seonology.journey.api.model.MediaType
 import com.seonology.journey.api.model.Trip
 import com.seonology.journey.api.model.TripDay
 import com.seonology.journey.data.LocalMedia
@@ -215,21 +218,45 @@ private fun sectionsFor(
     return items.sortedBy { it.takenAt ?: it.createdAt }.groupBy(key).toList()
 }
 
-/** 원본 비율 무테두리 사진과 아래 캡션(분류·제목·시각). */
+/** 포스터를 만들지 못해 썸네일이 없는 동영상. 갤러리 타일과 라이트박스에서 동영상 기호 타일로 보인다. */
+private fun MediaItem.isVideoWithoutThumb() = mediaType == MediaType.VIDEO && thumbLgUrl == null && thumbSmUrl == null
+
+/**
+ * 동영상 기호 타일: 4:3 회색(gray-10) 바탕 가운데 48dp 검정 원과 흰 재생 기호(22dp).
+ * 웹 PhotoGrid 의 video-tile·video-badge 와 같은 값이다.
+ */
+@Composable
+private fun VideoSymbolTile(modifier: Modifier = Modifier) {
+    Box(
+        modifier.fillMaxWidth().aspectRatio(4f / 3f).background(JourneyColors.Gray10),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(48.dp).background(JourneyColors.Text, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = "동영상", tint = JourneyColors.White, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+/** 원본 비율 무테두리 사진과 아래 캡션(분류·제목·시각). 썸네일이 없는 동영상은 동영상 기호 타일로 보인다. */
 @Composable
 private fun PhotoTile(item: MediaItem, modifier: Modifier, onClick: () -> Unit) {
     val ratio = if ((item.widthPx ?: 0) > 0 && (item.heightPx ?: 0) > 0) item.widthPx!!.toFloat() / item.heightPx!! else 1f
+    val video = item.mediaType == MediaType.VIDEO
     Column(modifier.clickable(onClick = onClick).padding(bottom = JourneyDimens.Space24)) {
-        AsyncImage(
-            model = item.thumbLgUrl ?: item.thumbSmUrl,
-            contentDescription = item.aiCaption,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(ratio).background(JourneyColors.Gray05),
-        )
+        if (item.isVideoWithoutThumb()) {
+            VideoSymbolTile()
+        } else {
+            AsyncImage(
+                model = item.thumbLgUrl ?: item.thumbSmUrl,
+                contentDescription = item.aiCaption,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().aspectRatio(ratio).background(JourneyColors.Gray05),
+            )
+        }
         Spacer(Modifier.height(JourneyDimens.Space8))
         sceneLabel(item.aiScene?.value)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = JourneyColors.TextBody) }
         Text(
-            item.aiCaption ?: item.placeLabel ?: "사진",
+            item.aiCaption ?: item.placeLabel ?: if (video) "동영상" else "사진",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = JourneyColors.Text,
@@ -249,14 +276,18 @@ private fun Lightbox(item: MediaItem, onDismiss: () -> Unit) {
             Modifier.fillMaxSize().background(JourneyColors.White).clickable(onClick = onDismiss),
             verticalArrangement = Arrangement.Center,
         ) {
-            AsyncImage(
-                model = item.thumbLgUrl ?: item.originalUrl ?: item.thumbSmUrl,
-                contentDescription = item.aiCaption,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-            )
+            if (item.isVideoWithoutThumb()) {
+                VideoSymbolTile()
+            } else {
+                AsyncImage(
+                    model = item.thumbLgUrl ?: item.originalUrl ?: item.thumbSmUrl,
+                    contentDescription = item.aiCaption,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                )
+            }
             Column(Modifier.padding(JourneyDimens.Gutter)) {
-                Text(item.aiCaption ?: "사진", style = MaterialTheme.typography.titleSmall, color = JourneyColors.Text)
+                Text(item.aiCaption ?: if (item.mediaType == MediaType.VIDEO) "동영상" else "사진", style = MaterialTheme.typography.titleSmall, color = JourneyColors.Text)
                 Text(
                     listOfNotNull(item.placeLabel, item.aiTags.takeIf { it.isNotEmpty() }?.joinToString(" ")).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,

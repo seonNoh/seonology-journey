@@ -255,7 +255,13 @@ def dist(a, b):
     return 2 * r * math.asin(math.sqrt(h))
 
 
-def here_context(lat, lng):
+HERE_DELAY = {}  # 여정 ID → 현장 브리핑 응답 지연(초). /mock/here-delay 로 바꾼다.
+
+
+def here_context(lat, lng, trip_id=TRIP_ID):
+    if trip_id != TRIP_ID:
+        # 다른 여정에는 카드 좌표가 없어 주변 카드·다음 출발이 없다(여정 전환 확인용).
+        return {"nearby_cards": []}
     nearby = []
     for c in CARDS:
         if c["geom"] and c["category"] in ("visit_candidate", "schedule", "dining"):
@@ -359,6 +365,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, LAST_AUTHORIZE)
         if path == "/mock/log":
             return self.send_json(200, LOG[-200:])
+        if path == "/mock/here-delay":  # ?trip=<id>&sec=<n>: 그 여정의 현장 브리핑 응답을 늦춘다
+            HERE_DELAY[q["trip"][0]] = float(q.get("sec", ["0"])[0])
+            return self.send_json(200, HERE_DELAY)
         if path == "/mock/alert":  # 열린 WebSocket 에 context.alert 를 보낸다(type=nearby|departure)
             kind = q.get("type", ["nearby"])[0]
             if kind == "departure":
@@ -456,7 +465,12 @@ class Handler(BaseHTTPRequestHandler):
             log(f"HIGHLIGHTS trip={parts[3]} n={len(items)}")
             return self.send_json(200, items)
         if len(parts) == 6 and parts[4] == "context" and parts[5] == "here":
-            return self.send_json(200, here_context(float(q["lat"][0]), float(q["lng"][0])))
+            delay = HERE_DELAY.get(parts[3], 0)
+            log(f"HERE trip={parts[3]} delay={delay}s start")
+            if delay:
+                time.sleep(delay)
+            log(f"HERE trip={parts[3]} done")
+            return self.send_json(200, here_context(float(q["lat"][0]), float(q["lng"][0]), parts[3]))
         if path == "/api/v1/media":
             items = MEDIA
             if "tripId" in q:
@@ -536,15 +550,18 @@ class Handler(BaseHTTPRequestHandler):
             mid = uid(6000 + len(MEDIA))
             video = body["media_type"] == "video"
             poster = body.get("poster")
-            if video and not poster:
-                return self.error(400, "VALIDATION_FAILED", "동영상은 poster 가 필요하다")
+            if poster and not video:
+                return self.error(400, "VALIDATION_FAILED", "poster 는 동영상에서만 보낸다")
             if poster and (poster["mime_type"] not in ("image/webp", "image/jpeg") or not 1 <= poster["byte_size"] <= 2097152):
                 return self.error(400, "VALIDATION_FAILED", "poster 형식")
             ext = "mp4" if video else "jpg"
             key = f"trips/{trip_id}/{mid}.{ext}"
             upload = {"media_id": mid, "object_key": key, "upload_url": f"{PUBLIC}/r2/{key}",
                       "headers": {"Content-Type": body["mime_type"]}, "expires_at": iso(datetime.now(JST) + timedelta(minutes=10))}
-            if video:
+            if video and not poster:
+                # 포스터는 선택 값: 기기가 프레임을 얻지 못하면 poster 없이 presign 한다.
+                log("PRESIGN video poster=none")
+            if video and poster:
                 pkey = f"trips/{trip_id}/{mid}.poster.webp"
                 upload["poster_upload"] = {"object_key": pkey, "upload_url": f"{PUBLIC}/r2/{pkey}",
                                            "headers": {"Content-Type": poster["mime_type"]},
@@ -558,17 +575,26 @@ class Handler(BaseHTTPRequestHandler):
             data = UPLOADED[body["object_key"]]
             ok = hashlib.sha256(data).hexdigest() == body["sha256_hex"]
             pkey = body.get("poster_object_key")
-            if body["media_type"] == "video":
-                if not pkey or pkey not in UPLOADED:
+            if body["media_type"] != "video" and pkey:
+                return self.error(400, "VALIDATION_FAILED", "poster_object_key 는 동영상에서만 보낸다")
+            if body["media_type"] == "video" and pkey:
+                if pkey not in UPLOADED:
                     log(f"CONFIRM video rejected poster_object_key={pkey}")
-                    return self.error(400, "VALIDATION_FAILED", "poster_object_key 누락 또는 미업로드")
+                    return self.error(400, "VALIDATION_FAILED", "poster_object_key 미업로드")
                 poster = UPLOADED[pkey]
                 log(f"CONFIRM poster key={pkey} bytes={len(poster)} riff_webp={poster[:4] == b'RIFF' and poster[8:12] == b'WEBP'}")
+            elif body["media_type"] == "video":
+                log("CONFIRM video poster=none")
             log(f"CONFIRM key={body['object_key']} sha_match={ok} bytes={len(data)}")
             item = media_item(len(MEDIA) + 100, 1, 1600, 1200, "scenery", "도쿄", "방금 올린 사진", trip_id)
             item.update({"id": body["media_id"], "sha256_hex": body["sha256_hex"], "mime_type": body["mime_type"],
                          "byte_size": body["byte_size"], "ai_status": "pending", "ai_caption": None,
                          "media_type": body["media_type"]})
+            if body["media_type"] == "video":
+                # 포스터가 있으면 그 WebP 를 썸네일로, 없으면 썸네일 없이 돌려준다(앱은 동영상 기호 타일로 보인다).
+                thumb = f"{PUBLIC}/r2/{pkey}" if pkey else None
+                item.update({"original_url": f"{PUBLIC}/r2/{body['object_key']}", "thumb_sm_url": thumb,
+                             "thumb_lg_url": thumb, "ai_scene": None})
             MEDIA.append(item)
             return self.send_json(200, item)
         if path == "/api/v1/trips":

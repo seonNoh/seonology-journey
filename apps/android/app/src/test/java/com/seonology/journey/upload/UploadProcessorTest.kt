@@ -24,6 +24,7 @@ class UploadProcessorTest {
     private var presignReturnsExisting = false
     private var presignStatus = 200
     private var posterPutStatus = 200
+    private var presignOmitsPosterUpload = false
 
     @TempDir
     lateinit var dir: File
@@ -55,7 +56,7 @@ class UploadProcessorTest {
                     path.endsWith("/media:presign") -> when {
                         presignStatus != 200 -> MockResponse().setResponseCode(presignStatus)
                         presignReturnsExisting -> MockResponse().setBody("""{"media":${mediaJson.format("a".repeat(64))}}""")
-                        request.body.clone().readUtf8().contains("\"poster\"") -> MockResponse().setBody(
+                        !presignOmitsPosterUpload && request.body.clone().readUtf8().contains("\"poster\"") -> MockResponse().setBody(
                             """{"upload":{"media_id":"m-vid","object_key":"trips/t/m-vid.mp4",
                             "upload_url":"${server.url("/r2/put")}","headers":{"Content-Type":"video/mp4"},
                             "expires_at":"2026-12-01T00:10:00Z",
@@ -88,14 +89,40 @@ class UploadProcessorTest {
         posters,
     )
 
-    /** 호출 횟수를 세고 고정 바이트를 포스터로 쓰는 가짜 생성기. */
-    private class CountingPoster(private val ok: Boolean = true) : PosterMaker {
+    /** 호출 횟수를 세고 고정 바이트를 포스터로 쓰는 가짜 생성기. [results] 를 주면 시도마다 그 순서로 성공·실패한다. */
+    private class CountingPoster(private val ok: Boolean = true, private val results: List<Boolean>? = null) : PosterMaker {
         var calls = 0
         override fun make(video: File, target: File): Boolean {
+            val made = results?.getOrNull(calls) ?: ok
             calls++
-            if (ok) target.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46, 9, 9))
-            return ok
+            if (made) target.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46, 9, 9))
+            return made
         }
+    }
+
+    /** WebP 품질을 모두 낮춰도 2MiB 를 넘긴 경우: 파일은 남겼지만 제한을 넘는다. */
+    private class OversizePoster : PosterMaker {
+        override fun make(video: File, target: File): Boolean {
+            target.writeBytes(ByteArray((UploadProcessor.MAX_POSTER_BYTES + 1).toInt()))
+            return true
+        }
+    }
+
+    /** poster 없이 presign·PUT·confirm 했는지 본다. */
+    private fun assertUploadedWithoutPoster(store: MemoryStore, file: File) {
+        assertEquals(
+            listOf("/api/v1/trips/t/media:presign", "/r2/put", "/api/v1/trips/t/media:confirm"),
+            requests.map { it.path },
+        )
+        val presign = requests[0].body.readUtf8()
+        assert(presign.contains(""""media_type":"video"""")) { presign }
+        assert(!presign.contains("poster")) { presign }
+        assertEquals(64L, requests[1].bodySize)
+        val confirm = requests[2].body.readUtf8()
+        assert(!confirm.contains("poster_object_key")) { confirm }
+        assertEquals(UploadState.DONE, store.items["v1"]!!.state)
+        assertEquals("m-new", store.items["v1"]!!.mediaId)
+        assertEquals(false, UploadProcessor.posterFile(store.items["v1"]!!, file).exists())
     }
 
     private fun video(id: String, file: File) = entity(id, file).copy(mimeType = "video/mp4", mediaType = "video")
@@ -224,12 +251,72 @@ class UploadProcessorTest {
     }
 
     @Test
-    fun `포스터를 만들지 못한 동영상은 서버에 묻지 않고 실패로 둔다`() = runTest {
+    fun `프레임을 얻지 못한 동영상은 poster 없이 presign 하고 confirm 한다`() = runTest {
         val file = photo("v.mp4", ByteArray(64) { it.toByte() })
         val store = MemoryStore().apply { save(video("v1", file)) }
-        processor(store, CountingPoster(ok = false)).processAll()
-        assertEquals(emptyList<String>(), requests.map { it.path })
-        assertEquals(UploadState.FAILED, store.items["v1"]!!.state)
+        val posters = CountingPoster(ok = false)
+        assertEquals(UploadOutcome.DONE, processor(store, posters).processAll())
+        assertUploadedWithoutPoster(store, file)
+        assertEquals(1, posters.calls)
+    }
+
+    @Test
+    fun `포스터가 2MiB 를 넘으면 poster 없이 올리고 큰 포스터 파일은 지운다`() = runTest {
+        val file = photo("v.mp4", ByteArray(64) { it.toByte() })
+        val store = MemoryStore().apply { save(video("v1", file)) }
+        assertEquals(UploadOutcome.DONE, processor(store, OversizePoster()).processAll())
+        assertUploadedWithoutPoster(store, file)
+    }
+
+    @Test
+    fun `대기열 재시도에서도 포스터를 다시 만들어 보고 못 만들면 poster 없이 올린다`() = runTest {
+        val file = photo("v.mp4", ByteArray(64) { it.toByte() })
+        val store = MemoryStore().apply { save(video("v1", file)) }
+        val posters = CountingPoster(ok = false)
+        presignStatus = 503
+        assertEquals(UploadOutcome.RETRY, processor(store, posters).processAll())
+        assertEquals(UploadState.QUEUED, store.items["v1"]!!.state)
+        assert(!requests[0].body.readUtf8().contains("poster"))
+
+        presignStatus = 200
+        requests.clear()
+        assertEquals(UploadOutcome.DONE, processor(store, posters).processAll())
+        assertUploadedWithoutPoster(store, file)
+        assertEquals(2, posters.calls)
+    }
+
+    @Test
+    fun `재시도에서 포스터를 만들면 그때는 포스터와 함께 올린다`() = runTest {
+        val file = photo("v.mp4", ByteArray(64) { it.toByte() })
+        val store = MemoryStore().apply { save(video("v1", file)) }
+        val posters = CountingPoster(results = listOf(false, true))
+        presignStatus = 503
+        assertEquals(UploadOutcome.RETRY, processor(store, posters).processAll())
+
+        presignStatus = 200
+        requests.clear()
+        assertEquals(UploadOutcome.DONE, processor(store, posters).processAll())
+        assertEquals(
+            listOf("/api/v1/trips/t/media:presign", "/r2/poster", "/r2/put", "/api/v1/trips/t/media:confirm"),
+            requests.map { it.path },
+        )
+        assert(requests[3].body.readUtf8().contains(""""poster_object_key":"trips/t/m-vid.poster.webp""""))
+    }
+
+    @Test
+    fun `포스터를 알렸는데 poster_upload 가 없으면 poster 없이 confirm 한다`() = runTest {
+        presignOmitsPosterUpload = true
+        val file = photo("v.mp4", ByteArray(64) { it.toByte() })
+        val store = MemoryStore().apply { save(video("v1", file)) }
+        assertEquals(UploadOutcome.DONE, processor(store, CountingPoster()).processAll())
+        assertEquals(
+            listOf("/api/v1/trips/t/media:presign", "/r2/put", "/api/v1/trips/t/media:confirm"),
+            requests.map { it.path },
+        )
+        assert(requests[0].body.readUtf8().contains(""""poster":{"""))
+        assert(!requests[2].body.readUtf8().contains("poster_object_key"))
+        assertEquals(UploadState.DONE, store.items["v1"]!!.state)
+        assertEquals(false, UploadProcessor.posterFile(store.items["v1"]!!, file).exists())
     }
 
     @Test

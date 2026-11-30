@@ -37,8 +37,9 @@ fun interface PosterMaker {
  * - 서버가 presign 에서 기존 항목을 돌려주면(중복) PUT·confirm 없이 끝낸다.
  * - 네트워크·5xx 오류는 항목을 대기열에 남기고 RETRY 를 돌려줘 WorkManager 가 다시 시도하게 한다.
  * - 4xx 오류는 다시 보내도 같으므로 실패로 표시한다.
- * - 동영상은 기기가 만든 첫 프레임 포스터를 presign `poster` 로 알리고 `poster_upload` 로 올린 뒤
- *   confirm 에 `poster_object_key` 를 보낸다. 포스터 파일은 항목 ID 로 정한 경로에 두어 재시도 때 다시 쓴다.
+ * - 동영상 포스터는 선택 값이다. 기기가 첫 프레임 포스터를 만들면 presign `poster` 로 알리고 `poster_upload` 로
+ *   올린 뒤 confirm 에 `poster_object_key` 를 보낸다. 프레임을 얻지 못하거나 WebP 2MiB 제한을 맞추지 못하면
+ *   업로드를 막지 않고 poster 없이 presign·confirm 한다. 포스터 파일은 항목 ID 로 정한 경로에 두어 재시도 때 다시 쓴다.
  */
 class UploadProcessor(
     private val store: UploadStore,
@@ -74,14 +75,8 @@ class UploadProcessor(
         }
 
         val mediaType = MediaType.decode(item.mediaType) ?: MediaType.PHOTO
-        val poster = if (mediaType == MediaType.VIDEO) {
-            preparePoster(item, file) ?: run {
-                store.save(item.copy(state = UploadState.FAILED, lastError = "동영상 포스터를 만들지 못했습니다"))
-                return UploadOutcome.DONE
-            }
-        } else {
-            null
-        }
+        // 재시도 때도 같은 규칙: 포스터를 다시 만들어 보고, 못 만들면 poster 없이 올린다.
+        val poster = if (mediaType == MediaType.VIDEO) preparePoster(item, file) else null
         return try {
             val presign = api.presignMediaUpload(
                 item.tripId,
@@ -99,11 +94,8 @@ class UploadProcessor(
                 }
                 is PresignUploadResponse.Upload -> {
                     val upload = presign.upload
-                    val posterUpload = upload.posterUpload
-                    if (poster != null && posterUpload == null) {
-                        store.save(item.copy(state = UploadState.FAILED, lastError = "presign 응답에 poster_upload 가 없습니다"))
-                        return UploadOutcome.DONE
-                    }
+                    // 포스터를 알렸는데 서버가 poster_upload 를 주지 않으면 poster 없이 이어 간다.
+                    val posterUpload = upload.posterUpload?.takeIf { poster != null }
                     if (poster != null && posterUpload != null) {
                         put(posterUpload.uploadUrl, posterUpload.headers, poster, POSTER_MIME)
                     }
@@ -147,13 +139,18 @@ class UploadProcessor(
         }
     }
 
-    /** 앞선 시도에서 만든 포스터가 있으면 다시 쓰고, 없으면 새로 만든다. */
+    /**
+     * 앞선 시도에서 만든 포스터가 있으면 다시 쓰고, 없으면 새로 만든다.
+     * 프레임을 얻지 못했거나 2MiB 를 넘으면 남은 파일을 지우고 null 을 돌려줘 poster 없이 올리게 한다.
+     */
     private fun preparePoster(item: UploadEntity, video: File): File? {
         val target = posterFile(item, video)
         if (target.exists() && target.length() in 1..MAX_POSTER_BYTES) return target
         target.delete()
         val made = runCatching { posters.make(video, target) }.getOrDefault(false)
-        return target.takeIf { made && it.exists() && it.length() in 1..MAX_POSTER_BYTES }
+        if (made && target.exists() && target.length() in 1..MAX_POSTER_BYTES) return target
+        target.delete()
+        return null
     }
 
     private suspend fun handleHttp(item: UploadEntity, code: Int): UploadOutcome =
