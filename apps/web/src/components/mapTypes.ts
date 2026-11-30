@@ -1,6 +1,13 @@
 import type { CSSProperties } from 'react'
 import type { LngLat } from '@/lib/polyline'
 
+/**
+ * 좌표가 있는 카드가 하나도 없을 때 지도가 보여 줄 기본 위치다.
+ * 北海道札幌市中央区南六条西十三丁目4番32号 (국토지리원 주소 검색 결과)
+ */
+export const DEFAULT_MAP_CENTER = { lat: 43.051487, lng: 141.338181 } as const
+export const DEFAULT_MAP_ZOOM = 14
+
 export interface MapMarker {
   id: string
   lng: number

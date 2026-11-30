@@ -3,7 +3,14 @@ import { AdvancedMarker, APIProvider, Map, useMap } from '@vis.gl/react-google-m
 import { useTranslation } from 'react-i18next'
 import { env } from '@/lib/env'
 import { COLOR_PRIMARY } from '@/lib/cardMeta'
-import { markerStyle, type MapLine, type MapMarker, type MapProps } from './mapTypes'
+import {
+  DEFAULT_MAP_CENTER,
+  DEFAULT_MAP_ZOOM,
+  markerStyle,
+  type MapLine,
+  type MapMarker,
+  type MapProps,
+} from './mapTypes'
 
 /** 일반 Google 지도 위에 경로선(파란 3px)과 카드 마커를 그린다. 표시 규칙은 MapLibre 때와 같다. */
 function Overlay({
@@ -37,6 +44,10 @@ function Overlay({
       google.maps.event.addListenerOnce(map, 'idle', () => {
         if ((map.getZoom() ?? 0) > 15) map.setZoom(15)
       })
+    } else {
+      // 좌표가 있는 카드가 없으면(일자 필터로 비게 된 경우 포함) 기본 위치로 돌아간다
+      map.setCenter(DEFAULT_MAP_CENTER)
+      map.setZoom(DEFAULT_MAP_ZOOM)
     }
     return () => polylines.forEach((p) => p.setMap(null))
   }, [map, markers, lines])
@@ -86,8 +97,8 @@ export default function GoogleMapView({
       <APIProvider apiKey={env.googleMapsApiKey} language={i18n.language}>
         <Map
           mapId={env.googleMapsMapId}
-          defaultCenter={{ lat: 36, lng: 137 }}
-          defaultZoom={4}
+          defaultCenter={DEFAULT_MAP_CENTER}
+          defaultZoom={DEFAULT_MAP_ZOOM}
           gestureHandling="cooperative"
           disableDefaultUI
           zoomControl
