@@ -62,6 +62,7 @@ import com.seonology.journey.api.model.TripDay
 import com.seonology.journey.api.model.TripStatus
 import com.seonology.journey.api.poly.CardDetails
 import com.seonology.journey.data.LocalMedia
+import com.seonology.journey.domain.GoogleMapsLinks
 import com.seonology.journey.domain.TimeText
 import com.seonology.journey.domain.label
 import com.seonology.journey.ui.NewTrip
@@ -391,6 +392,13 @@ private fun CardSheet(card: PlanCard, days: List<TripDay>, vouchers: List<LocalM
                 )
             }
             detailRows(card).forEach { (k, v) -> ListRow(title = v, subtitle = k) }
+            (card.details as? CardDetails.Transit)?.value?.let { GoogleMapsLinks.forTransit(it) }?.let { url ->
+                ListRow(
+                    title = "Google 지도에서 경로 열기",
+                    subtitle = "Google 지도 앱이 없으면 브라우저로 엽니다",
+                    onClick = { openExternalUrl(context, url) },
+                )
+            }
             card.notes?.let { ListRow(title = it, subtitle = "메모") }
             vouchers.forEach { voucher ->
                 ListRow(
@@ -463,6 +471,11 @@ fun openLocalFile(context: android.content.Context, path: String, mime: String) 
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(path))
     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching { context.startActivity(intent) }
+}
+
+/** 외부 주소를 기기의 기본 앱(Google 지도 주소면 Google 지도 앱)으로 연다. */
+fun openExternalUrl(context: android.content.Context, url: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
 }
 
 /** 국가 코드 표시 이름(웹 locales country.* 와 같은 말). */
