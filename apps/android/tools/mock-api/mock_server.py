@@ -255,6 +255,34 @@ def dist(a, b):
     return 2 * r * math.asin(math.sqrt(h))
 
 
+MEDIA_TTL = [900]  # /r2/ 주소 서명 유효 시간(초). 서버 signedURLTTL(15분)과 같다. /mock/media-ttl 로 바꾼다.
+R2_TYPES = {"mp4": "video/mp4", "webp": "image/webp", "jpg": "image/jpeg", "png": "image/png"}
+
+
+def sign_url(url):
+    """/r2/ 주소에 R2 서명 URL 과 같은 X-Amz-Date·X-Amz-Expires 쿼리를 붙인다(응답할 때마다 새로 서명)."""
+    if not url or "/r2/" not in url:
+        return url
+    now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return (f"{url.split('?')[0]}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date={now}"
+            f"&X-Amz-Expires={int(MEDIA_TTL[0])}&X-Amz-SignedHeaders=host&X-Amz-Signature=mock")
+
+
+def signed_media(m):
+    out = dict(m)
+    for k in ("original_url", "thumb_sm_url", "thumb_lg_url"):
+        out[k] = sign_url(m.get(k))
+    return out
+
+
+def r2_expired(q):
+    """서명 쿼리가 있고 만료됐으면 True. 실제 R2 처럼 만료 주소는 403 으로 막는다."""
+    if "X-Amz-Date" not in q or "X-Amz-Expires" not in q:
+        return False
+    signed_at = datetime.strptime(q["X-Amz-Date"][0], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) > signed_at + timedelta(seconds=int(q["X-Amz-Expires"][0]))
+
+
 HERE_DELAY = {}  # 여정 ID → 현장 브리핑 응답 지연(초). /mock/here-delay 로 바꾼다.
 
 
@@ -365,6 +393,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, LAST_AUTHORIZE)
         if path == "/mock/log":
             return self.send_json(200, LOG[-200:])
+        if path == "/mock/media-ttl":  # ?sec=<n>: /r2/ 주소 서명 유효 시간
+            MEDIA_TTL[0] = float(q.get("sec", ["900"])[0])
+            return self.send_json(200, {"ttl": MEDIA_TTL[0]})
         if path == "/mock/here-delay":  # ?trip=<id>&sec=<n>: 그 여정의 현장 브리핑 응답을 늦춘다
             HERE_DELAY[q["trip"][0]] = float(q.get("sec", ["0"])[0])
             return self.send_json(200, HERE_DELAY)
@@ -428,11 +459,39 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError:
                     pass
             return self.send_json(200, {"sent": sent, "battery": "battery_pct" in loc})
-        if path.startswith("/r2/"):  # 올라온 객체를 내려받는다(포스터 크기 확인용)
-            data = UPLOADED.get(path[len("/r2/"):])
+        if path.startswith("/r2/"):  # 올라온 객체를 내려받는다(포스터·외부 플레이어 재생)
+            key = path[len("/r2/"):]
+            data = UPLOADED.get(key)
             if data is None:
                 return self.send_bytes(404, b"", "text/plain")
-            return self.send_bytes(200, data, "application/octet-stream")
+            if r2_expired(q):
+                log(f"R2 GET expired key={key}")
+                return self.send_bytes(403, b"expired", "text/plain")
+            ctype = R2_TYPES.get(key.rsplit(".", 1)[-1], "application/octet-stream")
+            rng = self.headers.get("Range", "")
+            if rng.startswith("bytes="):
+                a, _, b = rng[len("bytes="):].partition("-")
+                start = int(a or 0)
+                end = min(int(b) if b else len(data) - 1, len(data) - 1)
+                chunk = data[start:end + 1]
+                log(f"R2 GET key={key} range={start}-{end} ua={self.headers.get('User-Agent', '')[:40]}")
+                self.send_response(206)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+                self.send_header("Content-Length", str(len(chunk)))
+                self.end_headers()
+                self.wfile.write(chunk)
+                return
+            log(f"R2 GET key={key} bytes={len(data)} ua={self.headers.get('User-Agent', '')[:40]}")
+            # R2 처럼 범위 요청을 받는다고 알린다. 이 헤더가 없으면 Photos 가 첫 응답 뒤 재생을 멈춘다.
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if path.startswith("/files/"):
             name = path.rsplit("/", 1)[-1]
             if name in FILES:
@@ -475,8 +534,11 @@ class Handler(BaseHTTPRequestHandler):
             items = MEDIA
             if "tripId" in q:
                 items = [m for m in items if m["trip_id"] == q["tripId"][0]]
+            if "dayId" in q:
+                items = [m for m in items if m["day_id"] == q["dayId"][0]]
             if "mediaType" in q:
                 items = [m for m in items if m["media_type"] == q["mediaType"][0]]
+                log(f"LIST media type={q['mediaType'][0]} dayId={q.get('dayId', ['-'])[0]} n={len(items)}")
             else:
                 items = [m for m in items if m["media_type"] != "voucher"]
             if "scene" in q:
@@ -486,7 +548,7 @@ class Handler(BaseHTTPRequestHandler):
                 items = [m for m in items if any(w in " ".join([m.get("ai_caption") or "", m.get("place_label") or ""] + m["ai_tags"]) for w in words)]
             if q.get("favorite", [""])[0] == "true":
                 items = [m for m in items if m["is_favorite"]]
-            return self.send_json(200, {"items": items, "nextCursor": None})
+            return self.send_json(200, {"items": [signed_media(m) for m in items], "nextCursor": None})
         if len(parts) == 5 and parts[4] == "expenses":
             totals = {"JPY": sum(e["amount"] for e in EXPENSES if e["currency"] == "JPY"),
                       "KRW": sum(e["amount"] for e in EXPENSES if e["currency"] == "KRW")}
@@ -596,7 +658,7 @@ class Handler(BaseHTTPRequestHandler):
                 item.update({"original_url": f"{PUBLIC}/r2/{body['object_key']}", "thumb_sm_url": thumb,
                              "thumb_lg_url": thumb, "ai_scene": None})
             MEDIA.append(item)
-            return self.send_json(200, item)
+            return self.send_json(200, signed_media(item))
         if path == "/api/v1/trips":
             countries = body.get("countries") or []
             if any(c not in ("KR", "JP", "OTHER") for c in countries):
