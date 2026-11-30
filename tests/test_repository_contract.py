@@ -137,7 +137,6 @@ class RepositoryContractTest(unittest.TestCase):
             "https://gitea.com/actions/checkout@v4",
             "git.seonology.com/seonology/seonology-journey-api",
             "git.seonology.com/seonology/seonology-journey-back",
-            "git.seonology.com/seonology/seonology-journey-web",
             "linux/amd64,linux/arm64",
             "secrets.PACKAGE_USER",
             "secrets.PACKAGE_TOKEN",
@@ -147,7 +146,11 @@ class RepositoryContractTest(unittest.TestCase):
             self.assertNotIn(forbidden, joined)
         self.assertNotIn("matrix:", bodies["images.yml"])
         self.assertIn("for spec in", bodies["images.yml"])
-        self.assertEqual(3, bodies["images.yml"].count("git.seonology.com/seonology/seonology-journey-"))
+        self.assertEqual(2, bodies["images.yml"].count("git.seonology.com/seonology/seonology-journey-"))
+        # v3 서버·웹 이미지는 v* 태그의 image.yml이 버전 태그로만 만든다.
+        for image in ("seonology-journey-server", "seonology-journey-web"):
+            self.assertIn(f'image="$REGISTRY/seonology/{image}:$VERSION"', bodies["image.yml"])
+        self.assertNotIn(":latest", bodies["image.yml"])
         self.assertIn("fetch-depth: 0", bodies["ci.yml"])
 
     def test_policy_for_new_migration_files(self) -> None:

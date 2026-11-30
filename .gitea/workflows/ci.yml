@@ -58,5 +58,5 @@ jobs:
             pnpm install --frozen-lockfile
             pnpm --filter @seonology/journey-web typecheck
             pnpm --filter @seonology/journey-web test
-            pnpm --filter @seonology/journey-web build
+            VITE_MAP_PROVIDER=mock pnpm --filter @seonology/journey-web build
           '
