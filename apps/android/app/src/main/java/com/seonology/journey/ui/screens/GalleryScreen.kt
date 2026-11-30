@@ -1,10 +1,16 @@
 package com.seonology.journey.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,11 +38,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 import com.seonology.journey.api.model.MediaItem
 import com.seonology.journey.api.model.MediaType
 import com.seonology.journey.api.model.Trip
@@ -90,6 +101,7 @@ fun GalleryScreen(
     uploads: List<UploadEntity>,
     onLoad: (GalleryScope, GalleryAxis, GalleryFilter) -> Unit,
     onRetryUploads: () -> Unit,
+    resolveVideoUrl: suspend (MediaItem) -> String?,
     modifier: Modifier = Modifier,
 ) {
     var archive by rememberSaveable { mutableStateOf(false) }
@@ -195,7 +207,7 @@ fun GalleryScreen(
             item { Spacer(Modifier.height(JourneyDimens.Space48)) }
         }
     }
-    lightbox?.let { Lightbox(it) { lightbox = null } }
+    lightbox?.let { Lightbox(it, resolveVideoUrl) { lightbox = null } }
 }
 
 private fun sectionsFor(
@@ -221,37 +233,62 @@ private fun sectionsFor(
 /** 포스터를 만들지 못해 썸네일이 없는 동영상. 갤러리 타일과 라이트박스에서 동영상 기호 타일로 보인다. */
 private fun MediaItem.isVideoWithoutThumb() = mediaType == MediaType.VIDEO && thumbLgUrl == null && thumbSmUrl == null
 
-/**
- * 동영상 기호 타일: 4:3 회색(gray-10) 바탕 가운데 48dp 검정 원과 흰 재생 기호(22dp).
- * 웹 PhotoGrid 의 video-tile·video-badge 와 같은 값이다.
- */
+/** 동영상 기호 타일: 4:3 회색(gray-10) 바탕. 재생 원은 [PlayBadge] 로 겹친다(웹 PhotoGrid 의 video-tile). */
 @Composable
 private fun VideoSymbolTile(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().aspectRatio(4f / 3f).background(JourneyColors.Gray10))
+}
+
+/**
+ * 재생 원: 48dp gray-100 원 가운데 22dp 흰 재생 기호(웹 PhotoGrid 의 video-badge).
+ * [onClick] 이 있으면 누를 수 있는 단추가 되고, [enabled] 가 false 면 회색으로 흐리고 누를 수 없다.
+ */
+@Composable
+private fun BoxScope.PlayBadge(enabled: Boolean = true, onClick: (() -> Unit)? = null) {
+    val clickable = if (onClick != null && enabled) {
+        Modifier.clickable(onClickLabel = "동영상 재생", role = Role.Button, onClick = onClick)
+    } else {
+        Modifier
+    }
     Box(
-        modifier.fillMaxWidth().aspectRatio(4f / 3f).background(JourneyColors.Gray10),
+        Modifier
+            .align(Alignment.Center)
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(if (enabled) JourneyColors.Text else JourneyColors.Caption)
+            .then(clickable),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(48.dp).background(JourneyColors.Text, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = "동영상", tint = JourneyColors.White, modifier = Modifier.size(22.dp))
-        }
+        Icon(
+            Icons.Filled.PlayArrow,
+            contentDescription = if (onClick != null) "동영상 재생" else null,
+            tint = JourneyColors.White,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
-/** 원본 비율 무테두리 사진과 아래 캡션(분류·제목·시각). 썸네일이 없는 동영상은 동영상 기호 타일로 보인다. */
+/**
+ * 원본 비율 무테두리 사진과 아래 캡션(분류·제목·시각).
+ * 동영상은 썸네일(없으면 동영상 기호 타일) 가운데에 재생 원을 겹친다.
+ */
 @Composable
 private fun PhotoTile(item: MediaItem, modifier: Modifier, onClick: () -> Unit) {
     val ratio = if ((item.widthPx ?: 0) > 0 && (item.heightPx ?: 0) > 0) item.widthPx!!.toFloat() / item.heightPx!! else 1f
     val video = item.mediaType == MediaType.VIDEO
     Column(modifier.clickable(onClick = onClick).padding(bottom = JourneyDimens.Space24)) {
-        if (item.isVideoWithoutThumb()) {
-            VideoSymbolTile()
-        } else {
-            AsyncImage(
-                model = item.thumbLgUrl ?: item.thumbSmUrl,
-                contentDescription = item.aiCaption,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(ratio).background(JourneyColors.Gray05),
-            )
+        Box {
+            if (item.isVideoWithoutThumb()) {
+                VideoSymbolTile()
+            } else {
+                AsyncImage(
+                    model = item.thumbLgUrl ?: item.thumbSmUrl,
+                    contentDescription = item.aiCaption,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(ratio).background(JourneyColors.Gray05),
+                )
+            }
+            if (video) PlayBadge()
         }
         Spacer(Modifier.height(JourneyDimens.Space8))
         sceneLabel(item.aiScene?.value)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = JourneyColors.TextBody) }
@@ -269,15 +306,46 @@ private fun PhotoTile(item: MediaItem, modifier: Modifier, onClick: () -> Unit) 
     }
 }
 
+/**
+ * 라이트박스. 배경을 누르면 닫힌다.
+ * 동영상은 포스터(없으면 동영상 기호 타일) 위 재생 원을 눌렀을 때만 원본을 외부 앱으로 연다.
+ */
 @Composable
-private fun Lightbox(item: MediaItem, onDismiss: () -> Unit) {
+private fun Lightbox(item: MediaItem, resolveVideoUrl: suspend (MediaItem) -> String?, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var opening by remember { mutableStateOf(false) }
+    val video = item.mediaType == MediaType.VIDEO
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.fillMaxSize().background(JourneyColors.White).clickable(onClick = onDismiss),
             verticalArrangement = Arrangement.Center,
         ) {
-            if (item.isVideoWithoutThumb()) {
-                VideoSymbolTile()
+            if (video) {
+                Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    if (item.isVideoWithoutThumb()) {
+                        VideoSymbolTile()
+                    } else {
+                        AsyncImage(
+                            model = item.thumbLgUrl ?: item.thumbSmUrl,
+                            contentDescription = item.aiCaption,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    PlayBadge(enabled = !item.originalUrl.isNullOrBlank() && !opening) {
+                        opening = true
+                        scope.launch {
+                            val url = resolveVideoUrl(item)
+                            opening = false
+                            if (url == null) {
+                                Toast.makeText(context, "동영상 주소를 받지 못했습니다", Toast.LENGTH_SHORT).show()
+                            } else {
+                                openVideo(context, url, item.mimeType)
+                            }
+                        }
+                    }
+                }
             } else {
                 AsyncImage(
                     model = item.thumbLgUrl ?: item.originalUrl ?: item.thumbSmUrl,
@@ -287,7 +355,7 @@ private fun Lightbox(item: MediaItem, onDismiss: () -> Unit) {
                 )
             }
             Column(Modifier.padding(JourneyDimens.Gutter)) {
-                Text(item.aiCaption ?: if (item.mediaType == MediaType.VIDEO) "동영상" else "사진", style = MaterialTheme.typography.titleSmall, color = JourneyColors.Text)
+                Text(item.aiCaption ?: if (video) "동영상" else "사진", style = MaterialTheme.typography.titleSmall, color = JourneyColors.Text)
                 Text(
                     listOfNotNull(item.placeLabel, item.aiTags.takeIf { it.isNotEmpty() }?.joinToString(" ")).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
@@ -295,6 +363,17 @@ private fun Lightbox(item: MediaItem, onDismiss: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** 원본 주소를 동영상 MIME 으로 외부 앱에 넘긴다. 받을 앱이 없으면 짧게 안내한다. */
+private fun openVideo(context: Context, url: String, mime: String) {
+    val type = mime.takeIf { it.startsWith("video/") } ?: "video/*"
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), type)
+    try {
+        context.startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, "동영상을 재생할 앱이 없습니다", Toast.LENGTH_SHORT).show()
     }
 }
 

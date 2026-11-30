@@ -160,7 +160,7 @@ private fun MainRoute(vm: AppViewModel, tabRequest: TabRequest?) {
                 MainTab.GALLERY -> {
                     val gallery by vm.gallery.collectAsState()
                     val uploads by vm.uploads.collectAsState()
-                    GalleryScreen(trip, trips, days, gallery, uploads, vm::loadGallery, vm::retryUploads)
+                    GalleryScreen(trip, trips, days, gallery, uploads, vm::loadGallery, vm::retryUploads, vm::playableVideoUrl)
                 }
                 MainTab.SETTINGS -> {
                     val me by vm.me.collectAsState()

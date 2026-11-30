@@ -78,6 +78,7 @@ interface JourneyApi {
     @GET("api/v1/media")
     suspend fun listMedia(
         @Query("tripId") tripId: String? = null,
+        @Query("dayId") dayId: String? = null,
         @Query("mediaType") mediaType: String? = null,
         @Query("scene") scene: String? = null,
         @Query("q") q: String? = null,

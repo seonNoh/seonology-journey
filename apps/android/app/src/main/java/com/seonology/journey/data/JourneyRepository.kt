@@ -229,6 +229,16 @@ class JourneyRepository(
         photos.map { LocalMedia(it, null) }
     }
 
+    private val videoSource = VideoSource({ item, cursor ->
+        api.listMedia(tripId = item.tripId, dayId = item.dayId, mediaType = "video", cursor = cursor, limit = 200)
+    })
+
+    /** 외부 플레이어로 열 동영상 원본 주소. 서명 URL 이 만료됐거나 곧 만료되면 목록을 다시 불러 새 주소를 받는다. */
+    suspend fun playableVideoUrl(item: MediaItem): String? = withContext(Dispatchers.IO) {
+        ensureSignedIn()
+        videoSource.playableUrl(item)
+    }
+
     /**
      * 로그아웃 때 기기에 미러링한 여정·카드·사진 목록·바우처·지도 썸네일을 지운다.
      * 아직 올라가지 않은 사진이 사라지지 않도록 업로드 대기열과 그 파일은 남긴다.

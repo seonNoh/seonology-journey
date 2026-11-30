@@ -243,6 +243,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 라이트박스 재생 원이 부른다. 새 주소를 받지 못하면 null. 401 은 API 클라이언트가 단일 종료 처리로 넘긴다. */
+    suspend fun playableVideoUrl(item: com.seonology.journey.api.model.MediaItem): String? = try {
+        repo.playableVideoUrl(item)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
     fun loadHere(lat: Double, lng: Double) = hereLoader.onLocated(lat, lng)
 
     fun loadSettings() = viewModelScope.launch {
