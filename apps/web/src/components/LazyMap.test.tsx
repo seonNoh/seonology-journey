@@ -30,7 +30,10 @@ describe('LazyMap', () => {
         markers={[{ id: 'a', lat: 35, lng: 139, color: '#0e4799', label: '센소지' }]}
       />,
     )
-    expect(await screen.findByRole('button', { name: '센소지' })).toBeInTheDocument()
+    // 시험용 지도는 지연 로딩되며, CI 실행기에서는 첫 로딩이 기본 대기 시간(1초)을 넘을 수 있다.
+    expect(
+      await screen.findByRole('button', { name: '센소지' }, { timeout: 5000 }),
+    ).toBeInTheDocument()
     expect(screen.getByTestId('map')).toHaveAttribute('data-provider', 'mock')
   })
 })
