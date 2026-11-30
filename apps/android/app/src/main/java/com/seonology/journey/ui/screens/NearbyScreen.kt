@@ -51,6 +51,7 @@ import com.seonology.journey.domain.NearbyLocal
 import com.seonology.journey.domain.TimeText
 import com.seonology.journey.location.LocationGuide
 import com.seonology.journey.location.LocationPermissions
+import com.seonology.journey.ui.MapDefaults
 import com.seonology.journey.ui.components.Badge
 import com.seonology.journey.ui.components.JourneySwitch
 import com.seonology.journey.ui.components.ListRow
@@ -218,7 +219,7 @@ private fun MapArea(
     Box(Modifier.fillMaxWidth().height(280.dp).background(JourneyColors.Gray05)) {
         when {
             BuildConfig.MAPS_ENABLED && online -> {
-                val center = me ?: points.firstOrNull()?.second ?: LatLng(35.681236, 139.767125)
+                val center = me ?: points.firstOrNull()?.second ?: MapDefaults.Center
                 val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(center, 13f) }
                 var loaded by remember { mutableStateOf(false) }
                 GoogleMap(
