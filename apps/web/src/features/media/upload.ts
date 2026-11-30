@@ -1,7 +1,7 @@
 import { api, ApiError, unwrap } from '@/api/client'
 import type { MediaItem } from '@/api/types'
 import { sha256Hex } from '@/lib/sha256'
-import { makePoster, type Poster } from './poster'
+import { makePoster, PosterError, type Poster } from './poster'
 
 export type UploadStage = 'hash' | 'poster' | 'presign' | 'put' | 'confirm'
 
@@ -31,7 +31,8 @@ async function putObject(
 /**
  * 설계서 6.6 즉시 업로드: SHA-256 계산 → presign → R2 Presigned PUT 직접 업로드 → confirm.
  * 동영상은 첫 프레임 포스터를 먼저 만들어 presign 요청의 `poster`로 알리고, 포스터를 올린 뒤
- * confirm에 `poster_object_key`를 보낸다. R2로 가는 PUT에는 Authorization 헤더를 붙이지 않는다(서명 URL이 인증을 대신한다).
+ * confirm에 `poster_object_key`를 보낸다. 이 브라우저가 포스터를 만들지 못하는 동영상은 막지 않고
+ * `poster` 없이 presign·confirm 한다(썸네일이 없는 동영상으로 저장된다). R2로 가는 PUT에는 Authorization 헤더를 붙이지 않는다(서명 URL이 인증을 대신한다).
  */
 export async function uploadMediaFile(
   tripId: string,
@@ -46,7 +47,12 @@ export async function uploadMediaFile(
   let poster: Poster | null = null
   if (media_type === 'video') {
     onStage?.('poster')
-    poster = await makePoster(file)
+    try {
+      poster = await makePoster(file)
+    } catch (e) {
+      if (!(e instanceof PosterError)) throw e
+      poster = null
+    }
   }
 
   onStage?.('presign')

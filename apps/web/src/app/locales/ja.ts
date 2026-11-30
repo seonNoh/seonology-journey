@@ -360,8 +360,6 @@ export const ja: Translation = {
     button: '写真をアップロード',
     title: 'アップロード',
     noTrip: '写真を追加する旅程を先に開いてください。',
-    posterFailed:
-      'この動画はブラウザでプレビュー画像を作れないため、アップロードできません。別の形式に変換してお試しください。',
     done: '{{count}} 枚をアップロードしました。',
     state: {
       queued: '待機',

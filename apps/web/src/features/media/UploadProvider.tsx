@@ -11,7 +11,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { qk } from '@/api/hooks'
 import { useToast } from '@/components/Toast'
-import { PosterError } from './poster'
 import { uploadMediaFile, type UploadStage } from './upload'
 
 type ItemState = 'queued' | UploadStage | 'done' | 'duplicate' | 'error'
@@ -75,12 +74,7 @@ export function UploadProvider({
             ok++
           } catch (err) {
             patch(e.id, 'error')
-            const reason =
-              err instanceof PosterError
-                ? t('upload.posterFailed')
-                : err instanceof Error
-                  ? err.message
-                  : t('common.error')
+            const reason = err instanceof Error ? err.message : t('common.error')
             notify(`${e.file.name}: ${reason}`, 'error')
           }
         }

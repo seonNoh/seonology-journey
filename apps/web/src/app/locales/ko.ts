@@ -358,8 +358,6 @@ export const ko = {
     button: '사진 올리기',
     title: '업로드',
     noTrip: '사진을 올릴 여정을 먼저 열어 주세요.',
-    posterFailed:
-      '이 동영상은 브라우저에서 미리보기 이미지를 만들 수 없어 올릴 수 없습니다. 다른 형식으로 바꿔 올려 주세요.',
     done: '{{count}}장을 올렸습니다.',
     state: {
       queued: '대기',

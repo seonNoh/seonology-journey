@@ -41,7 +41,12 @@ export function PhotoGrid({ items, onOpen, cardTitle, tz }: Props) {
                   className="w-full bg-gray-05 object-cover"
                 />
               ) : (
-                <span className="block aspect-[4/3] w-full bg-gray-05" aria-hidden />
+                // 썸네일이 없는 동영상은 동영상 기호 타일로 보인다(재생 표시는 아래에 겹친다)
+                <span
+                  className={`block aspect-[4/3] w-full ${m.media_type === 'video' ? 'bg-gray-10' : 'bg-gray-05'}`}
+                  data-testid={m.media_type === 'video' ? 'video-tile' : undefined}
+                  aria-hidden
+                />
               )}
               {m.media_type === 'video' ? (
                 <span
