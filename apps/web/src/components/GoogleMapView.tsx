@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
-import { AdvancedMarker, APIProvider, Map, useMap } from '@vis.gl/react-google-maps'
+import { AdvancedMarker, APIProvider, ColorScheme, Map, useMap } from '@vis.gl/react-google-maps'
 import { useTranslation } from 'react-i18next'
 import { env } from '@/lib/env'
-import { COLOR_PRIMARY } from '@/lib/cardMeta'
+import { useColorScheme } from '@/app/theme'
+import { COLOR_PRIMARY, resolveColor } from '@/lib/cardMeta'
 import {
   DEFAULT_MAP_CENTER,
   DEFAULT_MAP_ZOOM,
@@ -30,7 +31,7 @@ function Overlay({
           new google.maps.Polyline({
             map,
             path: l.coords.map(([lng, lat]) => ({ lat, lng })),
-            strokeColor: COLOR_PRIMARY,
+            strokeColor: resolveColor(COLOR_PRIMARY),
             strokeWeight: 3,
             strokeOpacity: 1,
           }),
@@ -84,6 +85,7 @@ export default function GoogleMapView({
   ariaLabel,
 }: MapProps) {
   const { i18n } = useTranslation()
+  const scheme = useColorScheme()
   return (
     <div
       role="region"
@@ -97,6 +99,8 @@ export default function GoogleMapView({
       <APIProvider apiKey={env.googleMapsApiKey} language={i18n.language}>
         <Map
           mapId={env.googleMapsMapId}
+          // 다크 모드에서는 지도도 어둡게 그린다. 값이 바뀌면 라이브러리가 지도를 새로 만든다.
+          colorScheme={scheme === 'dark' ? ColorScheme.DARK : ColorScheme.LIGHT}
           defaultCenter={DEFAULT_MAP_CENTER}
           defaultZoom={DEFAULT_MAP_ZOOM}
           gestureHandling="cooperative"

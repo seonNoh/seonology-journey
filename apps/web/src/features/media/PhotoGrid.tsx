@@ -54,7 +54,7 @@ export function PhotoGrid({ items, onOpen, cardTitle, tz }: Props) {
                   data-testid="video-badge"
                   aria-hidden
                 >
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-[22px] text-white">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-scrim text-[22px] text-on-scrim">
                     <Icon src={playIcon} />
                   </span>
                 </span>

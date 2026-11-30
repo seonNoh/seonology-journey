@@ -97,7 +97,7 @@ export function ChecklistSection({ tripId }: { tripId: string }) {
               >
                 <span
                   aria-hidden
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[12px] ${c.is_checked ? 'border-primary bg-primary text-white' : 'border-caption bg-white'}`}
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[12px] ${c.is_checked ? 'border-primary bg-primary text-on-primary' : 'border-caption bg-white'}`}
                 >
                   {c.is_checked ? <Icon src={checkmark} strokeWidth={48} /> : null}
                 </span>

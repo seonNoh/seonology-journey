@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useTrip, useTrips } from '@/api/hooks'
 import { useAuth } from '@/app/AuthContext'
 import { setLang, type Lang } from '@/app/i18n'
+import { setThemePreference, useThemePreference } from '@/app/theme'
 import { Button, EmptyState, Field, Pill, Select } from '@/components/ui'
 import { HeaderPortal } from '@/components/HeaderSlots'
 import { useActiveTripId } from '@/hooks/useActiveTrip'
@@ -24,6 +25,7 @@ export function SettingsPage() {
   const tripId = sp.get('trip') ?? active
   const trip = useTrip(tripId)
   const lang = (i18n.language === 'ja' ? 'ja' : 'ko') as Lang
+  const theme = useThemePreference()
   const { hash } = useLocation()
 
   // 플랜 화면의 실패 작업 안내에서 들어오면 해당 절로 이동한다
@@ -53,6 +55,25 @@ export function SettingsPage() {
               aria-pressed={lang === l}
             >
               {t(`settings.languages.${l}`)}
+            </Pill>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="sec-theme" className="flex flex-col gap-3">
+        <h2 id="sec-theme" className="text-head font-medium lg:text-h2">
+          {t('settings.theme')}
+        </h2>
+        <div className="flex flex-wrap gap-1" role="group" aria-label={t('settings.theme')}>
+          {(['system', 'light', 'dark'] as const).map((m) => (
+            <Pill
+              key={m}
+              active={theme === m}
+              onClick={() => setThemePreference(m)}
+              data-testid={`theme-${m}`}
+              aria-pressed={theme === m}
+            >
+              {t(`settings.themes.${m}`)}
             </Pill>
           ))}
         </div>

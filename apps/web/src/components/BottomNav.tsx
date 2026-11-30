@@ -61,7 +61,7 @@ export function BottomNav({ tripId }: { tripId: string | undefined }) {
               data-testid="camera-button"
               onClick={openCamera}
               aria-label={t('nav.camera')}
-              className="-mx-1 inline-flex h-[50px] w-[50px] items-center justify-center rounded-full bg-primary text-[26px] text-white active:opacity-80"
+              className="-mx-1 inline-flex h-[50px] w-[50px] items-center justify-center rounded-full bg-primary text-[26px] text-on-primary active:opacity-80"
             >
               <Icon src={cameraOutline} />
             </button>

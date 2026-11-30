@@ -46,7 +46,7 @@ export function markerStyle(m: MapMarker, selected: boolean, primary: string): C
     border: 0,
     padding: 0,
     cursor: 'pointer',
-    color: '#fff',
+    color: 'var(--color-on-primary)',
     font: '500 11px/1 Inter Variable, system-ui, sans-serif',
     display: 'flex',
     alignItems: 'center',

@@ -60,7 +60,7 @@ export function Sheet({ open, title, onClose, children, footer, wide }: SheetPro
   if (!open) return null
   return (
     <div className="fixed inset-0 z-[9999]">
-      <div className="absolute inset-0 bg-gray-100/40" onClick={onClose} aria-hidden />
+      <div className="absolute inset-0 bg-scrim/40" onClick={onClose} aria-hidden />
       <div
         ref={ref}
         role="dialog"

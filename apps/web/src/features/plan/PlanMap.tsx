@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PartnerPresence, PlanCard, TransitDetails } from '@/api/types'
 import { LazyMap, type MapLine, type MapMarker } from '@/components/LazyMap'
-import { CATEGORY_HEX, COLOR_PRIMARY } from '@/lib/cardMeta'
+import { CATEGORY_HEX, COLOR_PARTNER, COLOR_PRIMARY } from '@/lib/cardMeta'
 import { decodePolyline } from '@/lib/polyline'
 import type { Position } from '@/features/guide/useGeolocation'
 
@@ -33,7 +33,7 @@ export function PlanMap({ cards, partner, me, onOpenCard, className = '' }: Prop
         id: 'partner',
         lat: loc.lat,
         lng: loc.lng,
-        color: '#111111',
+        color: COLOR_PARTNER,
         label: partner!.username,
       })
     if (me)

@@ -11,7 +11,7 @@ type Variant = 'primary' | 'outline' | 'subtle' | 'danger' | 'ghost'
 type Size = 'lg' | 'md' | 'sm'
 
 const variantClass: Record<Variant, string> = {
-  primary: 'bg-primary text-white hover:bg-gray-100',
+  primary: 'bg-primary text-on-primary hover:bg-primary-hover',
   outline: 'border border-primary text-primary bg-white hover:bg-primary-tint',
   subtle: 'bg-gray-05 text-gray-100 hover:bg-gray-10 active:bg-gray-20',
   danger: 'border border-danger text-danger bg-white hover:bg-gray-05',

@@ -418,6 +418,8 @@ export const ko = {
     title: '설정·연동',
     language: '언어',
     languages: { ko: '한국어', ja: '日本語' },
+    theme: '화면 모드',
+    themes: { system: '기기 설정', light: '라이트', dark: '다크' },
     trip: '대상 여정',
     noTrip: '여정을 만들면 지출과 체크리스트를 쓸 수 있습니다.',
     account: '계정',

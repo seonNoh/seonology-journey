@@ -45,10 +45,9 @@ export default function MockMap({
             key={l.id}
             points={l.coords.map(([x, y]) => `${sx(x)},${sy(y)}`).join(' ')}
             fill="none"
-            stroke={COLOR_PRIMARY}
             strokeWidth="0.6"
             vectorEffect="non-scaling-stroke"
-            style={{ strokeWidth: 3 }}
+            style={{ stroke: COLOR_PRIMARY, strokeWidth: 3 }}
           />
         ))}
       </svg>

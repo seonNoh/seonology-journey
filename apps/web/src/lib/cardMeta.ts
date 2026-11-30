@@ -9,17 +9,29 @@ export const CATEGORY_DOT_CLASS: Record<CardCategory, string> = {
   etc: 'bg-cat-etc',
 }
 
-/** 지도 마커용 색(토큰 값과 같다) */
+/** 지도 마커용 색. 토큰 변수를 그대로 써서 라이트·다크 값을 따라간다. */
 export const CATEGORY_HEX: Record<CardCategory, string> = {
-  schedule: '#0e4799',
-  transit: '#592bca',
-  lodging: '#085e22',
-  dining: '#744701',
-  visit_candidate: '#6c7c94',
-  etc: '#a1a1a2',
+  schedule: 'var(--color-cat-schedule)',
+  transit: 'var(--color-cat-transit)',
+  lodging: 'var(--color-cat-lodging)',
+  dining: 'var(--color-cat-dining)',
+  visit_candidate: 'var(--color-cat-visit)',
+  etc: 'var(--color-cat-etc)',
 }
 
-export const COLOR_PRIMARY = '#0e4799'
+export const COLOR_PRIMARY = 'var(--color-primary)'
+/** 동행자 위치 마커 색(본문 글자색) */
+export const COLOR_PARTNER = 'var(--color-gray-100)'
+
+/**
+ * var(--x) 를 지금 모드의 실제 색 값으로 바꾼다. 지도 선처럼 CSS 를 거치지 않고
+ * 캔버스에 그리는 곳에서 쓴다.
+ */
+export function resolveColor(color: string): string {
+  const m = /^var\((--[\w-]+)\)$/.exec(color)
+  if (!m || typeof document === 'undefined') return color
+  return getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim() || color
+}
 
 /** 교통 상태가 ODPT에서 온 카드인지. 설계서 6.2: 지연 정보는 OdptRealtimeAdapter(일본)만 제공한다. */
 export function isOdptCard(card: PlanCard): boolean {

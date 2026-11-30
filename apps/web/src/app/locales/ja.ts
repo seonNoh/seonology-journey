@@ -420,6 +420,8 @@ export const ja: Translation = {
     title: '設定・連携',
     language: '言語',
     languages: { ko: '한국어', ja: '日本語' },
+    theme: '表示モード',
+    themes: { system: '端末の設定', light: 'ライト', dark: 'ダーク' },
     trip: '対象の旅程',
     noTrip: '旅程を作ると支出とチェックリストが使えます。',
     account: 'アカウント',

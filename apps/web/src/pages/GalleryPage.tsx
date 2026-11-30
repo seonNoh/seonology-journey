@@ -20,6 +20,7 @@ import { useUpload } from '@/features/media/UploadProvider'
 import { Lightbox } from '@/features/media/Lightbox'
 import { PhotoGrid } from '@/features/media/PhotoGrid'
 import { monthDay, weekdayShort } from '@/lib/format'
+import { COLOR_PRIMARY } from '@/lib/cardMeta'
 
 type Axis = 'day' | 'place' | 'theme' | 'best'
 const AXES: Axis[] = ['day', 'place', 'theme', 'best']
@@ -151,7 +152,7 @@ export function GalleryPage() {
       if (withGeom.length === 0) continue
       const lat = withGeom.reduce((s, m) => s + m.geom!.lat, 0) / withGeom.length
       const lng = withGeom.reduce((s, m) => s + m.geom!.lng, 0) / withGeom.length
-      out.push({ id: g.key, lat, lng, color: '#0e4799', count: g.items.length, label: g.title })
+      out.push({ id: g.key, lat, lng, color: COLOR_PRIMARY, count: g.items.length, label: g.title })
     }
     return out
   }, [axis, groups])

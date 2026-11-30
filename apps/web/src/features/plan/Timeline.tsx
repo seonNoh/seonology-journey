@@ -19,7 +19,7 @@ function TimelineList({ cards, onOpen }: { cards: PlanCard[]; onOpen: (c: PlanCa
           </span>
           <span
             aria-hidden
-            className={`absolute -left-[5px] top-1/2 z-10 -mt-1.5 h-3 w-3 rounded-full shadow-[0_0_0_3px_#fff] ${CATEGORY_DOT_CLASS[c.category]}`}
+            className={`absolute -left-[5px] top-1/2 z-10 -mt-1.5 h-3 w-3 rounded-full shadow-[0_0_0_3px_var(--color-white)] ${CATEGORY_DOT_CLASS[c.category]}`}
           />
           <div className="pl-5">
             <CardTile card={c} onOpen={onOpen} showTime={false} />

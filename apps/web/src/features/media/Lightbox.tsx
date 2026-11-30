@@ -73,13 +73,13 @@ export function Lightbox({ items, index, onIndex, onClose, cardTitle, tz }: Prop
   }
 
   const btn =
-    'flex h-12 w-12 items-center justify-center rounded-full text-[26px] text-white hover:bg-gray-80'
+    'flex h-12 w-12 items-center justify-center rounded-full text-[26px] text-on-scrim hover:bg-scrim-hover'
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={t('gallery.lightbox')}
-      className="fixed inset-0 z-[9999] flex flex-col bg-gray-100 text-white"
+      className="fixed inset-0 z-[9999] flex flex-col bg-scrim text-on-scrim"
       data-testid="lightbox"
     >
       <div className="flex items-center justify-between px-4 pt-[calc(8px+env(safe-area-inset-top))]">
