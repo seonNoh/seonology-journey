@@ -86,7 +86,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 		handlers[kind] = handler
 	}
 	processor := worker.Worker{Outbox: repositories.Outbox, Handlers: handlers, Log: log, Defer: outbox.Defer,
-		Serial: []string{application.MediaAnalysisJob}}
+		Serial: []string{application.MediaAnalysisJob}, Timeouts: map[string]time.Duration{application.MediaAnalysisJob: 100 * time.Second}}
 
 	auth := &api.Authenticator{Issuer: cfg.Issuer, Audience: cfg.Audience, ClientIDs: cfg.ClientIDs, AdminSubs: cfg.AdminSubs, Users: repositories.Users,
 		JWKS: &api.KeySet{URL: cfg.JWKSURL, Client: &http.Client{Timeout: 8 * time.Second}}}

@@ -21,7 +21,12 @@ type Worker struct {
 	// Serial은 유형마다 별도 루프에서 한 번에 1건씩 처리하는 작업 유형이다.
 	// 느린 외부 서비스를 부르는 작업이 다른 작업을 붙잡지 않고, 그 서비스에 요청을 한꺼번에 보내지 않게 한다.
 	Serial []string
+	// Timeouts는 작업 유형별 제한 시간이다. 없으면 defaultTimeout을 쓴다.
+	// 실행 중인 작업은 2분이 지나면 다른 처리기가 다시 가져가므로 2분보다 짧아야 한다.
+	Timeouts map[string]time.Duration
 }
+
+const defaultTimeout = 60 * time.Second
 
 func (w Worker) Run(ctx context.Context) {
 	var loops sync.WaitGroup
@@ -64,7 +69,11 @@ func (w Worker) process(ctx context.Context, job domain.OutboxJob) {
 	handle := w.Handlers[job.JobType]
 	err := domain.ErrProviderUnavailable
 	if handle != nil {
-		request, cancel := context.WithTimeout(ctx, 60*time.Second)
+		timeout := w.Timeouts[job.JobType]
+		if timeout <= 0 {
+			timeout = defaultTimeout
+		}
+		request, cancel := context.WithTimeout(ctx, timeout)
 		err = handle(request, job)
 		cancel()
 	}

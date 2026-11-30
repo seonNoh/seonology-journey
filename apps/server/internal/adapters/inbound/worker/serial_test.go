@@ -118,3 +118,30 @@ func TestSerialJobsRunOneAtATimeWithoutBlockingOthers(t *testing.T) {
 		t.Fatalf("claims = %v", outbox.limits)
 	}
 }
+
+func TestJobTimeoutFollowsJobType(t *testing.T) {
+	outbox := &scopedOutbox{limits: map[string][]int{}, updates: make(chan domain.OutboxJob, 2)}
+	budgets := map[string]time.Duration{}
+	record := func(ctx context.Context, job domain.OutboxJob) error {
+		deadline, ok := ctx.Deadline()
+		if !ok {
+			t.Fatalf("%s has no deadline", job.JobType)
+		}
+		budgets[job.JobType] = time.Until(deadline)
+		return nil
+	}
+	w := Worker{
+		Outbox:   outbox,
+		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Handlers: map[string]Handler{"slow": record, "fast": record},
+		Timeouts: map[string]time.Duration{"slow": 100 * time.Second},
+	}
+	for _, kind := range []string{"slow", "fast"} {
+		w.process(t.Context(), domain.OutboxJob{JobType: kind, Attempts: 1, MaxAttempts: 6})
+		<-outbox.updates
+	}
+	if budgets["slow"] <= 99*time.Second || budgets["slow"] > 100*time.Second ||
+		budgets["fast"] <= 59*time.Second || budgets["fast"] > defaultTimeout {
+		t.Fatalf("budgets = %v", budgets)
+	}
+}
