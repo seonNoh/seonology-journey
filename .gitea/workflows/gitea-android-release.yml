@@ -122,7 +122,98 @@ jobs:
           printf 'tag=%s\nassets=%s\n' "$tag" "$assets" >> "$GITHUB_OUTPUT"
           trap - EXIT
 
+      # Firebase App Distribution 의 internal 테스터 그룹에 APK 를 배포한다.
+      # 실패해도 Gitea 릴리스 파일은 다음 단계에서 올라가고, 실행 결과는 실패로 남는다.
+      - name: Distribute APK to Firebase App Distribution
+        id: firebase
+        shell: bash
+        env:
+          FIREBASE_APP_ID: ${{ secrets.JOURNEY_FIREBASE_APP_ID }}
+          FIREBASE_SA_B64: ${{ secrets.JOURNEY_FIREBASE_SA_B64 }}
+          FIREBASE_GROUP: internal
+          TAG: ${{ steps.build.outputs.tag }}
+          ASSETS: ${{ steps.build.outputs.assets }}
+          RELEASE_URL: ${{ gitea.server_url }}/${{ gitea.repository }}/releases/tag/${{ steps.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in FIREBASE_APP_ID FIREBASE_SA_B64; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Missing Firebase input: $name" >&2
+              exit 1
+            fi
+          done
+          version="${TAG#android-v}"
+          apk="$ASSETS/journey-$version.apk"
+          work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/journey-firebase.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+
+          # 서비스 계정 키로 OAuth 액세스 토큰을 받는다(JWT bearer, cloud-platform 범위).
+          if ! printf '%s' "$FIREBASE_SA_B64" | base64 --decode > "$work/sa.json"; then
+            echo 'Invalid Firebase service account input' >&2
+            exit 1
+          fi
+          unset FIREBASE_SA_B64
+          jq -er .private_key "$work/sa.json" > "$work/key.pem"
+          email="$(jq -er .client_email "$work/sa.json")"
+          rm -f -- "$work/sa.json"
+          b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          now="$(date +%s)"
+          header="$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)"
+          claims="$(jq -cn --arg iss "$email" --argjson iat "$now" --argjson exp "$((now + 3600))" \
+            '{iss: $iss, scope: "https://www.googleapis.com/auth/cloud-platform", aud: "https://oauth2.googleapis.com/token", iat: $iat, exp: $exp}' | b64url)"
+          sig="$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$work/key.pem" | b64url)"
+          rm -f -- "$work/key.pem"
+          token="$(curl --disable --silent --show-error --fail --max-time 30 https://oauth2.googleapis.com/token \
+            --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer \
+            --data-urlencode "assertion=$header.$claims.$sig" | jq -er .access_token)"
+
+          project_number="$(cut -d: -f2 <<< "$FIREBASE_APP_ID")"
+          app="projects/$project_number/apps/$FIREBASE_APP_ID"
+          api=https://firebaseappdistribution.googleapis.com
+          fad() {
+            printf 'Authorization: Bearer %s\n' "$token" |
+              curl --disable --silent --show-error --fail --connect-timeout 10 --header @- "$@"
+          }
+
+          # 1) APK 업로드: 장기 실행 작업(Operation)이 돌아온다.
+          operation="$(fad --max-time 600 \
+            -H 'X-Goog-Upload-Protocol: raw' \
+            -H "X-Goog-Upload-File-Name: journey-$version.apk" \
+            --data-binary "@$apk" \
+            "$api/upload/v1/$app/releases:upload" | jq -er .name)"
+
+          # 2) 작업 완료 대기
+          for _ in {1..60}; do
+            fad --max-time 30 "$api/v1/$operation" > "$work/op.json"
+            if [[ "$(jq -r '.done // false' "$work/op.json")" == true ]]; then break; fi
+            sleep 5
+          done
+          if [[ "$(jq -r '.done // false' "$work/op.json")" != true ]]; then
+            echo 'Firebase upload did not finish within the wait period' >&2
+            exit 1
+          fi
+          if jq -e .error "$work/op.json" > /dev/null; then
+            echo "Firebase upload failed: $(jq -c .error "$work/op.json")" >&2
+            exit 1
+          fi
+          release="$(jq -er .response.release.name "$work/op.json")"
+          echo "Firebase upload result: $(jq -r .response.result "$work/op.json")"
+
+          # 3) 릴리스 노트
+          jq -n --arg text "Journey $version ($TAG)
+          $RELEASE_URL" '{releaseNotes: {text: $text}}' > "$work/notes.json"
+          fad --max-time 30 -X PATCH -H 'Content-Type: application/json' \
+            --data "@$work/notes.json" "$api/v1/$release?updateMask=releaseNotes.text" > /dev/null
+
+          # 4) 테스터 그룹 배포
+          jq -n --arg group "$FIREBASE_GROUP" '{groupAliases: [$group]}' > "$work/distribute.json"
+          fad --max-time 30 -X POST -H 'Content-Type: application/json' \
+            --data "@$work/distribute.json" "$api/v1/$release:distribute" > /dev/null
+          echo "Distributed $TAG to Firebase group $FIREBASE_GROUP"
+
       - name: Publish Gitea release assets
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         env:
           API_URL: ${{ gitea.api_url }}
