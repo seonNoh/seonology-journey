@@ -41,6 +41,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: true
+      - name: Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
       - name: Import Firebase secrets from Vault
         uses: hashicorp/vault-action@v3
         with:
