@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Journey">
+  <circle cx="64" cy="64" r="55" fill="#1c1122" stroke="#f472b6" stroke-width="4.5"/>
+  <circle cx="64" cy="64" r="46.5" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.8"/>
+  <circle cx="95" cy="33" r="6.2" fill="#f472b6" stroke="#1c1122" stroke-width="2.2"/>
+  <path d="M65.8 45.3V68.3Q65.8 71.5 64.3 73.9Q62.8 76.3 60.1 77.6Q57.4 79 53.9 79Q50.8 79 48.3 77.8Q45.8 76.7 44.3 74.4Q42.9 72.1 42.9 68.7H50.7Q50.7 70 51.2 70.9Q51.6 71.8 52.5 72.3Q53.3 72.8 54.4 72.8Q56.2 72.8 57.1 71.6Q58 70.5 58.1 68.3V45.3Z M69.4 53.6H76.9V58.1H77.2Q77.9 55.7 79.4 54.4Q80.9 53.2 83.1 53.2Q84.1 53.2 85.3 53.5V60.3Q84.8 60.1 83.8 60Q82.9 59.8 82.2 59.8Q80.7 59.8 79.6 60.5Q78.5 61.1 77.8 62.2Q77.2 63.4 77.2 64.8V78.5H69.4Z" fill="#fff7ed"/>
+  <path d="M 39 95 Q 64 105 89 95" fill="none" stroke="#f472b6" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

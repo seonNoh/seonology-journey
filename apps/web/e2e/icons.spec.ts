@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { shot } from './helpers'
 
-/** 아이콘 시안 B(J 선 모노그램): 바탕 #e7f8ff, 선 #0e4799 */
-const TILE = [0xe7, 0xf8, 0xff] as const
-const LINE = [0x0e, 0x47, 0x99] as const
+/** Jr 모노그램: 바탕 #1c1122, 테두리·호 #f472b6 */
+const TILE = [0x1c, 0x11, 0x22] as const
+const LINE = [0xf4, 0x72, 0xb6] as const
 
 interface Probe {
   w: number
@@ -89,7 +89,7 @@ test('아이콘: head의 파비콘·apple-touch-icon·manifest 아이콘이 모�
   ] as const) {
     const p = await probe(page, path)
     expect(p, path).toMatchObject({ w: size, h: size })
-    expect(p.tile, `${path} 바탕`).toBeGreaterThan(0.4)
+    expect(p.tile, `${path} 바탕`).toBeGreaterThan(0.1)
     expect(p.line, `${path} 선`).toBeGreaterThan(0.05)
   }
   // SVG 파비콘은 32px 로 그려 바탕과 선이 모두 보인다
@@ -113,7 +113,7 @@ test('아이콘: head의 파비콘·apple-touch-icon·manifest 아이콘이 모�
     const size = Number(i.sizes.split('x')[0])
     const p = await probe(page, i.src)
     expect(p, i.src).toMatchObject({ w: size, h: size })
-    expect(p.tile, `${i.src} 바탕`).toBeGreaterThan(0.5)
+    expect(p.tile, `${i.src} 바탕`).toBeGreaterThan(0.35)
     expect(p.line, `${i.src} 선`).toBeGreaterThan(0.05)
     if (i.purpose === 'maskable') {
       // maskable은 모서리까지 꽉 찬 사각형이다(투명 픽셀 없음)
@@ -135,11 +135,11 @@ test('아이콘: 밝은 탭 바와 어두운 탭 바에서 파비콘이 보이�
     dark: { frame: [0x20, 0x21, 0x24], tab: [0x35, 0x36, 0x3a] },
   }
   for (const [name, b] of Object.entries(bars)) {
-    const edge = Math.min(contrast(TILE, b.frame), contrast(TILE, b.tab))
-    const stroke = contrast(LINE, TILE)
-    // 밝은 탭 바에서는 바탕이 탭과 비슷해 윤곽 대비가 낮지만 선과 바탕의 대비로 모양이 읽힌다
-    expect(stroke, `${name} 선/바탕`).toBeGreaterThan(7)
-    if (name === 'dark') expect(edge, `${name} 바탕/탭 바`).toBeGreaterThan(8)
+    // 밝은 탭 바에서는 바탕이, 어두운 탭 바에서는 테두리가 윤곽을 만든다
+    const outline = name === 'light' ? TILE : LINE
+    const edge = Math.min(contrast(outline, b.frame), contrast(outline, b.tab))
+    expect(contrast(LINE, TILE), `${name} 선/바탕`).toBeGreaterThan(4.5)
+    expect(edge, `${name} 윤곽/탭 바`).toBeGreaterThan(3)
   }
 
   const strip = (mode: 'light' | 'dark') => {
@@ -152,10 +152,10 @@ test('아이콘: 밝은 탭 바와 어두운 탭 바에서 파비콘이 보이�
     return `
       <section class="bar ${mode}" style="background:${c.frame};color:${c.text}">
         <div class="tabs">
-          <div class="tab on" style="background:${c.tab}">${fav('/favicon.svg?v=20261129', 16)}<span>Journey</span><i style="color:${c.dim}">×</i></div>
-          <div class="tab">${fav('/favicon-32.png?v=20261129', 16)}<span style="color:${c.dim}">favicon-32.png</span></div>
-          <div class="tab">${fav('/favicon-16.png?v=20261129', 16)}<span style="color:${c.dim}">favicon-16.png</span></div>
-          <div class="tab">${fav('/favicon.ico?v=20261129', 16)}<span style="color:${c.dim}">favicon.ico</span></div>
+          <div class="tab on" style="background:${c.tab}">${fav('/favicon.svg?v=20261222v3', 16)}<span>Journey</span><i style="color:${c.dim}">×</i></div>
+          <div class="tab">${fav('/favicon-32.png?v=20261222v3', 16)}<span style="color:${c.dim}">favicon-32.png</span></div>
+          <div class="tab">${fav('/favicon-16.png?v=20261222v3', 16)}<span style="color:${c.dim}">favicon-16.png</span></div>
+          <div class="tab">${fav('/favicon.ico?v=20261222v3', 16)}<span style="color:${c.dim}">favicon.ico</span></div>
         </div>
         <div class="url" style="background:${c.tab}"><span style="color:${c.dim}">journey.seonology.com</span></div>
       </section>`

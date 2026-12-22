@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE = "c076de3a6f1e3e298bea47f0474935389203d6b3"
+BASELINE = "4d82a691abcf9163ee3a62f19588e4cb82c7b193"
 TOPICS = ("service-architecture", "component-delivery", "runtime-cutover", "repository-roles")
 LANGUAGES = ("en", "ko", "ja")
 SVG_FILES = {
@@ -29,7 +29,7 @@ WORKFLOW_HASHES = {
     ".github/workflows/e2e-web.yml": "6a95ad66f4be7e8b6296658209eeeea931e916b2a8550bf55ff0b889de1461e2",
     ".github/workflows/image-scan.yml": "f637d6f7394e68dad4b3a2716a4fe1a4f65bb77caeb5732d55ddb95ec05a40a9",
     ".github/workflows/proto-check.yml": "29efd6bfa203a1c56cad86cbd141dfda41aa0f8a1855e14d920cd95600087b9c",
-    ".github/workflows/release.yml": "af14164e40ad3963ba0aa0ea1ca948a7d0b422e2ae53dbe3b19bb1a627b007ba",
+    ".github/workflows/release.yml": "57f529d12e685e7e001889a50f000987eee86e59790f4d2352348b858e02d836",
     ".github/workflows/security.yml": "f48df44eed71a704ba5c1cb10c98f219720fdbf2358d0970563a49c3f8657fbe",
     ".github/workflows/web-ci.yml": "bb640f9dc078e06b2b55801c0d0b79284ca6074fb210c5d314a61b5fff72fb8d",
     ".github/workflows/zap-scan.yml": "88dac4199cbf25f352d9a731f912ce521cb3ad1a87b431ed7b227411059d08c9",

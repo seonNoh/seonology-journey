@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
-  <rect width="108" height="108" rx="24" fill="#e7f8ff"/>
-  <path transform="translate(54 54) scale(1.3) translate(-54 -54) translate(1.0 1.5)" d="M36 31 H74 M64 31 V58 a16 16 0 0 1 -32 0" fill="none" stroke="#0e4799" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Journey">
+  <circle cx="16" cy="16" r="14.2" fill="#1c1122" stroke="#f472b6" stroke-width="2.4"/>
+  <circle cx="25" cy="7" r="2.7" fill="#f472b6" stroke="#1c1122" stroke-width="1"/>
+  <path d="M16.6 10.6V17.7Q16.6 18.6 16.1 19.4Q15.7 20.1 14.8 20.5Q14 20.9 13 20.9Q12 20.9 11.2 20.6Q10.5 20.3 10 19.6Q9.6 18.9 9.6 17.8H12Q12 18.2 12.1 18.5Q12.3 18.8 12.5 18.9Q12.8 19 13.1 19Q13.6 19 13.9 18.7Q14.2 18.3 14.2 17.7V10.6Z M17.6 13.2H19.9V14.5H20Q20.2 13.8 20.7 13.4Q21.2 13.1 21.8 13.1Q22.1 13.1 22.5 13.1V15.2Q22.3 15.2 22 15.1Q21.8 15.1 21.5 15.1Q21.1 15.1 20.7 15.3Q20.4 15.5 20.2 15.8Q20 16.2 20 16.6V20.8H17.6Z" fill="#fff7ed"/>
 </svg>

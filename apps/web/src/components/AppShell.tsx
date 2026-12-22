@@ -65,9 +65,16 @@ function Header({ tripId }: { tripId: string | undefined }) {
           )}
           <Link
             to="/"
-            className={`px-2 text-h2 lg:px-0 ${isHome ? '' : 'hidden lg:block'}`}
+            className={`items-center gap-2.5 px-2 text-h2 lg:px-0 ${isHome ? 'flex' : 'hidden lg:flex'}`}
             data-testid="wordmark"
           >
+            <img
+              src="/mark.svg?v=20261222v3"
+              alt=""
+              width={32}
+              height={32}
+              className="h-8 w-8 flex-none"
+            />
             Journey
           </Link>
         </div>
