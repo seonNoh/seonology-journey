@@ -49,7 +49,7 @@ func configureProviders(cfg config, store *postgres.Store, providers *applicatio
 	configureSearch(env, store, cache, providers)
 	if adapter, err := r2.NewCloudflareR2Adapter(r2.CloudflareR2Config{
 		Endpoint: env("R2_ENDPOINT"), Bucket: env("R2_BUCKET"), AccessKeyID: env("R2_ACCESS_KEY_ID"),
-		SecretAccessKey: env("R2_SECRET_ACCESS_KEY"), Region: env("R2_REGION"),
+		SecretAccessKey: env("R2_SECRET_ACCESS_KEY"), SessionToken: env("R2_SESSION_TOKEN"), Region: env("R2_REGION"),
 	}); err == nil {
 		providers.Storage = adapter
 	}

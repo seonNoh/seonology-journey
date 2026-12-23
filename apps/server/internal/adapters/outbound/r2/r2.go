@@ -26,6 +26,7 @@ var ErrNotConfigured = shared.ErrNotConfigured
 
 type CloudflareR2Config struct {
 	Endpoint, Bucket, AccessKeyID, SecretAccessKey string
+	SessionToken                                   string // set only for temporary credentials
 	Region                                         string
 	Timeout                                        time.Duration
 	Client                                         *http.Client
@@ -58,7 +59,7 @@ func NewCloudflareR2Adapter(cfg CloudflareR2Config) (*CloudflareR2Adapter, error
 	}
 	client := s3.New(s3.Options{
 		BaseEndpoint: aws.String(httpCfg.BaseURL), UsePathStyle: true, Region: region,
-		Credentials: credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, ""),
+		Credentials: credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, cfg.SessionToken),
 		HTTPClient:  httpCfg.Client, Retryer: aws.NopRetryer{},
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,

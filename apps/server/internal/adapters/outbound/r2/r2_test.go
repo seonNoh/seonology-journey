@@ -70,6 +70,32 @@ func TestR2SignedRequestAndErrors(t *testing.T) {
 	}
 }
 
+func TestR2SessionToken(t *testing.T) {
+	var got string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("X-Amz-Security-Token")
+		_, _ = io.WriteString(w, "body")
+	}))
+	defer server.Close()
+	for _, token := range []string{"", "session"} {
+		a, err := NewCloudflareR2Adapter(CloudflareR2Config{Endpoint: server.URL, Bucket: "journey", AccessKeyID: "fixture", SecretAccessKey: "fixture", SessionToken: token})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.GetObjectBytes(t.Context(), "object", nil); err != nil || got != token {
+			t.Fatalf("request token %q, want %q: %v", got, token, err)
+		}
+		signed, err := a.PresignDownload(t.Context(), "object", time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := url.Parse(signed.URL)
+		if err != nil || u.Query().Get("X-Amz-Security-Token") != token {
+			t.Fatalf("presigned URL token, want %q", token)
+		}
+	}
+}
+
 func TestCloudflareR2AdapterMinIO(t *testing.T) {
 	image := os.Getenv("JOURNEY_A1_MINIO_IMAGE")
 	if image == "" {
