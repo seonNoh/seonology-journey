@@ -48,6 +48,16 @@ jobs:
           docker buildx imagetools inspect --format '{{json .Image}}' "$image" \
             | jq -e '.os == "linux" and .architecture == "amd64"' >/dev/null
 
+      - name: Build and publish importer
+        run: |
+          set -euo pipefail
+          [ -f apps/importer/Dockerfile ] || exit 0
+          image="$REGISTRY/seonology/seonology-journey-importer:$VERSION"
+          docker buildx build --platform linux/amd64 --provenance=false \
+            --file apps/importer/Dockerfile --push --tag "$image" apps/importer
+          docker buildx imagetools inspect --format '{{json .Image}}' "$image" \
+            | jq -e '.os == "linux" and .architecture == "amd64"' >/dev/null
+
       - name: Build and publish web
         env:
           VITE_API_BASE: ${{ secrets.VITE_API_BASE }}

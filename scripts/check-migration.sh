@@ -1,33 +1,25 @@
 #!/bin/sh
+# 새 DB와 이미 쓰던 DB에서 마이그레이션이 모두 적용되는지 확인한다. 사용: sh scripts/check-migration.sh
 set -eu
 
-image=ghcr.io/cloudnative-pg/postgis:17-3.6-standard-trixie
-sql="$(dirname "$0")/../apps/server/migrations/0001_init.sql"
+image=ghcr.io/cloudnative-pg/postgis:17.11-3.7.0-202611091010-standard-trixie
+dir="$(cd "$(dirname "$0")/../apps/server/migrations" && pwd)"
 
-container="$(docker run --rm --detach --network none --entrypoint sleep "$image" infinity)"
-trap 'docker stop "$container" >/dev/null' EXIT
+container="$(docker run --rm --detach --network none --volume "$dir:/migrations:ro" --entrypoint sleep "$image" infinity)"
+trap 'docker stop --time 1 "$container" >/dev/null' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
 docker exec "$container" sh -ec '
   bin="$(pg_config --bindir)"
-  "$bin/initdb" -D /tmp/journey-pgdata -A trust -U postgres --encoding=UTF8
-  "$bin/pg_ctl" -D /tmp/journey-pgdata -l /tmp/journey-postgres.log -o "-h \"\" -k /tmp" -w start
+  "$bin/initdb" -D /tmp/data -A trust -U postgres --encoding=UTF8 >/dev/null
+  "$bin/pg_ctl" -D /tmp/data -l /tmp/log -o "-h \"\" -k /tmp" -w start >/dev/null
+  psql() { "$bin/psql" -X -q -v ON_ERROR_STOP=1 -h /tmp "$@"; }
+  psql -U postgres -c "CREATE ROLE journey_app LOGIN" -c "CREATE DATABASE journey OWNER journey_app"
+  psql -U postgres -d journey -c "CREATE EXTENSION postgis" -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pgcrypto"
+  for file in /migrations/*.sql; do
+    psql -U journey_app -d journey -1 -f "$file" >/dev/null
+    echo "ok ${file##*/}"
+  done
+  psql -U journey_app -d journey -At -c "SELECT count(*) FROM pg_tables WHERE schemaname = current_schema()"
 '
-
-psql() {
-  docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -h /tmp -U postgres -d postgres "$@"
-}
-
-has_vector="$(psql -Atc "SELECT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'vector')")"
-if [ "$has_vector" = t ]; then
-  psql -f - < "$sql"
-  psql -c '\dx'
-else
-  printf '%s\n' "결정 필요: $image 이미지에 vector 확장이 없습니다." >&2
-  sed -e '/^CREATE EXTENSION IF NOT EXISTS vector;$/d' \
-      -e '/^[[:space:]]*embedding[[:space:]]*vector(768),$/d' \
-      -e '/^CREATE INDEX media_items_embedding_hnsw /d' "$sql" | psql -f -
-  printf '%s\n' 'vector 문장을 제외한 SQL 적용을 완료했습니다.' >&2
-  exit 2
-fi
