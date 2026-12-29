@@ -64,6 +64,8 @@ export function CardSheet({
       : emptyForm(newCategory, { dayId: newDayId, alarmDefaults: loadAlarmDefaults() }),
   )
   const [baseVersion, setBaseVersion] = useState(card?.version ?? 0)
+  // 저장이 409로 거절되어 이미 충돌을 알린 버전
+  const reportedVersion = useRef<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -101,7 +103,7 @@ export function CardSheet({
     if (live.version !== baseVersion) {
       setForm(formFromCard(live))
       setBaseVersion(live.version)
-      notify(t('error.conflict.card'), 'error')
+      if (reportedVersion.current !== baseVersion) notify(t('error.conflict.card'), 'error')
     }
   }, [live?.version, live === undefined]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -180,7 +182,8 @@ export function CardSheet({
       onClose()
     } catch (e) {
       const kind = report(e, 'card')
-      if (kind === 'error') setError(errorText(t, e))
+      if (kind === 'conflict') reportedVersion.current = baseVersion
+      else setError(errorText(t, e))
     } finally {
       setSaving(false)
     }

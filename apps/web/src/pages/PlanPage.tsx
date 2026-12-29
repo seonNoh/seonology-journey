@@ -370,6 +370,7 @@ export function PlanPage() {
         }}
       />
       <CardSheet
+        key={sheet.kind === 'card' ? (sheet.card?.id ?? 'new') : 'closed'}
         open={sheet.kind === 'card'}
         onClose={close}
         trip={trip}
