@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { expectContractClean, login, mockStats, resetMock, scenePng, shot } from './helpers'
+import {
+  dragToDay,
+  expectContractClean,
+  login,
+  mockStats,
+  resetMock,
+  scenePng,
+  shot,
+} from './helpers'
 
 /**
  * 한 흐름을 끝까지: 로그인 → 여정 생성 → 카드 6종 추가 → 후보 카드를 일차로 끌어 놓기 → 사진 업로드 → 갤러리 확인.
@@ -19,16 +27,6 @@ async function addCard(page: Page, kind: string, fill: (page: Page) => Promise<v
   await fill(page)
   await page.getByTestId('card-save').click()
   await expect(page.getByTestId('card-form')).toBeHidden()
-}
-
-async function drag(page: Page, from: string, to: string) {
-  const a = (await page.locator(from).boundingBox())!
-  const b = (await page.locator(to).boundingBox())!
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(a.x + a.width / 2 + 12, a.y + a.height / 2 + 12, { steps: 4 })
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 })
-  await page.mouse.up()
 }
 
 test('로그인부터 갤러리까지 한 흐름', async ({ page, request }, info) => {
@@ -81,7 +79,7 @@ test('로그인부터 갤러리까지 한 흐름', async ({ page, request }, inf
   // 후보 카드를 Day 2로 끌어 놓기
   await page.getByTestId('day-unassigned').click()
   await expect(page.getByTestId('card-tile')).toHaveCount(1)
-  await drag(page, '[data-testid="card-drag-handle"]', '[data-testid="day-2"]')
+  await dragToDay(page, page.getByTestId('card-drag-handle'), 'day-2')
   await expect(page.getByTestId('toast').filter({ hasText: 'Day 2에 넣었습니다' })).toBeVisible()
   await expect(page.getByTestId('day-unassigned')).toContainText('0')
   await page.getByTestId('day-2').click()

@@ -61,6 +61,17 @@ const collision: CollisionDetection = (args) => {
   return hit.length > 0 ? hit : rectIntersection(args)
 }
 
+/**
+ * 모바일에서 끄는 동안의 자동 스크롤. 일자 스트립만, 양 끝 8% 안에서 천천히 움직인다.
+ * 기본값(양 끝 20%, 가속도 10)은 화면에 보이는 칸 위에서도 스트립을 밀어 다른 일차에 놓이게 한다.
+ * 스트립이 화면 위에 고정되어 있어 문서는 스크롤하지 않는다. 문서가 움직이면 고정된 칸의 판정 위치가 그만큼 어긋난다.
+ */
+const mobileAutoScroll = {
+  acceleration: 1,
+  threshold: { x: 0.08, y: 0.2 },
+  canScroll: (el: Element) => el !== document.scrollingElement,
+}
+
 /** 끌 때 보이는 카드(폭 260px)를 포인터 아래에 붙인다. 원본 카드 폭과 달라 어긋나기 때문이다 */
 const ghostToPointer: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
   if (!draggingNodeRect || !activatorEvent) return transform
@@ -201,6 +212,7 @@ export function PlanPage() {
     <DndContext
       sensors={sensors}
       collisionDetection={collision}
+      autoScroll={isDesktop ? true : mobileAutoScroll}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onDragCancel={() => setDragging(null)}

@@ -1,6 +1,12 @@
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
+import {
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from '@playwright/test'
 
 export const MOCK = 'http://localhost:4010'
 
@@ -112,6 +118,44 @@ export async function login(page: Page, method: 'x509' | 'password' = 'x509'): P
   await page.getByTestId(method === 'x509' ? 'login-cert' : 'login-password').click()
   await expect(page.getByTestId('wordmark')).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
+}
+
+/**
+ * 카드를 일차 칸에 끌어 놓는다. 포인터는 사용자가 닿을 수 있는 화면 안에서만 움직인다.
+ * 칸이 스트립 밖에 가려져 있으면 그쪽 끝에 머물러 스트립을 스크롤하고, 칸이 다 보이면 가운데로 옮겨 놓는다.
+ */
+export async function dragToDay(page: Page, handle: Locator, dayTestId: string): Promise<void> {
+  const chip = page.getByTestId(dayTestId)
+  const strip = chip.locator('..')
+  const box = async (l: Locator) => (await l.boundingBox())!
+  /** 가려진 방향: 왼쪽 -1, 오른쪽 1, 다 보이면 0 */
+  const hiddenSide = async () => {
+    const c = await box(chip)
+    const s = await box(strip)
+    if (c.x < s.x) return -1
+    return c.x + c.width > s.x + s.width ? 1 : 0
+  }
+
+  const from = await box(handle)
+  const x = from.x + from.width / 2
+  const y = from.y + from.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 12, y - 12, { steps: 4 })
+
+  const side = await hiddenSide()
+  if (side !== 0) {
+    const s = await box(strip)
+    const edge = side < 0 ? s.x + 4 : s.x + s.width - 4
+    await page.mouse.move(edge, s.y + s.height / 2, { steps: 12 })
+    await expect.poll(hiddenSide, { intervals: [20] }).toBe(0)
+    // 가장자리를 벗어나 스크롤을 멈춘 뒤 칸의 위치를 잰다
+    await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2, { steps: 4 })
+  }
+  const to = await box(chip)
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 })
+  await expect(chip).toHaveAttribute('data-over', 'true')
+  await page.mouse.up()
 }
 
 /** 모든 시험의 끝에서 목 서버가 정의와 어긋난 요청·응답·이벤트를 기록하지 않았는지 확인한다 */
