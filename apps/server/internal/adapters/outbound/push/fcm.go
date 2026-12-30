@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -131,10 +132,15 @@ func (a *FCMAdapter) invalidateToken(ctx context.Context, accessToken string) {
 }
 
 func (a *FCMAdapter) SendToToken(ctx context.Context, token string, message ports.PushMessage) (string, error) {
+	return a.send(ctx, token, message.Data, map[string]any{"notification": map[string]string{"title": message.Title, "body": message.Body}})
+}
+
+// send는 받는 기기와 data를 채운 메시지를 보낸다. fields는 메시지의 나머지 칸이다.
+func (a *FCMAdapter) send(ctx context.Context, token string, data map[string]string, fields map[string]any) (string, error) {
 	if token == "" {
 		return "", domain.ErrValidation
 	}
-	for key := range message.Data {
+	for key := range data {
 		if key == "from" || key == "gcm" || key == "message_type" || strings.HasPrefix(key, "google.") || strings.HasPrefix(key, "gcm.") {
 			return "", domain.ErrValidation
 		}
@@ -145,7 +151,9 @@ func (a *FCMAdapter) SendToToken(ctx context.Context, token string, message port
 	if err != nil {
 		return "", err
 	}
-	input := map[string]any{"message": map[string]any{"token": token, "notification": map[string]string{"title": message.Title, "body": message.Body}, "data": message.Data}}
+	message := map[string]any{"token": token, "data": data}
+	maps.Copy(message, fields)
+	input := map[string]any{"message": message}
 	body, err := a.http.Do(ctx, http.MethodPost, "/v1/projects/"+url.PathEscape(a.project)+"/messages:send", nil, http.Header{"Authorization": {"Bearer " + access}}, input)
 	if err != nil {
 		status := shared.Status(err)

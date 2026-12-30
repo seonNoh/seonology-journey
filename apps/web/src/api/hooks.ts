@@ -395,7 +395,14 @@ export function useGoogleCalendars(enabled: boolean) {
 
 export function useCalendarMutations() {
   const qc = useQueryClient()
-  const refreshMe = () => qc.invalidateQueries({ queryKey: qk.me })
+  /**
+   * 최초 `/me` 조회가 진행 중이면 무효화해도 새로 조회하지 않고 그 응답을 그대로 쓴다.
+   * 연동을 바꾸기 전에 만든 응답이 남지 않도록 진행 중인 조회를 버리고 다시 조회한다.
+   */
+  const refreshMe = async () => {
+    await qc.cancelQueries({ queryKey: qk.me })
+    await qc.invalidateQueries({ queryKey: qk.me })
+  }
   return {
     /** 서버가 state를 서명해 담은 인증 주소를 받는다. 웹은 state를 만들지 않는다 */
     authorize: useMutation({
@@ -413,7 +420,7 @@ export function useCalendarMutations() {
     disconnect: useMutation({
       mutationFn: () => unwrap(api.DELETE('/api/v1/integrations/google-calendar')),
       onSuccess: () => {
-        refreshMe()
+        void refreshMe()
         qc.removeQueries({ queryKey: qk.calendars })
       },
     }),

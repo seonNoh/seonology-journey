@@ -316,7 +316,8 @@ export interface paths {
       }
       cookie?: never
     }
-    get?: never
+    /** 사진·동영상 상세 */
+    get: operations['getMedia']
     put?: never
     post?: never
     /** 미디어 삭제 */
@@ -589,6 +590,1754 @@ export interface paths {
     }
     /** Web Push VAPID 공개키 조회 */
     get: operations['getVAPIDPublicKey']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/sync/changes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 커서 뒤의 변경. 커서가 없으면 처음부터 전부. from=now는 현재 커서만 반환 */
+    get: operations['listSyncChanges']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/today': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 오늘 화면에 필요한 값 */
+    get: operations['getToday']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/search': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 여행·장소·거래·영수증 품목·사진 통합 검색 */
+    get: operations['search']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/review': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 확인함 */
+    get: operations['listReviewItems']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/recaps/{year}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 한 해 결산 */
+    get: operations['getYearRecap']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/me/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 내 설정 */
+    get: operations['getUserSettings']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** 내 설정 변경 */
+    patch: operations['patchUserSettings']
+    trace?: never
+  }
+  '/api/v1/notifications': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 알림함 */
+    get: operations['listNotifications']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/notifications:read': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 읽음 처리 */
+    post: operations['readNotifications']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/comments': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 의견 목록 */
+    get: operations['listComments']
+    put?: never
+    /** 의견 작성 */
+    post: operations['createComment']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/comments/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** 내 의견 삭제 */
+    delete: operations['deleteComment']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/household/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 가구 설정 */
+    get: operations['getHouseholdSettings']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** 가구 설정 변경 */
+    patch: operations['patchHouseholdSettings']
+    trace?: never
+  }
+  '/api/v1/household/overview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 순자산·저축률·12개월 추이·공공 통계 비교 */
+    get: operations['getHouseholdOverview']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/household/reports/{month}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 월말 보고 */
+    get: operations['getMonthlyReport']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/accounts': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 계정과 현재 잔액 */
+    get: operations['listAccounts']
+    put?: never
+    /** 계정 추가 */
+    post: operations['createAccount']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/accounts/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** 계정 수정·종료 */
+    patch: operations['patchAccount']
+    trace?: never
+  }
+  '/api/v1/ledger/accounts/{id}/balance': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 실제 잔액에 맞추기 */
+    post: operations['adjustAccountBalance']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/categories': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 분류 */
+    get: operations['listLedgerCategories']
+    put?: never
+    /** 분류 추가 */
+    post: operations['createLedgerCategory']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/categories/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** 분류 수정·보관 */
+    patch: operations['patchLedgerCategory']
+    trace?: never
+  }
+  '/api/v1/ledger/merchants': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 가게 검색 */
+    get: operations['listMerchants']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/merchants/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** 가게 이름·장소·기본 분류 수정과 합치기 */
+    patch: operations['patchMerchant']
+    trace?: never
+  }
+  '/api/v1/ledger/rules': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 분류 규칙 */
+    get: operations['listCategoryRules']
+    put?: never
+    /** 분류 규칙 추가 */
+    post: operations['createCategoryRule']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/rules/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** 분류 규칙 삭제 */
+    delete: operations['deleteCategoryRule']
+    options?: never
+    head?: never
+    /** 분류 규칙 수정 */
+    patch: operations['patchCategoryRule']
+    trace?: never
+  }
+  '/api/v1/ledger/transactions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 거래 목록과 합계 */
+    get: operations['listTransactions']
+    put?: never
+    /** 거래 추가 */
+    post: operations['createTransaction']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/transactions/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 거래 상세 */
+    get: operations['getTransaction']
+    put?: never
+    post?: never
+    /** 거래를 휴지통으로 이동 */
+    delete: operations['deleteTransaction']
+    options?: never
+    head?: never
+    /** 거래 수정 */
+    patch: operations['patchTransaction']
+    trace?: never
+  }
+  '/api/v1/ledger/transactions:batch': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 여러 거래를 한 번에 처리 */
+    post: operations['batchTransactions']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/summary': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 월 요약·예산·예상 지출 */
+    get: operations['getLedgerSummary']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/budgets': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 예산 */
+    get: operations['listBudgets']
+    /** 한 달 또는 한 여행의 예산 저장 */
+    put: operations['replaceBudgets']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/recurring': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 정기 지출 */
+    get: operations['listRecurringRules']
+    put?: never
+    /** 정기 지출 추가 */
+    post: operations['createRecurringRule']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/recurring/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** 정기 지출 수정·종료 */
+    patch: operations['patchRecurringRule']
+    trace?: never
+  }
+  '/api/v1/ledger/recurring:suggestions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 거래에서 찾은 정기 지출 후보 */
+    get: operations['listRecurringSuggestions']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/statements': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 카드 대금 */
+    get: operations['listCardStatements']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/statements/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** 확정 청구액 입력 */
+    patch: operations['patchCardStatement']
+    trace?: never
+  }
+  '/api/v1/ledger/settlement': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 정산할 금액 */
+    get: operations['previewSettlement']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/settlements': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 지난 정산 */
+    get: operations['listSettlements']
+    put?: never
+    /** 정산 완료 기록 */
+    post: operations['createSettlement']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/goals': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 적립 목표 */
+    get: operations['listSavingsGoals']
+    put?: never
+    /** 적립 목표 추가 */
+    post: operations['createSavingsGoal']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/goals/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** 적립 목표 수정 */
+    patch: operations['patchSavingsGoal']
+    trace?: never
+  }
+  '/api/v1/ledger/goals/{id}/entries': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 적립 기록 */
+    post: operations['addGoalEntry']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/fx': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 날짜별 기준 환율 */
+    get: operations['getFxRates']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/captures': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 수집된 결제 */
+    get: operations['listCaptures']
+    put?: never
+    /** 알림·교통카드 이력 올리기 */
+    post: operations['createCaptures']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/captures/{id}/resolve': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 거래로 받기·연결·무시 */
+    post: operations['resolveCapture']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/capture-rules': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 결제 알림 해석 규칙 */
+    get: operations['listCaptureRules']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/import-profiles': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 명세서 형식 */
+    get: operations['listImportProfiles']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/imports:preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** CSV 미리 보기 */
+    post: operations['previewImport']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/imports': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** CSV 가져오기 확정 */
+    post: operations['commitImport']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/receipt-scans': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 영수증 등록과 업로드 주소 발급 */
+    post: operations['createReceiptScan']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/receipt-scans/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 인식 상태 */
+    get: operations['getReceiptScan']
+    put?: never
+    post?: never
+    /** 영수증을 휴지통으로 이동 */
+    delete: operations['deleteReceiptScan']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/receipt-scans/{id}/submit': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 업로드를 마치고 인식 시작 */
+    post: operations['submitReceiptScan']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/receipt-scans/{id}/retry': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 다시 인식 */
+    post: operations['retryReceiptScan']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/receipts': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 영수증 목록 */
+    get: operations['listReceipts']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/receipts/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 영수증 상세 */
+    get: operations['getReceipt']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** 인식 결과 수정 */
+    patch: operations['patchReceipt']
+    trace?: never
+  }
+  '/api/v1/receipts/{id}/confirm': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 확인하고 거래로 저장 */
+    post: operations['confirmReceipt']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/receipts/{id}/reject': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 가계부에서 제외 */
+    post: operations['rejectReceipt']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/receipt-items': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 품목별 가격 이력 */
+    get: operations['searchReceiptItems']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/places': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 다녀온 곳·가고 싶은 곳 */
+    get: operations['listPlaces']
+    put?: never
+    /** 장소 저장 */
+    post: operations['createPlace']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/places:resolve': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 링크·글·화면 캡처에서 장소 찾기 */
+    post: operations['resolvePlaces']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/places/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 장소 상세와 지난 기록 */
+    get: operations['getPlace']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** 별칭·메모·태그 수정과 합치기 */
+    patch: operations['patchPlace']
+    trace?: never
+  }
+  '/api/v1/visits': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 방문 기록 */
+    get: operations['listVisits']
+    put?: never
+    /** 방문 기록 추가 */
+    post: operations['createVisit']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/visits:batch': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 방문 기록 한 번에 올리기 */
+    post: operations['importVisits']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/visits/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** 방문 기록 삭제 */
+    delete: operations['deleteVisit']
+    options?: never
+    head?: never
+    /** 방문 기록 수정·확정 */
+    patch: operations['patchVisit']
+    trace?: never
+  }
+  '/api/v1/visits/{id}/rating': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** 내 평가 */
+    put: operations['rateVisit']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/visits/{id}/dishes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 먹은 메뉴 추가 */
+    post: operations['addVisitDish']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/dishes/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** 메뉴 삭제 */
+    delete: operations['deleteVisitDish']
+    options?: never
+    head?: never
+    /** 메뉴 평가·수정 */
+    patch: operations['patchVisitDish']
+    trace?: never
+  }
+  '/api/v1/wishes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 가고 싶은 곳 */
+    get: operations['listWishes']
+    put?: never
+    /** 가고 싶은 곳 추가 */
+    post: operations['createWish']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/wishes/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** 가고 싶은 곳 삭제 */
+    delete: operations['deleteWish']
+    options?: never
+    head?: never
+    /** 가고 싶은 곳 수정 */
+    patch: operations['patchWish']
+    trace?: never
+  }
+  '/api/v1/private-zones': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 기록하지 않는 구역 */
+    get: operations['listPrivateZones']
+    put?: never
+    /** 기록하지 않는 구역 추가 */
+    post: operations['createPrivateZone']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/private-zones/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** 기록하지 않는 구역 삭제 */
+    delete: operations['deletePrivateZone']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/discover/nearby': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 지금 갈 만한 곳 */
+    post: operations['discoverNearby']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/discover/weekend': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 이번 주말 지역 추천 */
+    get: operations['getWeekendPlan']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/discover/revisit': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 다시 갈 때가 된 곳 */
+    get: operations['listRevisits']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/discover/recommendations/{id}/dismiss': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 추천에서 빼기 */
+    post: operations['dismissRecommendation']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/discover/geofences': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 휴대폰에 등록할 알림 구역 */
+    post: operations['planGeofences']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/locations:batch': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 위치 신호 올리기 */
+    post: operations['uploadLocations']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/areas/visited': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 다녀온 시·군·구 */
+    get: operations['getVisitedAreas']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/copy': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 여행 복제 */
+    post: operations['copyTrip']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/restore': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 휴지통에서 되살리기 */
+    post: operations['restoreTrip']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/ledger': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 여행 지출 요약 */
+    get: operations['getTripLedger']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/budget-draft': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 지난 여행으로 만든 예산 초안 */
+    get: operations['getTripBudgetDraft']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/recap': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 여행 결산 */
+    get: operations['getTripRecap']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/days/{dayId}/route': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 하루 이동 구간과 경고 */
+    get: operations['getDayRoute']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/days/{dayId}/story': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** 하루 이야기 저장·초안 요청 */
+    put: operations['putDayStory']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/plan:shift': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 늦어진 만큼 뒤 일정 밀기 */
+    post: operations['shiftPlan']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/plan:optimize': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 하루 방문 순서 추천 */
+    post: operations['optimizePlan']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/tracks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 이동 경로 */
+    get: operations['listTracks']
+    put?: never
+    /** 이동 경로 올리기 */
+    post: operations['uploadTracks']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/checklist-templates': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 준비물 틀 */
+    get: operations['listChecklistTemplates']
+    put?: never
+    /** 준비물 틀 저장 */
+    post: operations['createChecklistTemplate']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/checklist-templates/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** 준비물 틀 삭제 */
+    delete: operations['deleteChecklistTemplate']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/trips/{tripId}/checklists:apply': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 준비물 틀 적용 */
+    post: operations['applyChecklistTemplate']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/uploads': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 업로드 시작 */
+    post: operations['createUpload']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/uploads/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 올라간 조각 확인 */
+    get: operations['getUpload']
+    put?: never
+    post?: never
+    /** 업로드 취소 */
+    delete: operations['abortUpload']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/uploads/{id}/parts:sign': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 조각별 업로드 주소 */
+    post: operations['signUploadParts']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/uploads/{id}/complete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 업로드 완료 */
+    post: operations['completeUpload']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/media:batch': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 여러 사진을 한 번에 처리 */
+    post: operations['batchMedia']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/media/map': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 지도 묶음 */
+    get: operations['listMediaClusters']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/media/cleanup': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 정리할 사진 */
+    get: operations['listCleanupGroups']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/albums': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 앨범 */
+    get: operations['listAlbums']
+    put?: never
+    /** 앨범 추가 */
+    post: operations['createAlbum']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/albums/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** 앨범 삭제. 사진은 남음 */
+    delete: operations['deleteAlbum']
+    options?: never
+    head?: never
+    /** 앨범 수정 */
+    patch: operations['patchAlbum']
+    trace?: never
+  }
+  '/api/v1/albums/{id}/items': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** 앨범 사진 변경 */
+    put: operations['updateAlbumItems']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/shares': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 공유 링크 */
+    get: operations['listShareLinks']
+    put?: never
+    /** 공유 링크 만들기 */
+    post: operations['createShareLink']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/shares/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** 공유 중지 */
+    delete: operations['revokeShareLink']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/public/shares/{token}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 공유 화면. 로그인 없음 */
+    get: operations['getPublicShare']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/exports': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 자료 내보내기 */
+    post: operations['createExport']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/exports/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 내보내기 상태 */
+    get: operations['getExport']
     put?: never
     post?: never
     delete?: never
@@ -1487,6 +3236,9 @@ export interface components {
       | 'VALIDATION_FAILED'
       | 'PROVIDER_UNAVAILABLE'
       | 'RATE_LIMITED'
+      | 'CURSOR_EXPIRED'
+      | 'IDEMPOTENCY_MISMATCH'
+      | 'NOT_IMPLEMENTED'
       | 'INTERNAL'
     Error: {
       error: {
@@ -1606,6 +3358,2555 @@ export interface components {
       | components['schemas']['CardChangedEvent']
       | components['schemas']['MediaUpdatedEvent']
       | components['schemas']['ContextAlertEvent']
+    /** @description ISO 4217 통화 */
+    CurrencyCode: string
+    /** @description 최소 단위 정수 금액. 엔·원은 1, 달러는 센트 */
+    Money: {
+      /** Format: int64 */
+      minor: number
+      currency: components['schemas']['CurrencyCode']
+    }
+    LocalizedName: {
+      original: string
+      ko?: string | null
+      ja?: string | null
+    }
+    /** @description 사용자 식별자 */
+    Sub: string
+    /** @description 자유 형식 JSON */
+    JsonObject: {
+      [key: string]: unknown
+    }
+    /** @enum {string} */
+    SyncEntity:
+      | 'trip'
+      | 'trip_day'
+      | 'plan_card'
+      | 'checklist'
+      | 'checklist_template'
+      | 'user_settings'
+      | 'notification'
+      | 'place'
+      | 'place_profile'
+      | 'visit'
+      | 'wish_place'
+      | 'private_zone'
+      | 'household_settings'
+      | 'account'
+      | 'category'
+      | 'merchant'
+      | 'recurring_rule'
+      | 'card_statement'
+      | 'transaction'
+      | 'capture'
+      | 'capture_rule'
+      | 'category_rule'
+      | 'budget'
+      | 'savings_goal'
+      | 'receipt_scan'
+      | 'receipt'
+      | 'visit_dish'
+      | 'media'
+      | 'album'
+      | 'track'
+      | 'comment'
+    /** @description data는 해당 항목의 조회 응답과 같은 형식 */
+    SyncChange: {
+      entity: components['schemas']['SyncEntity']
+      id: string
+      /** @enum {string} */
+      op: 'upsert' | 'delete'
+      /** Format: int32 */
+      version?: number | null
+      data?: components['schemas']['JsonObject']
+    }
+    SyncPage: {
+      changes: components['schemas']['SyncChange'][]
+      nextCursor: string
+      hasMore: boolean
+    }
+    UserSettings: {
+      /** @enum {string} */
+      locale: 'ko' | 'ja'
+      /** @enum {string} */
+      theme: 'system' | 'light' | 'dark'
+      hide_amounts: boolean
+      ledger_lock: boolean
+      quiet_from?: string | null
+      quiet_to?: string | null
+      notify: {
+        [key: string]: boolean
+      }
+      capture_packages: string[]
+      nearby_enabled: boolean
+      /** @enum {string} */
+      track_mode: 'off' | 'balanced' | 'precise'
+      version: components['schemas']['Version']
+    }
+    UserSettingsPatch: {
+      version: components['schemas']['Version']
+      /** @enum {string} */
+      locale?: 'ko' | 'ja'
+      /** @enum {string} */
+      theme?: 'system' | 'light' | 'dark'
+      hide_amounts?: boolean
+      ledger_lock?: boolean
+      quiet_from?: string | null
+      quiet_to?: string | null
+      notify?: {
+        [key: string]: boolean
+      }
+      capture_packages?: string[]
+      nearby_enabled?: boolean
+      /** @enum {string} */
+      track_mode?: 'off' | 'balanced' | 'precise'
+    }
+    HouseholdSettings: {
+      base_currency: components['schemas']['CurrencyCode']
+      /** Format: int32 */
+      month_start_day: number
+      /** @enum {string} */
+      share_mode: 'equal' | 'income' | 'custom'
+      share_bps: {
+        [key: string]: number
+      }
+      income_gross: boolean
+      home?: components['schemas']['Coordinates'] | null
+      version: components['schemas']['Version']
+    }
+    HouseholdSettingsPatch: {
+      version: components['schemas']['Version']
+      base_currency?: components['schemas']['CurrencyCode']
+      /** Format: int32 */
+      month_start_day?: number
+      /** @enum {string} */
+      share_mode?: 'equal' | 'income' | 'custom'
+      share_bps?: {
+        [key: string]: number
+      }
+      income_gross?: boolean
+      home?: components['schemas']['Coordinates'] | null
+    }
+    Notification: {
+      id: components['schemas']['ID']
+      kind: string
+      params: {
+        [key: string]: string
+      }
+      link?: string | null
+      /** Format: date-time */
+      created_at: string
+      /** Format: date-time */
+      read_at?: string | null
+      version: components['schemas']['Version']
+    }
+    NotificationPage: {
+      items: components['schemas']['Notification'][]
+      nextCursor: string | null
+    }
+    NotificationReadRequest: {
+      ids?: components['schemas']['ID'][]
+      all?: boolean
+    }
+    /** @enum {string} */
+    AccountKind:
+      | 'cash'
+      | 'bank'
+      | 'credit_card'
+      | 'debit_card'
+      | 'transit_card'
+      | 'e_money'
+      | 'points'
+      | 'investment'
+      | 'loan'
+      | 'receivable'
+    /** @enum {string} */
+    AccountVisibility: 'shared' | 'balance_only' | 'private'
+    Account: {
+      id: components['schemas']['ID']
+      name: string
+      kind: components['schemas']['AccountKind']
+      currency: components['schemas']['CurrencyCode']
+      owner_sub?: components['schemas']['Sub'] | null
+      visibility: components['schemas']['AccountVisibility']
+      in_net_worth: boolean
+      issuer?: string | null
+      mask?: string | null
+      /** Format: int32 */
+      closing_day?: number | null
+      /** Format: int32 */
+      payment_day?: number | null
+      /** Format: int32 */
+      payment_month_offset: number
+      settle_account_id?: components['schemas']['ID'] | null
+      /** Format: int32 */
+      fx_fee_bps: number
+      point_rate?: string | null
+      /** Format: int32 */
+      sort_order: number
+      /** Format: date */
+      closed_at?: string | null
+      /** Format: int64 */
+      balance_minor: number
+      /** Format: date */
+      balance_on: string
+      version: components['schemas']['Version']
+    }
+    AccountPage: {
+      items: components['schemas']['Account'][]
+      nextCursor: string | null
+    }
+    AccountCreateRequest: {
+      id: components['schemas']['ID']
+      name: string
+      kind: components['schemas']['AccountKind']
+      currency: components['schemas']['CurrencyCode']
+      owner_sub?: components['schemas']['Sub'] | null
+      visibility?: components['schemas']['AccountVisibility']
+      in_net_worth?: boolean
+      issuer?: string | null
+      mask?: string | null
+      /** Format: int32 */
+      closing_day?: number | null
+      /** Format: int32 */
+      payment_day?: number | null
+      /** Format: int32 */
+      payment_month_offset?: number
+      settle_account_id?: components['schemas']['ID'] | null
+      /** Format: int32 */
+      fx_fee_bps?: number
+      point_rate?: string | null
+      /** Format: int64 */
+      opening_minor?: number
+      /** Format: date */
+      opening_on?: string
+    }
+    AccountPatchRequest: {
+      version: components['schemas']['Version']
+      name?: string
+      visibility?: components['schemas']['AccountVisibility']
+      in_net_worth?: boolean
+      issuer?: string | null
+      mask?: string | null
+      /** Format: int32 */
+      closing_day?: number | null
+      /** Format: int32 */
+      payment_day?: number | null
+      /** Format: int32 */
+      payment_month_offset?: number
+      settle_account_id?: components['schemas']['ID'] | null
+      /** Format: int32 */
+      fx_fee_bps?: number
+      point_rate?: string | null
+      /** Format: int32 */
+      sort_order?: number
+      /** Format: date */
+      closed_at?: string | null
+    }
+    /** @description 잔액 맞추기. 차이는 조정 거래로 기록 */
+    BalanceRequest: {
+      /** Format: date */
+      on_date: string
+      /** Format: int64 */
+      balance_minor: number
+      /** Format: int64 */
+      market_value_minor?: number | null
+    }
+    /** @enum {string} */
+    CategoryFlow: 'expense' | 'income' | 'non_consumption'
+    LedgerCategory: {
+      id: components['schemas']['ID']
+      parent_id?: components['schemas']['ID'] | null
+      code: string
+      name_ko: string
+      name_ja: string
+      flow: components['schemas']['CategoryFlow']
+      /** @enum {string} */
+      cost_type: 'fixed' | 'variable'
+      icon: string
+      /** Format: int32 */
+      sort_order: number
+      /** Format: date-time */
+      archived_at?: string | null
+      version: components['schemas']['Version']
+    }
+    LedgerCategoryPage: {
+      items: components['schemas']['LedgerCategory'][]
+      nextCursor: string | null
+    }
+    LedgerCategoryCreateRequest: {
+      id: components['schemas']['ID']
+      parent_id?: components['schemas']['ID'] | null
+      code: string
+      name_ko: string
+      name_ja: string
+      flow: components['schemas']['CategoryFlow']
+      /** @enum {string} */
+      cost_type?: 'fixed' | 'variable'
+      icon: string
+    }
+    LedgerCategoryPatchRequest: {
+      version: components['schemas']['Version']
+      name_ko?: string
+      name_ja?: string
+      /** @enum {string} */
+      cost_type?: 'fixed' | 'variable'
+      icon?: string
+      /** Format: int32 */
+      sort_order?: number
+      archived?: boolean
+    }
+    Merchant: {
+      id: components['schemas']['ID']
+      name: string
+      name_ko?: string | null
+      reg_no?: string | null
+      place_id?: components['schemas']['ID'] | null
+      default_category_id?: components['schemas']['ID'] | null
+      default_scope?: components['schemas']['LedgerScope'] | null
+      aliases: string[]
+      version: components['schemas']['Version']
+    }
+    MerchantPage: {
+      items: components['schemas']['Merchant'][]
+      nextCursor: string | null
+    }
+    MerchantPatchRequest: {
+      version: components['schemas']['Version']
+      name?: string
+      name_ko?: string | null
+      place_id?: components['schemas']['ID'] | null
+      default_category_id?: components['schemas']['ID'] | null
+      default_scope?: components['schemas']['LedgerScope'] | null
+      merge_into?: components['schemas']['ID']
+    }
+    CategoryRule: {
+      id: components['schemas']['ID']
+      /** @enum {string} */
+      field: 'merchant' | 'item' | 'reg_no'
+      /** @enum {string} */
+      operator: 'equals' | 'prefix' | 'contains'
+      value: string
+      category_id: components['schemas']['ID']
+      scope?: components['schemas']['LedgerScope'] | null
+      /** Format: int32 */
+      priority: number
+      /** @enum {string} */
+      source: 'user' | 'learned'
+      /** Format: int32 */
+      hits: number
+      enabled: boolean
+      version: components['schemas']['Version']
+    }
+    CategoryRulePage: {
+      items: components['schemas']['CategoryRule'][]
+      nextCursor: string | null
+    }
+    CategoryRuleCreateRequest: {
+      id: components['schemas']['ID']
+      /** @enum {string} */
+      field: 'merchant' | 'item' | 'reg_no'
+      /** @enum {string} */
+      operator: 'equals' | 'prefix' | 'contains'
+      value: string
+      category_id: components['schemas']['ID']
+      scope?: components['schemas']['LedgerScope'] | null
+      apply_to_past?: boolean
+    }
+    CategoryRulePatchRequest: {
+      version: components['schemas']['Version']
+      /** @enum {string} */
+      operator?: 'equals' | 'prefix' | 'contains'
+      value?: string
+      category_id?: components['schemas']['ID']
+      scope?: components['schemas']['LedgerScope'] | null
+      /** Format: int32 */
+      priority?: number
+      enabled?: boolean
+    }
+    /** @enum {string} */
+    LedgerScope: 'shared' | 'personal'
+    /** @enum {string} */
+    TransactionType: 'expense' | 'income' | 'transfer' | 'refund' | 'adjustment' | 'opening'
+    /** @enum {string} */
+    TransactionStatus: 'pending' | 'posted' | 'voided'
+    /** @enum {string} */
+    ReviewState: 'auto' | 'needs_review' | 'confirmed'
+    LedgerEntry: {
+      id: components['schemas']['ID']
+      account_id: components['schemas']['ID']
+      /** Format: int64 */
+      amount_minor: number
+      original?: components['schemas']['Money'] | null
+      /** Format: int64 */
+      base_minor_jpy: number
+      fx_rate?: string | null
+      /** Format: date */
+      fx_date?: string | null
+      /** @enum {string} */
+      amount_state: 'estimated' | 'final'
+    }
+    /** @description 나가는 금액은 음수. 환산은 서버가 계산 */
+    LedgerEntryInput: {
+      account_id: components['schemas']['ID']
+      /** Format: int64 */
+      amount_minor: number
+      original?: components['schemas']['Money'] | null
+    }
+    LedgerSplit: {
+      id: components['schemas']['ID']
+      category_id: components['schemas']['ID']
+      /** Format: int64 */
+      amount_minor: number
+      currency: components['schemas']['CurrencyCode']
+      /** Format: int64 */
+      base_minor_jpy: number
+      receipt_item_id?: components['schemas']['ID'] | null
+      memo?: string | null
+    }
+    LedgerSplitInput: {
+      category_id: components['schemas']['ID']
+      /** Format: int64 */
+      amount_minor: number
+      receipt_item_id?: components['schemas']['ID'] | null
+      memo?: string | null
+    }
+    LedgerShare: {
+      user_sub: components['schemas']['Sub']
+      /** Format: int32 */
+      share_bps: number
+      /** Format: int64 */
+      owed_minor_jpy: number
+    }
+    LedgerShareInput: {
+      user_sub: components['schemas']['Sub']
+      /** Format: int32 */
+      share_bps: number
+    }
+    Transaction: {
+      id: components['schemas']['ID']
+      type: components['schemas']['TransactionType']
+      status: components['schemas']['TransactionStatus']
+      review_state: components['schemas']['ReviewState']
+      reviewer_sub?: components['schemas']['Sub'] | null
+      /** Format: date-time */
+      occurred_at: string
+      occurred_tz: string
+      /** Format: date */
+      booked_on: string
+      total: components['schemas']['Money']
+      /** Format: int64 */
+      base_minor_jpy: number
+      merchant_id?: components['schemas']['ID'] | null
+      merchant_name?: string | null
+      merchant_name_ko?: string | null
+      trip_id?: components['schemas']['ID'] | null
+      day_id?: components['schemas']['ID'] | null
+      card_id?: components['schemas']['ID'] | null
+      place_id?: components['schemas']['ID'] | null
+      visit_id?: components['schemas']['ID'] | null
+      scope: components['schemas']['LedgerScope']
+      beneficiary_sub?: components['schemas']['Sub'] | null
+      /** @enum {string} */
+      visibility: 'shared' | 'private'
+      one_off: boolean
+      refund_of?: components['schemas']['ID'] | null
+      recurring_id?: components['schemas']['ID'] | null
+      statement_id?: components['schemas']['ID'] | null
+      tags: string[]
+      note?: string | null
+      /** Format: date */
+      warranty_until?: string | null
+      entries: components['schemas']['LedgerEntry'][]
+      splits: components['schemas']['LedgerSplit'][]
+      shares: components['schemas']['LedgerShare'][]
+      receipt_ids: components['schemas']['ID'][]
+      media_ids: components['schemas']['ID'][]
+      capture_ids: components['schemas']['ID'][]
+      created_by: components['schemas']['Sub']
+      version: components['schemas']['Version']
+      /** Format: date-time */
+      created_at: string
+      /** Format: date-time */
+      updated_at: string
+      /** Format: date-time */
+      deleted_at?: string | null
+    }
+    TransactionPage: {
+      items: components['schemas']['Transaction'][]
+      nextCursor?: string | null
+      totals: components['schemas']['TransactionTotals']
+    }
+    /** @description hidden_count는 상대가 개인으로 둔 거래 수 */
+    TransactionTotals: {
+      /** Format: int64 */
+      expense_minor_jpy: number
+      /** Format: int64 */
+      income_minor_jpy: number
+      /** Format: int32 */
+      count: number
+      /** Format: int32 */
+      hidden_count: number
+    }
+    /** @description account_id와 category_id만 보내면 서버가 한 줄짜리 entries와 splits를 만든다 */
+    TransactionCreateRequest: {
+      id: components['schemas']['ID']
+      type: components['schemas']['TransactionType']
+      /** Format: date-time */
+      occurred_at: string
+      occurred_tz: string
+      total: components['schemas']['Money']
+      merchant_name?: string | null
+      merchant_id?: components['schemas']['ID'] | null
+      trip_id?: components['schemas']['ID'] | null
+      day_id?: components['schemas']['ID'] | null
+      card_id?: components['schemas']['ID'] | null
+      place_id?: components['schemas']['ID'] | null
+      visit_id?: components['schemas']['ID'] | null
+      scope?: components['schemas']['LedgerScope']
+      beneficiary_sub?: components['schemas']['Sub'] | null
+      /** @enum {string} */
+      visibility?: 'shared' | 'private'
+      one_off?: boolean
+      refund_of?: components['schemas']['ID'] | null
+      tags?: string[]
+      note?: string | null
+      /** Format: date */
+      warranty_until?: string | null
+      account_id?: components['schemas']['ID']
+      category_id?: components['schemas']['ID']
+      entries?: components['schemas']['LedgerEntryInput'][]
+      splits?: components['schemas']['LedgerSplitInput'][]
+      shares?: components['schemas']['LedgerShareInput'][]
+      media_ids?: components['schemas']['ID'][]
+    }
+    /** @description learn이 true면 고친 분류를 규칙으로 저장 */
+    TransactionPatchRequest: {
+      version: components['schemas']['Version']
+      type?: components['schemas']['TransactionType']
+      status?: components['schemas']['TransactionStatus']
+      /** Format: date-time */
+      occurred_at?: string
+      occurred_tz?: string
+      total?: components['schemas']['Money']
+      merchant_name?: string | null
+      merchant_id?: components['schemas']['ID'] | null
+      trip_id?: components['schemas']['ID'] | null
+      day_id?: components['schemas']['ID'] | null
+      card_id?: components['schemas']['ID'] | null
+      place_id?: components['schemas']['ID'] | null
+      visit_id?: components['schemas']['ID'] | null
+      scope?: components['schemas']['LedgerScope']
+      beneficiary_sub?: components['schemas']['Sub'] | null
+      /** @enum {string} */
+      visibility?: 'shared' | 'private'
+      one_off?: boolean
+      refund_of?: components['schemas']['ID'] | null
+      tags?: string[]
+      note?: string | null
+      /** Format: date */
+      warranty_until?: string | null
+      account_id?: components['schemas']['ID']
+      category_id?: components['schemas']['ID']
+      entries?: components['schemas']['LedgerEntryInput'][]
+      splits?: components['schemas']['LedgerSplitInput'][]
+      shares?: components['schemas']['LedgerShareInput'][]
+      media_ids?: components['schemas']['ID'][]
+      reviewer_sub?: components['schemas']['Sub'] | null
+      learn?: boolean
+    }
+    TransactionBatchRequest: {
+      /** @enum {string} */
+      action: 'confirm' | 'delete' | 'restore' | 'set_category' | 'set_trip' | 'set_scope'
+      items: components['schemas']['VersionedId'][]
+      category_id?: components['schemas']['ID']
+      trip_id?: components['schemas']['ID'] | null
+      scope?: components['schemas']['LedgerScope']
+    }
+    VersionedId: {
+      id: components['schemas']['ID']
+      version: components['schemas']['Version']
+    }
+    BatchResult: {
+      succeeded: components['schemas']['ID'][]
+      conflicts: components['schemas']['VersionedId'][]
+      missing: components['schemas']['ID'][]
+    }
+    CategoryAmount: {
+      category_id: components['schemas']['ID']
+      /** Format: int64 */
+      spent_minor_jpy: number
+      /** Format: int64 */
+      budget_minor_jpy?: number | null
+      /** Format: int64 */
+      previous_minor_jpy: number
+      /** Format: int32 */
+      count: number
+    }
+    DayAmount: {
+      /** Format: date */
+      date: string
+      /** Format: int64 */
+      spent_minor_jpy: number
+    }
+    /** @description user_sub가 null이면 공동 계정 */
+    PersonAmount: {
+      user_sub?: components['schemas']['Sub'] | null
+      /** Format: int64 */
+      paid_minor_jpy: number
+    }
+    UpcomingPayment: {
+      /** @enum {string} */
+      kind: 'recurring' | 'card' | 'installment'
+      ref_id: components['schemas']['ID']
+      name: string
+      /** Format: date */
+      due_on: string
+      amount: components['schemas']['Money']
+      /** Format: int64 */
+      base_minor_jpy: number
+      estimated: boolean
+    }
+    LedgerSummary: {
+      month: string
+      /** Format: date */
+      from: string
+      /** Format: date */
+      to: string
+      /** Format: int64 */
+      income_minor_jpy: number
+      /** Format: int64 */
+      expense_minor_jpy: number
+      /** Format: int64 */
+      fixed_minor_jpy: number
+      /** Format: int64 */
+      variable_minor_jpy: number
+      /** Format: int64 */
+      budget_minor_jpy?: number | null
+      /** Format: int64 */
+      remaining_minor_jpy?: number | null
+      /** Format: int64 */
+      daily_allowance_minor_jpy?: number | null
+      /** Format: int64 */
+      spent_today_minor_jpy: number
+      /** Format: int64 */
+      forecast_minor_jpy: number
+      /** Format: date */
+      over_on?: string | null
+      categories: components['schemas']['CategoryAmount'][]
+      days: components['schemas']['DayAmount'][]
+      people: components['schemas']['PersonAmount'][]
+      upcoming: components['schemas']['UpcomingPayment'][]
+      /** Format: int32 */
+      review_count: number
+      /** Format: int32 */
+      hidden_count: number
+    }
+    TripLedgerSummary: {
+      trip_id: components['schemas']['ID']
+      budgets: components['schemas']['Money'][]
+      spent: components['schemas']['Money'][]
+      /** Format: int64 */
+      spent_minor_jpy: number
+      /** Format: int64 */
+      budget_minor_jpy?: number | null
+      /** Format: int64 */
+      reserved_minor_jpy: number
+      /** Format: int64 */
+      allowance_today_minor_jpy?: number | null
+      /** Format: int32 */
+      days_left: number
+      categories: components['schemas']['CategoryAmount'][]
+      days: components['schemas']['DayAmount'][]
+      people: components['schemas']['PersonAmount'][]
+      /** Format: int64 */
+      per_day_minor_jpy: number
+      /** Format: int64 */
+      past_per_day_minor_jpy?: number | null
+      /** Format: int32 */
+      past_trip_count: number
+      /** Format: int64 */
+      household_net_minor_jpy?: number | null
+    }
+    /** @enum {string} */
+    BudgetRollover: 'none' | 'surplus' | 'both'
+    Budget: {
+      id: components['schemas']['ID']
+      /** @enum {string} */
+      kind: 'monthly' | 'trip'
+      /** Format: date */
+      month?: string | null
+      trip_id?: components['schemas']['ID'] | null
+      category_id?: components['schemas']['ID'] | null
+      owner_sub?: components['schemas']['Sub'] | null
+      amount: components['schemas']['Money']
+      rollover: components['schemas']['BudgetRollover']
+      /** Format: int64 */
+      carried_minor: number
+      version: components['schemas']['Version']
+    }
+    BudgetPage: {
+      items: components['schemas']['Budget'][]
+      nextCursor: string | null
+    }
+    BudgetInput: {
+      category_id?: components['schemas']['ID'] | null
+      owner_sub?: components['schemas']['Sub'] | null
+      amount: components['schemas']['Money']
+      rollover?: components['schemas']['BudgetRollover']
+    }
+    /** @description month와 trip_id 중 하나만 보낸다 */
+    BudgetReplaceRequest: {
+      /** Format: date */
+      month?: string
+      trip_id?: components['schemas']['ID']
+      budgets: components['schemas']['BudgetInput'][]
+      copy_to_following?: boolean
+    }
+    BudgetDraft: {
+      trip_id: components['schemas']['ID']
+      /** Format: int64 */
+      reserved_minor_jpy: number
+      daily: components['schemas']['CategoryAmount'][]
+      /** Format: int64 */
+      total_minor_jpy: number
+      based_on: components['schemas']['ID'][]
+    }
+    RecurringRule: {
+      id: components['schemas']['ID']
+      name: string
+      /** @enum {string} */
+      type: 'expense' | 'income' | 'transfer'
+      rrule: string
+      timezone: string
+      account_id: components['schemas']['ID']
+      to_account_id?: components['schemas']['ID'] | null
+      category_id?: components['schemas']['ID'] | null
+      merchant_id?: components['schemas']['ID'] | null
+      amount: components['schemas']['Money']
+      /** Format: int32 */
+      tolerance_bps: number
+      /** @enum {string} */
+      holiday_shift: 'none' | 'next' | 'previous'
+      scope: components['schemas']['LedgerScope']
+      auto_post: boolean
+      /** Format: date */
+      next_on?: string | null
+      /** Format: date */
+      ended_on?: string | null
+      last_amount?: components['schemas']['Money'] | null
+      version: components['schemas']['Version']
+    }
+    RecurringRulePage: {
+      items: components['schemas']['RecurringRule'][]
+      nextCursor: string | null
+    }
+    RecurringRuleCreateRequest: {
+      id: components['schemas']['ID']
+      name: string
+      /** @enum {string} */
+      type: 'expense' | 'income' | 'transfer'
+      rrule: string
+      timezone?: string
+      account_id: components['schemas']['ID']
+      to_account_id?: components['schemas']['ID'] | null
+      category_id?: components['schemas']['ID'] | null
+      merchant_id?: components['schemas']['ID'] | null
+      amount: components['schemas']['Money']
+      /** Format: int32 */
+      tolerance_bps?: number
+      /** @enum {string} */
+      holiday_shift?: 'none' | 'next' | 'previous'
+      scope?: components['schemas']['LedgerScope']
+      auto_post?: boolean
+      link_transactions?: components['schemas']['ID'][]
+    }
+    RecurringRulePatchRequest: {
+      version: components['schemas']['Version']
+      name?: string
+      rrule?: string
+      account_id?: components['schemas']['ID']
+      to_account_id?: components['schemas']['ID'] | null
+      category_id?: components['schemas']['ID'] | null
+      amount?: components['schemas']['Money']
+      /** Format: int32 */
+      tolerance_bps?: number
+      /** @enum {string} */
+      holiday_shift?: 'none' | 'next' | 'previous'
+      scope?: components['schemas']['LedgerScope']
+      auto_post?: boolean
+      /** Format: date */
+      ended_on?: string | null
+    }
+    RecurringSuggestion: {
+      merchant_id: components['schemas']['ID']
+      name: string
+      rrule: string
+      amount: components['schemas']['Money']
+      transaction_ids: components['schemas']['ID'][]
+    }
+    RecurringSuggestionPage: {
+      items: components['schemas']['RecurringSuggestion'][]
+      nextCursor: string | null
+    }
+    CardStatement: {
+      id: components['schemas']['ID']
+      account_id: components['schemas']['ID']
+      /** Format: date */
+      period_end: string
+      /** Format: date */
+      due_on: string
+      /** Format: int64 */
+      billed_minor?: number | null
+      /** Format: int64 */
+      expected_minor: number
+      /** @enum {string} */
+      state: 'open' | 'billed' | 'paid'
+      payment_transaction_id?: components['schemas']['ID'] | null
+      version: components['schemas']['Version']
+    }
+    CardStatementPage: {
+      items: components['schemas']['CardStatement'][]
+      nextCursor: string | null
+    }
+    CardStatementPatchRequest: {
+      version: components['schemas']['Version']
+      /** Format: int64 */
+      billed_minor?: number | null
+      /** Format: date */
+      due_on?: string
+      payment_transaction_id?: components['schemas']['ID'] | null
+    }
+    SettlementPreview: {
+      /** Format: date */
+      from: string
+      /** Format: date */
+      to: string
+      from_sub?: components['schemas']['Sub'] | null
+      to_sub?: components['schemas']['Sub'] | null
+      /** Format: int64 */
+      amount_minor_jpy: number
+      people: components['schemas']['SettlementPerson'][]
+      /** Format: int32 */
+      estimated_count: number
+    }
+    SettlementPerson: {
+      user_sub: components['schemas']['Sub']
+      /** Format: int64 */
+      paid_minor_jpy: number
+      /** Format: int64 */
+      owed_minor_jpy: number
+      /** Format: int64 */
+      adjusted_minor_jpy: number
+    }
+    SettlementCreateRequest: {
+      id: components['schemas']['ID']
+      /** Format: date */
+      from: string
+      /** Format: date */
+      to: string
+      from_account_id?: components['schemas']['ID']
+      to_account_id?: components['schemas']['ID']
+    }
+    Settlement: {
+      id: components['schemas']['ID']
+      /** Format: date */
+      from: string
+      /** Format: date */
+      to: string
+      from_sub: components['schemas']['Sub']
+      to_sub: components['schemas']['Sub']
+      /** Format: int64 */
+      amount_minor_jpy: number
+      transaction_id?: components['schemas']['ID'] | null
+      /** Format: date-time */
+      created_at: string
+    }
+    SettlementPage: {
+      items: components['schemas']['Settlement'][]
+      nextCursor: string | null
+    }
+    SavingsGoal: {
+      id: components['schemas']['ID']
+      name: string
+      target: components['schemas']['Money']
+      /** Format: int64 */
+      saved_minor: number
+      /** Format: date */
+      due_on?: string | null
+      trip_id?: components['schemas']['ID'] | null
+      account_id?: components['schemas']['ID'] | null
+      /** Format: int64 */
+      monthly_minor?: number | null
+      /** Format: int64 */
+      needed_monthly_minor?: number | null
+      /** Format: date-time */
+      closed_at?: string | null
+      version: components['schemas']['Version']
+    }
+    SavingsGoalPage: {
+      items: components['schemas']['SavingsGoal'][]
+      nextCursor: string | null
+    }
+    SavingsGoalCreateRequest: {
+      id: components['schemas']['ID']
+      name: string
+      target: components['schemas']['Money']
+      /** Format: date */
+      due_on?: string | null
+      trip_id?: components['schemas']['ID'] | null
+      account_id?: components['schemas']['ID'] | null
+      /** Format: int64 */
+      monthly_minor?: number | null
+    }
+    SavingsGoalPatchRequest: {
+      version: components['schemas']['Version']
+      name?: string
+      target?: components['schemas']['Money']
+      /** Format: date */
+      due_on?: string | null
+      trip_id?: components['schemas']['ID'] | null
+      account_id?: components['schemas']['ID'] | null
+      /** Format: int64 */
+      monthly_minor?: number | null
+      closed?: boolean
+    }
+    GoalEntryRequest: {
+      id: components['schemas']['ID']
+      /** Format: int64 */
+      amount_minor: number
+      /** Format: date */
+      added_on: string
+    }
+    FxRates: {
+      /** Format: date */
+      date: string
+      base: components['schemas']['CurrencyCode']
+      rates: {
+        [key: string]: string
+      }
+      source: string
+    }
+    /** @enum {string} */
+    CaptureSource: 'notification' | 'email' | 'csv' | 'nfc'
+    /** @enum {string} */
+    CaptureState: 'new' | 'waiting' | 'matched' | 'accepted' | 'dismissed'
+    Capture: {
+      id: components['schemas']['ID']
+      source: components['schemas']['CaptureSource']
+      owner_sub: components['schemas']['Sub']
+      account_id?: components['schemas']['ID'] | null
+      /** Format: date-time */
+      occurred_at?: string | null
+      amount?: components['schemas']['Money'] | null
+      merchant_text?: string | null
+      state: components['schemas']['CaptureState']
+      transaction_id?: components['schemas']['ID'] | null
+      candidates: components['schemas']['MatchCandidate'][]
+      /** Format: date-time */
+      created_at: string
+      version: components['schemas']['Version']
+    }
+    CapturePage: {
+      items: components['schemas']['Capture'][]
+      nextCursor: string | null
+    }
+    MatchCandidate: {
+      transaction_id: components['schemas']['ID']
+      /** Format: int32 */
+      score: number
+      merchant_name?: string | null
+      /** Format: date */
+      booked_on: string
+      total: components['schemas']['Money']
+    }
+    /** @description masked_text는 카드번호와 이름을 가린 알림 한 줄. 규칙으로 읽지 못했을 때만 보낸다 */
+    CaptureInput: {
+      id: components['schemas']['ID']
+      source: components['schemas']['CaptureSource']
+      dedup_key: string
+      account_id?: components['schemas']['ID'] | null
+      /** Format: date-time */
+      occurred_at?: string
+      amount?: components['schemas']['Money']
+      merchant_text?: string | null
+      /** @enum {string} */
+      kind?: 'payment' | 'refund' | 'charge' | 'transfer'
+      masked_text?: string | null
+      parsed?: components['schemas']['JsonObject']
+    }
+    CaptureBatchRequest: {
+      captures: components['schemas']['CaptureInput'][]
+    }
+    CaptureBatchResult: {
+      captures: components['schemas']['Capture'][]
+      /** Format: int32 */
+      duplicates: number
+    }
+    CaptureResolveRequest: {
+      version: components['schemas']['Version']
+      /** @enum {string} */
+      action: 'accept' | 'link' | 'dismiss'
+      transaction_id?: components['schemas']['ID']
+      category_id?: components['schemas']['ID']
+      account_id?: components['schemas']['ID']
+      scope?: components['schemas']['LedgerScope']
+      trip_id?: components['schemas']['ID'] | null
+    }
+    CaptureRule: {
+      id: components['schemas']['ID']
+      package_name: string
+      issuer: string
+      spec: components['schemas']['JsonObject']
+      enabled: boolean
+      version: components['schemas']['Version']
+    }
+    CaptureRulePage: {
+      items: components['schemas']['CaptureRule'][]
+      nextCursor: string | null
+    }
+    ImportProfile: {
+      id: components['schemas']['ID']
+      name: string
+      builtin: boolean
+      spec: components['schemas']['JsonObject']
+    }
+    ImportProfilePage: {
+      items: components['schemas']['ImportProfile'][]
+      nextCursor: string | null
+    }
+    ImportRow: {
+      /** Format: int32 */
+      line: number
+      /** @enum {string} */
+      status: 'new' | 'matched' | 'duplicate' | 'error'
+      /** Format: date */
+      occurred_on?: string | null
+      merchant_text?: string | null
+      amount?: components['schemas']['Money'] | null
+      transaction_id?: components['schemas']['ID'] | null
+      message?: string | null
+    }
+    ImportPreview: {
+      import_id: components['schemas']['ID']
+      profile_id?: components['schemas']['ID'] | null
+      encoding: string
+      columns: string[]
+      rows: components['schemas']['ImportRow'][]
+      /** Format: int32 */
+      new_count: number
+      /** Format: int32 */
+      matched_count: number
+      /** Format: int32 */
+      duplicate_count: number
+      /** Format: int32 */
+      error_count: number
+    }
+    ImportPreviewRequest: {
+      /** Format: binary */
+      file: string
+      account_id: components['schemas']['ID']
+      profile_id?: components['schemas']['ID']
+    }
+    ImportCommitRequest: {
+      import_id: components['schemas']['ID']
+      exclude_lines?: number[]
+      save_profile?: components['schemas']['JsonObject']
+    }
+    /** @enum {string} */
+    ReceiptSource: 'camera' | 'gallery' | 'share' | 'email' | 'web'
+    ReceiptFileInput: {
+      /** Format: int32 */
+      page: number
+      /** @enum {string} */
+      mime_type: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'
+      /** Format: int64 */
+      byte_size: number
+      sha256_hex: components['schemas']['SHA256']
+      /** Format: int32 */
+      width_px?: number
+      /** Format: int32 */
+      height_px?: number
+    }
+    ReceiptScanCreateRequest: {
+      id: components['schemas']['ID']
+      source: components['schemas']['ReceiptSource']
+      /** @enum {string} */
+      visibility?: 'shared' | 'private'
+      trip_id?: components['schemas']['ID'] | null
+      /** Format: date-time */
+      captured_at?: string
+      captured_tz?: string
+      location?: components['schemas']['Coordinates'] | null
+      device_draft?: components['schemas']['JsonObject']
+      files: components['schemas']['ReceiptFileInput'][]
+    }
+    UploadTarget: {
+      /** Format: uri */
+      url: string
+      /** @enum {string} */
+      method: 'PUT'
+      headers: {
+        [key: string]: string
+      }
+      /** Format: date-time */
+      expires_at: string
+    }
+    ReceiptPageUpload: {
+      /** Format: int32 */
+      page: number
+      target: components['schemas']['UploadTarget']
+    }
+    ReceiptScanCreated: {
+      scan: components['schemas']['ReceiptScan']
+      uploads: components['schemas']['ReceiptPageUpload'][]
+      duplicate_receipt_ids: components['schemas']['ID'][]
+    }
+    /** @enum {string} */
+    ReceiptScanState: 'uploading' | 'queued' | 'reading' | 'done' | 'failed'
+    ReceiptPageImage: {
+      /** Format: int32 */
+      page: number
+      /** Format: uri */
+      url: string
+      /** Format: int32 */
+      width_px?: number | null
+      /** Format: int32 */
+      height_px?: number | null
+    }
+    ReceiptScan: {
+      id: components['schemas']['ID']
+      source: components['schemas']['ReceiptSource']
+      owner_sub: components['schemas']['Sub']
+      /** @enum {string} */
+      visibility: 'shared' | 'private'
+      trip_id?: components['schemas']['ID'] | null
+      /** Format: date-time */
+      captured_at?: string | null
+      captured_tz?: string | null
+      state: components['schemas']['ReceiptScanState']
+      doc_type?: string | null
+      device_draft?: components['schemas']['JsonObject']
+      failure_code?: string | null
+      booking?: components['schemas']['VoucherDraft'] | null
+      receipt_ids: components['schemas']['ID'][]
+      version: components['schemas']['Version']
+      /** Format: date-time */
+      created_at: string
+    }
+    /** @enum {string} */
+    ReceiptReviewState:
+      | 'needs_review'
+      | 'auto_confirmed'
+      | 'total_only'
+      | 'confirmed'
+      | 'duplicate'
+      | 'rejected'
+    ReceiptItem: {
+      id: components['schemas']['ID']
+      /** Format: int32 */
+      line: number
+      name_raw: string
+      name_ko?: string | null
+      quantity?: string | null
+      /** Format: int64 */
+      unit_price_minor?: number | null
+      /** Format: int64 */
+      amount_minor: number
+      /** Format: int64 */
+      discount_minor: number
+      tax_rate?: string | null
+      size_value?: string | null
+      size_unit?: ('g' | 'ml' | 'ea') | null
+      category_id?: components['schemas']['ID'] | null
+      category_source?: ('user' | 'rule' | 'merchant' | 'model') | null
+      last_price?: components['schemas']['PricePoint'] | null
+    }
+    PricePoint: {
+      /** Format: date */
+      bought_on: string
+      merchant_name?: string | null
+      unit_price: components['schemas']['Money']
+      per_unit?: string | null
+      receipt_id: components['schemas']['ID']
+    }
+    ReceiptPayment: {
+      /** @enum {string} */
+      method:
+        | 'cash'
+        | 'credit'
+        | 'debit'
+        | 'e_money'
+        | 'qr'
+        | 'transit_ic'
+        | 'gift'
+        | 'points'
+        | 'other'
+      brand?: string | null
+      last4?: string | null
+      /** Format: int64 */
+      amount_minor?: number | null
+      account_id?: components['schemas']['ID'] | null
+    }
+    ReceiptTax: {
+      rate: string
+      /** Format: int64 */
+      base_minor?: number | null
+      /** Format: int64 */
+      tax_minor?: number | null
+      included?: boolean | null
+    }
+    ReceiptCheck: {
+      /** @enum {string} */
+      code:
+        | 'items'
+        | 'subtotal'
+        | 'included'
+        | 'excluded'
+        | 'rates'
+        | 'rate_total'
+        | 'payments'
+        | 'korea'
+      passed: boolean
+      /** Format: int64 */
+      expected_minor?: number | null
+      /** Format: int64 */
+      actual_minor?: number | null
+    }
+    Receipt: {
+      id: components['schemas']['ID']
+      scan_id: components['schemas']['ID']
+      /** Format: int32 */
+      seq: number
+      transaction_id?: components['schemas']['ID'] | null
+      /** @enum {string} */
+      kind: 'sale' | 'refund' | 'void' | 'deposit'
+      lang?: string | null
+      merchant_id?: components['schemas']['ID'] | null
+      merchant_name?: string | null
+      merchant_ko?: string | null
+      branch?: string | null
+      phone?: string | null
+      address?: string | null
+      reg_no?: string | null
+      /** Format: date-time */
+      issued_at?: string | null
+      issued_tz?: string | null
+      /** Format: date */
+      issued_on?: string | null
+      time_known: boolean
+      currency?: components['schemas']['CurrencyCode'] | null
+      /** Format: int64 */
+      subtotal_minor?: number | null
+      /** Format: int64 */
+      tax_minor?: number | null
+      /** Format: int64 */
+      total_minor?: number | null
+      tax_mode?: ('included' | 'excluded' | 'mixed' | 'none' | 'unknown') | null
+      taxes: components['schemas']['ReceiptTax'][]
+      discounts: components['schemas']['ReceiptDiscount'][]
+      payments: components['schemas']['ReceiptPayment'][]
+      /** Format: int64 */
+      points_used_minor?: number | null
+      points_earned?: string | null
+      receipt_no?: string | null
+      /** Format: int32 */
+      people?: number | null
+      handwritten: boolean
+      cut_off: boolean
+      unsure: string[]
+      checks: components['schemas']['ReceiptCheck'][]
+      items: components['schemas']['ReceiptItem'][]
+      images: components['schemas']['ReceiptPageImage'][]
+      review_state: components['schemas']['ReceiptReviewState']
+      duplicate_of?: components['schemas']['ID'] | null
+      suggested: components['schemas']['ReceiptSuggestion']
+      /** @enum {string} */
+      visibility: 'shared' | 'private'
+      owner_sub: components['schemas']['Sub']
+      confirmed_by?: components['schemas']['Sub'] | null
+      /** Format: date-time */
+      confirmed_at?: string | null
+      version: components['schemas']['Version']
+      /** Format: date-time */
+      created_at: string
+    }
+    ReceiptDiscount: {
+      name: string
+      /** Format: int64 */
+      amount_minor: number
+    }
+    ReceiptSuggestion: {
+      category_id?: components['schemas']['ID'] | null
+      account_id?: components['schemas']['ID'] | null
+      scope: components['schemas']['LedgerScope']
+      trip_id?: components['schemas']['ID'] | null
+      place_id?: components['schemas']['ID'] | null
+      visit_id?: components['schemas']['ID'] | null
+      card_id?: components['schemas']['ID'] | null
+      matches: components['schemas']['MatchCandidate'][]
+    }
+    ReceiptPage: {
+      items: components['schemas']['Receipt'][]
+      nextCursor: string | null
+    }
+    ReceiptItemInput: {
+      id?: components['schemas']['ID']
+      name_raw: string
+      name_ko?: string | null
+      quantity?: string | null
+      /** Format: int64 */
+      unit_price_minor?: number | null
+      /** Format: int64 */
+      amount_minor: number
+      /** Format: int64 */
+      discount_minor?: number
+      tax_rate?: string | null
+      category_id?: components['schemas']['ID'] | null
+    }
+    ReceiptPatchRequest: {
+      version: components['schemas']['Version']
+      /** @enum {string} */
+      kind?: 'sale' | 'refund' | 'void' | 'deposit'
+      merchant_name?: string | null
+      branch?: string | null
+      merchant_id?: components['schemas']['ID'] | null
+      phone?: string | null
+      /** Format: date-time */
+      issued_at?: string | null
+      issued_tz?: string
+      /** Format: date */
+      issued_on?: string
+      currency?: components['schemas']['CurrencyCode']
+      /** Format: int64 */
+      total_minor?: number
+      /** @enum {string} */
+      tax_mode?: 'included' | 'excluded' | 'mixed' | 'none' | 'unknown'
+      /** Format: int64 */
+      points_used_minor?: number | null
+      /** Format: int32 */
+      people?: number | null
+      items?: components['schemas']['ReceiptItemInput'][]
+      /** @enum {string} */
+      visibility?: 'shared' | 'private'
+    }
+    /** @description transaction_id를 보내면 새 거래를 만들지 않고 기존 거래에 붙인다 */
+    ReceiptConfirmRequest: {
+      version: components['schemas']['Version']
+      transaction_id?: components['schemas']['ID']
+      scope?: components['schemas']['LedgerScope']
+      account_id?: components['schemas']['ID']
+      category_id?: components['schemas']['ID']
+      split_by_item?: boolean
+      /** Format: int64 */
+      our_share_minor?: number
+      trip_id?: components['schemas']['ID'] | null
+      place_id?: components['schemas']['ID'] | null
+      visit_id?: components['schemas']['ID'] | null
+      card_id?: components['schemas']['ID'] | null
+    }
+    ReceiptConfirmResult: {
+      receipt: components['schemas']['Receipt']
+      transaction: components['schemas']['Transaction']
+      visit?: components['schemas']['Visit'] | null
+    }
+    PriceHistory: {
+      name: string
+      points: components['schemas']['PricePoint'][]
+      lowest?: components['schemas']['PricePoint'] | null
+    }
+    PriceHistoryPage: {
+      items: components['schemas']['PriceHistory'][]
+      nextCursor: string | null
+    }
+    /** @enum {string} */
+    ReviewKind: 'receipt' | 'receipt_failed' | 'booking' | 'capture' | 'transaction' | 'visit'
+    ReviewItem: {
+      kind: components['schemas']['ReviewKind']
+      id: components['schemas']['ID']
+      title: string
+      subtitle?: string | null
+      amount?: components['schemas']['Money'] | null
+      /** Format: date-time */
+      occurred_at?: string | null
+      /** Format: uri */
+      image_url?: string | null
+      category_ids: components['schemas']['ID'][]
+      reviewer_sub?: components['schemas']['Sub'] | null
+      version: components['schemas']['Version']
+      /** Format: date-time */
+      created_at: string
+    }
+    ReviewPage: {
+      items: components['schemas']['ReviewItem'][]
+      nextCursor?: string | null
+      counts: {
+        [key: string]: number
+      }
+    }
+    AccountGroupAmount: {
+      kind: components['schemas']['AccountKind']
+      /** Format: int64 */
+      amount_minor_jpy: number
+      /** Format: int64 */
+      previous_minor_jpy: number
+    }
+    MonthPoint: {
+      month: string
+      /** Format: int64 */
+      income_minor_jpy: number
+      /** Format: int64 */
+      consumption_minor_jpy: number
+      /** Format: int64 */
+      non_consumption_minor_jpy: number
+      /** Format: int64 */
+      net_worth_minor_jpy?: number | null
+      /** Format: int64 */
+      travel_minor_jpy: number
+    }
+    BenchmarkItem: {
+      code: string
+      name_ko: string
+      name_ja: string
+      /** Format: int64 */
+      ours_minor: number
+      /** Format: int64 */
+      average_minor: number
+      currency: components['schemas']['CurrencyCode']
+    }
+    Benchmark: {
+      /** @enum {string} */
+      source: 'estat' | 'kosis'
+      period: string
+      household: string
+      items: components['schemas']['BenchmarkItem'][]
+      credit: string
+    }
+    HouseholdOverview: {
+      month: string
+      /** Format: int64 */
+      net_worth_minor_jpy: number
+      /** Format: int64 */
+      net_worth_change_minor_jpy: number
+      /** Format: int64 */
+      fx_effect_minor_jpy: number
+      assets: components['schemas']['AccountGroupAmount'][]
+      debts: components['schemas']['AccountGroupAmount'][]
+      /** Format: int64 */
+      disposable_minor_jpy: number
+      /** Format: double */
+      savings_rate?: number | null
+      /** Format: double */
+      fixed_ratio?: number | null
+      /** Format: double */
+      engel_ratio?: number | null
+      card_due: components['schemas']['UpcomingPayment'][]
+      /** Format: int64 */
+      month_end_cash_minor_jpy: number
+      trend: components['schemas']['MonthPoint'][]
+      goals: components['schemas']['SavingsGoal'][]
+      benchmarks: components['schemas']['Benchmark'][]
+      /** Format: int32 */
+      hidden_accounts: number
+    }
+    MonthlyReport: {
+      month: string
+      summary: components['schemas']['LedgerSummary']
+      overview: components['schemas']['HouseholdOverview']
+      highlights: components['schemas']['ReportHighlight'][]
+      proposals: components['schemas']['BudgetProposal'][]
+    }
+    ReportHighlight: {
+      code: string
+      params: {
+        [key: string]: string
+      }
+    }
+    BudgetProposal: {
+      category_id: components['schemas']['ID']
+      /** Format: int64 */
+      current_minor_jpy: number
+      /** Format: int64 */
+      proposed_minor_jpy: number
+      reason: string
+    }
+    /** @enum {string} */
+    PlaceCategory:
+      | 'restaurant'
+      | 'cafe'
+      | 'bakery'
+      | 'bar'
+      | 'grocery'
+      | 'shopping'
+      | 'onsen'
+      | 'park'
+      | 'viewpoint'
+      | 'museum'
+      | 'attraction'
+      | 'shrine_temple'
+      | 'aquarium_zoo'
+      | 'ski'
+      | 'camp'
+      | 'waterside'
+      | 'activity'
+      | 'lodging'
+      | 'station'
+      | 'road_station'
+      | 'clinic'
+      | 'other'
+    SavedPlace: {
+      id: components['schemas']['ID']
+      /** @enum {string} */
+      source: 'user' | 'overture' | 'osm' | 'tourapi' | 'road_station'
+      name: components['schemas']['LocalizedName']
+      alias?: string | null
+      category: components['schemas']['PlaceCategory']
+      cuisine?: string | null
+      country_code: components['schemas']['CountryCode']
+      area_code?: string | null
+      area_name?: string | null
+      address?: string | null
+      phone?: string | null
+      website?: string | null
+      opening_hours?: string | null
+      indoor?: boolean | null
+      geom: components['schemas']['Coordinates']
+      google_place_id?: string | null
+      memo?: string | null
+      tags: string[]
+      /** Format: uri */
+      cover_url?: string | null
+      hidden: boolean
+      /** Format: int32 */
+      visit_count: number
+      /** Format: date */
+      last_visited_on?: string | null
+      /** Format: double */
+      average_stars?: number | null
+      again_by: components['schemas']['Sub'][]
+      wished: boolean
+      /** Format: int64 */
+      spend_per_person_jpy?: number | null
+      /** Format: int32 */
+      distance_m?: number | null
+      attribution?: string | null
+      version: components['schemas']['Version']
+      profile_version?: components['schemas']['Version'] | null
+    }
+    SavedPlacePage: {
+      items: components['schemas']['SavedPlace'][]
+      nextCursor: string | null
+    }
+    SavedPlaceCreateRequest: {
+      id: components['schemas']['ID']
+      name: string
+      category: components['schemas']['PlaceCategory']
+      geom: components['schemas']['Coordinates']
+      country_code: components['schemas']['CountryCode']
+      address?: string | null
+      phone?: string | null
+      website?: string | null
+      google_place_id?: string | null
+      catalog_id?: components['schemas']['ID'] | null
+      memo?: string | null
+      tags?: string[]
+    }
+    SavedPlacePatchRequest: {
+      profile_version?: components['schemas']['Version']
+      alias?: string | null
+      memo?: string | null
+      tags?: string[]
+      cuisine?: string | null
+      cover_media_id?: components['schemas']['ID'] | null
+      hidden?: boolean
+      name?: string
+      category?: components['schemas']['PlaceCategory']
+      geom?: components['schemas']['Coordinates']
+      merge_into?: components['schemas']['ID']
+    }
+    PlaceStats: {
+      /** Format: int32 */
+      visit_count: number
+      /** Format: date */
+      last_visited_on?: string | null
+      /** Format: int32 */
+      days_since?: number | null
+      /** Format: int64 */
+      spent_minor_jpy: number
+      /** Format: int64 */
+      average_minor_jpy?: number | null
+      /** Format: int64 */
+      per_person_minor_jpy?: number | null
+      last_total?: components['schemas']['Money'] | null
+      stars: components['schemas']['PersonStars'][]
+    }
+    PersonStars: {
+      user_sub: components['schemas']['Sub']
+      /** Format: double */
+      average?: number | null
+      /** Format: int32 */
+      again?: number | null
+    }
+    PlaceDetail: {
+      place: components['schemas']['SavedPlace']
+      stats: components['schemas']['PlaceStats']
+      visits: components['schemas']['Visit'][]
+      dishes: components['schemas']['DishSummary'][]
+      media: components['schemas']['MediaItem'][]
+      transactions: components['schemas']['Transaction'][]
+      wish?: components['schemas']['WishPlace'] | null
+    }
+    DishSummary: {
+      name: string
+      name_ko?: string | null
+      /** Format: int32 */
+      times: number
+      last_price?: components['schemas']['Money'] | null
+      liked_by: components['schemas']['Sub'][]
+      disliked_by: components['schemas']['Sub'][]
+      comment?: string | null
+      /** Format: uri */
+      cover_url?: string | null
+    }
+    PlaceResolveRequest: {
+      text?: string | null
+      url?: string | null
+      image_upload_id?: components['schemas']['ID']
+      country?: components['schemas']['CountryCode']
+      near?: components['schemas']['Coordinates'] | null
+    }
+    PlaceCandidate: {
+      name: components['schemas']['LocalizedName']
+      category?: components['schemas']['PlaceCategory'] | null
+      address?: string | null
+      geom?: components['schemas']['Coordinates'] | null
+      catalog_id?: components['schemas']['ID'] | null
+      google_place_id?: string | null
+      /** Format: double */
+      confidence: number
+      source_text?: string | null
+    }
+    PlaceCandidatePage: {
+      items: components['schemas']['PlaceCandidate'][]
+      nextCursor: string | null
+    }
+    /** @enum {string} */
+    VisitState: 'suggested' | 'confirmed' | 'rejected'
+    /** @enum {string} */
+    VisitSource: 'manual' | 'photo' | 'geofence' | 'timeline' | 'receipt' | 'card'
+    VisitRating: {
+      user_sub: components['schemas']['Sub']
+      /** Format: int32 */
+      stars?: number | null
+      /** Format: int32 */
+      again?: number | null
+      comment?: string | null
+    }
+    VisitDish: {
+      id: components['schemas']['ID']
+      visit_id: components['schemas']['ID']
+      name: string
+      name_ko?: string | null
+      price?: components['schemas']['Money'] | null
+      liked_by: components['schemas']['Sub'][]
+      disliked_by: components['schemas']['Sub'][]
+      comment?: string | null
+      media_id?: components['schemas']['ID'] | null
+      receipt_item_id?: components['schemas']['ID'] | null
+      version: components['schemas']['Version']
+    }
+    Visit: {
+      id: components['schemas']['ID']
+      place_id?: components['schemas']['ID'] | null
+      place_name: string
+      trip_id?: components['schemas']['ID'] | null
+      day_id?: components['schemas']['ID'] | null
+      card_id?: components['schemas']['ID'] | null
+      state: components['schemas']['VisitState']
+      source: components['schemas']['VisitSource']
+      /** Format: date-time */
+      arrived_at: string
+      /** Format: date-time */
+      left_at?: string | null
+      timezone: string
+      /** Format: date */
+      visited_on: string
+      area_code?: string | null
+      geom?: components['schemas']['Coordinates'] | null
+      /** Format: double */
+      confidence?: number | null
+      visitors: components['schemas']['Sub'][]
+      candidates: components['schemas']['PlaceCandidate'][]
+      note?: string | null
+      ratings: components['schemas']['VisitRating'][]
+      dishes: components['schemas']['VisitDish'][]
+      /** Format: int32 */
+      media_count: number
+      /** Format: int64 */
+      spent_minor_jpy?: number | null
+      version: components['schemas']['Version']
+    }
+    VisitPage: {
+      items: components['schemas']['Visit'][]
+      nextCursor: string | null
+    }
+    VisitCreateRequest: {
+      id: components['schemas']['ID']
+      place_id?: components['schemas']['ID'] | null
+      place_name?: string
+      source: components['schemas']['VisitSource']
+      state?: components['schemas']['VisitState']
+      /** Format: date-time */
+      arrived_at: string
+      /** Format: date-time */
+      left_at?: string | null
+      timezone: string
+      geom?: components['schemas']['Coordinates'] | null
+      trip_id?: components['schemas']['ID'] | null
+      card_id?: components['schemas']['ID'] | null
+      visitors?: components['schemas']['Sub'][]
+      note?: string | null
+      dedup_key?: string | null
+    }
+    VisitPatchRequest: {
+      version: components['schemas']['Version']
+      place_id?: components['schemas']['ID'] | null
+      state?: components['schemas']['VisitState']
+      /** Format: date-time */
+      arrived_at?: string
+      /** Format: date-time */
+      left_at?: string | null
+      trip_id?: components['schemas']['ID'] | null
+      visitors?: components['schemas']['Sub'][]
+      note?: string | null
+    }
+    VisitBatchRequest: {
+      visits: components['schemas']['VisitCreateRequest'][]
+    }
+    VisitBatchResult: {
+      /** Format: int32 */
+      created: number
+      /** Format: int32 */
+      duplicates: number
+      /** Format: int32 */
+      skipped_private: number
+    }
+    VisitRatingRequest: {
+      /** Format: int32 */
+      stars?: number | null
+      /** Format: int32 */
+      again?: number | null
+      comment?: string | null
+    }
+    VisitDishInput: {
+      id: components['schemas']['ID']
+      name: string
+      name_ko?: string | null
+      price?: components['schemas']['Money'] | null
+      receipt_item_id?: components['schemas']['ID'] | null
+      media_id?: components['schemas']['ID'] | null
+    }
+    VisitDishPatchRequest: {
+      version: components['schemas']['Version']
+      name?: string
+      name_ko?: string | null
+      /** Format: int32 */
+      verdict?: number | null
+      comment?: string | null
+      media_id?: components['schemas']['ID'] | null
+    }
+    WishPlace: {
+      id: components['schemas']['ID']
+      place_id: components['schemas']['ID']
+      trip_id?: components['schemas']['ID'] | null
+      added_by: components['schemas']['Sub']
+      liked_by: components['schemas']['Sub'][]
+      reason?: string | null
+      source_url?: string | null
+      tags: string[]
+      notify_nearby: boolean
+      /** Format: date-time */
+      archived_at?: string | null
+      version: components['schemas']['Version']
+      /** Format: date-time */
+      created_at: string
+    }
+    WishPlacePage: {
+      items: components['schemas']['WishPlace'][]
+      nextCursor: string | null
+    }
+    WishPlaceCreateRequest: {
+      id: components['schemas']['ID']
+      place_id: components['schemas']['ID']
+      trip_id?: components['schemas']['ID'] | null
+      reason?: string | null
+      source_url?: string | null
+      tags?: string[]
+    }
+    WishPlacePatchRequest: {
+      version: components['schemas']['Version']
+      trip_id?: components['schemas']['ID'] | null
+      liked?: boolean
+      reason?: string | null
+      tags?: string[]
+      notify_nearby?: boolean
+      archived?: boolean
+    }
+    PrivateZone: {
+      id: components['schemas']['ID']
+      label: string
+      geom: components['schemas']['Coordinates']
+      /** Format: int32 */
+      radius_m: number
+      version: components['schemas']['Version']
+    }
+    PrivateZonePage: {
+      items: components['schemas']['PrivateZone'][]
+      nextCursor: string | null
+    }
+    PrivateZoneCreateRequest: {
+      id: components['schemas']['ID']
+      label: string
+      geom: components['schemas']['Coordinates']
+      /** Format: int32 */
+      radius_m?: number
+    }
+    /** @description 좌표는 소수점 셋째 자리까지만 보낸다 */
+    NearbyRequest: {
+      location: components['schemas']['Coordinates']
+      /** @enum {string} */
+      mode: 'walk' | 'car' | 'transit'
+      /** Format: int32 */
+      max_minutes?: number
+      categories?: components['schemas']['PlaceCategory'][]
+      /** @enum {string} */
+      mood?: 'meal' | 'rest' | 'play' | 'rain'
+      /** Format: int32 */
+      limit?: number
+    }
+    RecommendReason: {
+      /** @enum {string} */
+      code:
+        | 'near'
+        | 'rain_indoor'
+        | 'long_ago'
+        | 'wish'
+        | 'both_again'
+        | 'season'
+        | 'within_budget'
+        | 'open_now'
+        | 'new_area'
+        | 'road_station'
+      params: {
+        [key: string]: string
+      }
+    }
+    PlaceRecommendation: {
+      id: components['schemas']['ID']
+      place: components['schemas']['SavedPlace']
+      /** Format: double */
+      score: number
+      reasons: components['schemas']['RecommendReason'][]
+      /** Format: int32 */
+      minutes?: number | null
+      open_until?: string | null
+    }
+    NearbyResult: {
+      revisit: components['schemas']['PlaceRecommendation'][]
+      wished: components['schemas']['PlaceRecommendation'][]
+      new: components['schemas']['PlaceRecommendation'][]
+      google: components['schemas']['GooglePlace'][]
+      weather?: components['schemas']['AreaWeather'] | null
+    }
+    /** @description 화면 표시에만 사용하고 저장하지 않는다 */
+    GooglePlace: {
+      place_id: string
+      name: string
+      address?: string | null
+      geom: components['schemas']['Coordinates']
+      /** Format: double */
+      rating?: number | null
+      /** Format: int32 */
+      user_ratings?: number | null
+      open_now?: boolean | null
+      /** Format: uri */
+      maps_url: string
+    }
+    AreaWeather: {
+      area_code: string
+      /** Format: date */
+      date: string
+      /** Format: int32 */
+      code?: number | null
+      /** Format: double */
+      temp_max?: number | null
+      /** Format: double */
+      temp_min?: number | null
+      /** Format: double */
+      rain_mm?: number | null
+      /** Format: int32 */
+      rain_prob?: number | null
+      /** Format: double */
+      snow_cm?: number | null
+    }
+    AreaRecommendation: {
+      id: components['schemas']['ID']
+      area_code: string
+      area_name: components['schemas']['LocalizedName']
+      /** Format: int32 */
+      minutes: number
+      visited: boolean
+      /** Format: date */
+      last_visited_on?: string | null
+      weather: components['schemas']['AreaWeather'][]
+      reasons: components['schemas']['RecommendReason'][]
+      places: components['schemas']['SavedPlace'][]
+      /** Format: int64 */
+      estimated_minor_jpy?: number | null
+      /** Format: double */
+      score: number
+    }
+    WeekendPlan: {
+      /** Format: date */
+      saturday: string
+      /** Format: int32 */
+      origin_minutes_limit: number
+      areas: components['schemas']['AreaRecommendation'][]
+      /** Format: date-time */
+      computed_at: string
+    }
+    RevisitPage: {
+      items: components['schemas']['PlaceRecommendation'][]
+      nextCursor: string | null
+    }
+    GeofenceRequest: {
+      location: components['schemas']['Coordinates']
+      /** Format: int32 */
+      limit?: number
+    }
+    GeofenceItem: {
+      id: string
+      /** @enum {string} */
+      kind: 'today' | 'wish' | 'revisit' | 'road_station'
+      ref_id: components['schemas']['ID']
+      name: string
+      geom: components['schemas']['Coordinates']
+      /** Format: int32 */
+      radius_m: number
+      /** @enum {string} */
+      transition: 'enter' | 'dwell'
+      /** Format: int32 */
+      dwell_minutes?: number | null
+    }
+    GeofencePlan: {
+      items: components['schemas']['GeofenceItem'][]
+      /** Format: int32 */
+      refresh_radius_m: number
+      /** Format: date-time */
+      expires_at: string
+    }
+    LocationPoint: {
+      /** Format: date-time */
+      recorded_at: string
+      location: components['schemas']['Coordinates']
+      /** Format: double */
+      accuracy_m?: number | null
+      /** @enum {string} */
+      source: 'fused' | 'geofence' | 'photo' | 'timeline'
+    }
+    LocationBatchRequest: {
+      points: components['schemas']['LocationPoint'][]
+    }
+    VisitedArea: {
+      code: string
+      name: components['schemas']['LocalizedName']
+      prefecture: string
+      /** Format: int32 */
+      visit_count: number
+      /** Format: date */
+      first_on: string
+      /** Format: date */
+      last_on: string
+      /** Format: int64 */
+      spent_minor_jpy: number
+    }
+    VisitedAreas: {
+      country_code: components['schemas']['CountryCode']
+      /** Format: int32 */
+      visited: number
+      /** Format: int32 */
+      total: number
+      areas: components['schemas']['VisitedArea'][]
+      /** Format: uri */
+      boundaries_url: string
+    }
+    TripCopyRequest: {
+      id: components['schemas']['ID']
+      title: string
+      /** Format: date */
+      start_date: string
+      include_checklist?: boolean
+      include_budget?: boolean
+    }
+    PlanShiftRequest: {
+      from_card_id: components['schemas']['ID']
+      /** Format: int32 */
+      minutes: number
+      dry_run: boolean
+    }
+    PlanOptimizeRequest: {
+      day_id: components['schemas']['ID']
+      start_card_id?: components['schemas']['ID']
+      end_card_id?: components['schemas']['ID']
+      /** @enum {string} */
+      mode: 'walk' | 'transit' | 'car'
+      dry_run: boolean
+    }
+    PlanChange: {
+      card_id: components['schemas']['ID']
+      /** Format: date-time */
+      start_at?: string | null
+      /** Format: date-time */
+      end_at?: string | null
+      /** Format: double */
+      sort_order: number
+      /** @enum {string} */
+      conflict: 'none' | 'fixed_time' | 'overlap' | 'closed'
+    }
+    PlanChangeResult: {
+      changes: components['schemas']['PlanChange'][]
+      /** Format: int32 */
+      minutes_before?: number | null
+      /** Format: int32 */
+      minutes_after?: number | null
+      applied: boolean
+    }
+    CardLeg: {
+      from_card_id: components['schemas']['ID']
+      to_card_id: components['schemas']['ID']
+      /** @enum {string} */
+      mode: 'walk' | 'transit' | 'car'
+      /** Format: int32 */
+      minutes: number
+      /** Format: int32 */
+      distance_m?: number | null
+      fare?: components['schemas']['Money'] | null
+      /** Format: uri */
+      link_url?: string | null
+      /** Format: date-time */
+      computed_at: string
+    }
+    PlanWarning: {
+      /** @enum {string} */
+      kind: 'tight_transfer' | 'overlap' | 'closed_day' | 'missing_place' | 'far_apart'
+      card_id: components['schemas']['ID']
+      other_card_id?: components['schemas']['ID'] | null
+      /** Format: int32 */
+      minutes_short?: number | null
+    }
+    DayRoute: {
+      day_id: components['schemas']['ID']
+      legs: components['schemas']['CardLeg'][]
+      warnings: components['schemas']['PlanWarning'][]
+    }
+    StoryRequest: {
+      version: components['schemas']['Version']
+      story?: string | null
+      generate?: boolean
+    }
+    TripRecap: {
+      trip_id: components['schemas']['ID']
+      /** Format: int32 */
+      days: number
+      /** Format: int32 */
+      visits: number
+      /** Format: int32 */
+      new_places: number
+      /** Format: int32 */
+      areas: number
+      /** Format: int64 */
+      distance_m: number
+      /** Format: int32 */
+      photos: number
+      /** Format: int32 */
+      videos: number
+      ledger: components['schemas']['TripLedgerSummary']
+      best_places: components['schemas']['SavedPlace'][]
+      settlement?: components['schemas']['SettlementPreview'] | null
+    }
+    Track: {
+      id: components['schemas']['ID']
+      trip_id: components['schemas']['ID']
+      day_id?: components['schemas']['ID'] | null
+      user_sub: components['schemas']['Sub']
+      /** @enum {string} */
+      mode: 'walk' | 'transit' | 'car' | 'unknown'
+      /** Format: date-time */
+      started_at: string
+      /** Format: date-time */
+      ended_at: string
+      polyline: string
+      /** Format: int32 */
+      distance_m: number
+      version: components['schemas']['Version']
+    }
+    TrackPage: {
+      items: components['schemas']['Track'][]
+      nextCursor: string | null
+    }
+    TrackInput: {
+      id: components['schemas']['ID']
+      /** @enum {string} */
+      mode: 'walk' | 'transit' | 'car' | 'unknown'
+      /** Format: date-time */
+      started_at: string
+      /** Format: date-time */
+      ended_at: string
+      polyline: string
+      /** Format: int32 */
+      distance_m: number
+    }
+    TrackBatchRequest: {
+      tracks: components['schemas']['TrackInput'][]
+    }
+    ChecklistTemplate: {
+      id: components['schemas']['ID']
+      name: string
+      items: components['schemas']['ChecklistTemplateItem'][]
+      season?: ('spring' | 'summer' | 'autumn' | 'winter') | null
+      version: components['schemas']['Version']
+    }
+    ChecklistTemplateItem: {
+      group_name: components['schemas']['ChecklistGroup']
+      title: string
+    }
+    ChecklistTemplatePage: {
+      items: components['schemas']['ChecklistTemplate'][]
+      nextCursor: string | null
+    }
+    ChecklistTemplateCreateRequest: {
+      id: components['schemas']['ID']
+      name: string
+      items?: components['schemas']['ChecklistTemplateItem'][]
+      from_trip_id?: components['schemas']['ID']
+      season?: ('spring' | 'summer' | 'autumn' | 'winter') | null
+    }
+    ChecklistApplyRequest: {
+      template_id?: components['schemas']['ID']
+      from_trip_id?: components['schemas']['ID']
+    }
+    /** @enum {string} */
+    UploadRole: 'original' | 'playback' | 'poster' | 'preview' | 'motion'
+    MediaUploadCreateRequest: {
+      id: components['schemas']['ID']
+      media_id: components['schemas']['ID']
+      role: components['schemas']['UploadRole']
+      trip_id?: components['schemas']['ID'] | null
+      mime_type: string
+      /** Format: int64 */
+      byte_size: number
+      sha256_hex: components['schemas']['SHA256']
+      original_name?: string | null
+      /** Format: date-time */
+      taken_at?: string
+      taken_tz?: string
+      location?: components['schemas']['Coordinates'] | null
+      /** Format: int32 */
+      width_px?: number
+      /** Format: int32 */
+      height_px?: number
+      /** Format: int32 */
+      duration_ms?: number
+      is_motion_photo?: boolean
+      camera_make_model?: string | null
+    }
+    MediaUpload: {
+      id: components['schemas']['ID']
+      media_id: components['schemas']['ID']
+      role: components['schemas']['UploadRole']
+      /** @enum {string} */
+      status: 'open' | 'completing' | 'done' | 'aborted'
+      /** Format: int32 */
+      part_size?: number | null
+      /** Format: int32 */
+      part_count: number
+      uploaded_parts: components['schemas']['UploadedPart'][]
+      target?: components['schemas']['UploadTarget'] | null
+      existing_media_id?: components['schemas']['ID'] | null
+      /** Format: date-time */
+      expires_at: string
+    }
+    UploadedPart: {
+      /** Format: int32 */
+      number: number
+      etag: string
+      /** Format: int64 */
+      byte_size: number
+    }
+    PartSignRequest: {
+      numbers: number[]
+    }
+    PartTarget: {
+      /** Format: int32 */
+      number: number
+      target: components['schemas']['UploadTarget']
+    }
+    PartSignResult: {
+      parts: components['schemas']['PartTarget'][]
+    }
+    CompletedPart: {
+      /** Format: int32 */
+      number: number
+      etag: string
+    }
+    UploadCompleteRequest: {
+      parts?: components['schemas']['CompletedPart'][]
+    }
+    MediaVariant: {
+      /** @enum {string} */
+      kind: 'sm' | 'lg' | 'poster' | 'playback' | 'preview' | 'motion'
+      /** Format: uri */
+      url: string
+      mime_type: string
+      /** Format: int64 */
+      byte_size: number
+      /** Format: int32 */
+      width_px?: number | null
+      /** Format: int32 */
+      height_px?: number | null
+    }
+    MediaDetail: {
+      media: components['schemas']['MediaItem']
+      variants: components['schemas']['MediaVariant'][]
+      /** Format: uri */
+      original_url?: string | null
+      /** @enum {string} */
+      original_state: 'pending' | 'stored' | 'skipped'
+      original_name?: string | null
+      /** Format: int32 */
+      duration_ms?: number | null
+      is_motion_photo: boolean
+      /** @enum {string} */
+      processing_status: 'pending' | 'ready' | 'failed'
+      place_id?: components['schemas']['ID'] | null
+      visit_id?: components['schemas']['ID'] | null
+      transaction_ids: components['schemas']['ID'][]
+      burst: components['schemas']['ID'][]
+      /** Format: date-time */
+      deleted_at?: string | null
+    }
+    MediaBatchRequest: {
+      /** @enum {string} */
+      action:
+        | 'trash'
+        | 'restore'
+        | 'favorite'
+        | 'unfavorite'
+        | 'set_trip'
+        | 'set_visit'
+        | 'set_primary'
+      items: components['schemas']['VersionedId'][]
+      trip_id?: components['schemas']['ID'] | null
+      visit_id?: components['schemas']['ID'] | null
+    }
+    MediaCluster: {
+      geom: components['schemas']['Coordinates']
+      /** Format: int32 */
+      count: number
+      media_id: components['schemas']['ID']
+      /** Format: uri */
+      thumb_url: string
+    }
+    MediaClusterPage: {
+      items: components['schemas']['MediaCluster'][]
+      nextCursor: string | null
+    }
+    CleanupGroup: {
+      /** @enum {string} */
+      kind: 'burst' | 'duplicate' | 'blurry' | 'large_video'
+      media_ids: components['schemas']['ID'][]
+      keep_ids: components['schemas']['ID'][]
+      /** Format: int64 */
+      byte_size: number
+    }
+    CleanupPage: {
+      items: components['schemas']['CleanupGroup'][]
+      nextCursor: string | null
+    }
+    Album: {
+      id: components['schemas']['ID']
+      title: string
+      trip_id?: components['schemas']['ID'] | null
+      cover_media_id?: components['schemas']['ID'] | null
+      /** Format: int32 */
+      item_count: number
+      created_by: components['schemas']['Sub']
+      version: components['schemas']['Version']
+      /** Format: date-time */
+      updated_at: string
+    }
+    AlbumPage: {
+      items: components['schemas']['Album'][]
+      nextCursor: string | null
+    }
+    AlbumCreateRequest: {
+      id: components['schemas']['ID']
+      title: string
+      trip_id?: components['schemas']['ID'] | null
+      media_ids?: components['schemas']['ID'][]
+    }
+    AlbumPatchRequest: {
+      version: components['schemas']['Version']
+      title?: string
+      cover_media_id?: components['schemas']['ID'] | null
+    }
+    AlbumItemsRequest: {
+      version: components['schemas']['Version']
+      add?: components['schemas']['ID'][]
+      remove?: components['schemas']['ID'][]
+      order?: components['schemas']['ID'][]
+    }
+    /** @description url은 만든 직후 한 번만 내려온다 */
+    ShareLink: {
+      id: components['schemas']['ID']
+      /** @enum {string} */
+      kind: 'trip' | 'album'
+      trip_id?: components['schemas']['ID'] | null
+      album_id?: components['schemas']['ID'] | null
+      title: string
+      include_plan: boolean
+      allow_original: boolean
+      /** Format: uri */
+      url?: string | null
+      /** Format: date-time */
+      expires_at: string
+      /** Format: date-time */
+      revoked_at?: string | null
+      /** Format: int32 */
+      view_count: number
+      /** Format: date-time */
+      created_at: string
+    }
+    ShareLinkPage: {
+      items: components['schemas']['ShareLink'][]
+      nextCursor: string | null
+    }
+    ShareLinkCreateRequest: {
+      id: components['schemas']['ID']
+      /** @enum {string} */
+      kind: 'trip' | 'album'
+      trip_id?: components['schemas']['ID']
+      album_id?: components['schemas']['ID']
+      title: string
+      include_plan?: boolean
+      allow_original?: boolean
+      /** Format: int32 */
+      expires_in_days?: number
+    }
+    PublicShare: {
+      title: string
+      /** @enum {string} */
+      kind: 'trip' | 'album'
+      items: components['schemas']['PublicShareItem'][]
+      days: components['schemas']['PublicShareDay'][]
+      nextCursor?: string | null
+    }
+    PublicShareItem: {
+      /** @enum {string} */
+      kind: 'photo' | 'video'
+      /** Format: uri */
+      thumb_url: string
+      /** Format: uri */
+      view_url: string
+      /** Format: uri */
+      original_url?: string | null
+      /** Format: int32 */
+      width_px?: number | null
+      /** Format: int32 */
+      height_px?: number | null
+      /** Format: date */
+      taken_on?: string | null
+    }
+    PublicShareDay: {
+      /** Format: date */
+      date: string
+      title?: string | null
+      cards: string[]
+    }
+    /** @enum {string} */
+    ExportKind: 'ledger_csv' | 'all_json' | 'trip_zip'
+    Export: {
+      id: components['schemas']['ID']
+      kind: components['schemas']['ExportKind']
+      /** @enum {string} */
+      state: 'queued' | 'running' | 'done' | 'failed'
+      /** Format: double */
+      progress?: number | null
+      /** Format: uri */
+      url?: string | null
+      /** Format: int64 */
+      byte_size?: number | null
+      /** Format: date-time */
+      created_at: string
+      /** Format: date-time */
+      expires_at?: string | null
+    }
+    ExportCreateRequest: {
+      id: components['schemas']['ID']
+      kind: components['schemas']['ExportKind']
+      trip_id?: components['schemas']['ID']
+      /** Format: date */
+      from?: string
+      /** Format: date */
+      to?: string
+    }
+    /** @enum {string} */
+    TodayMode: 'daily' | 'trip_before' | 'trip_during' | 'trip_after'
+    TodayMemory: {
+      /** @enum {string} */
+      kind: 'year_ago' | 'revisit' | 'trip'
+      /** Format: int32 */
+      years?: number | null
+      title: string
+      /** Format: date */
+      date: string
+      /** Format: uri */
+      media_url?: string | null
+      link: string
+    }
+    Today: {
+      mode: components['schemas']['TodayMode']
+      trip?: components['schemas']['Trip'] | null
+      day?: components['schemas']['TripDay'] | null
+      next_card?: components['schemas']['PlanCard'] | null
+      /** Format: date-time */
+      leave_at?: string | null
+      leg?: components['schemas']['CardLeg'] | null
+      warnings: components['schemas']['PlanWarning'][]
+      budget?: components['schemas']['TodayBudget'] | null
+      /** Format: int32 */
+      review_count: number
+      review_counts: {
+        [key: string]: number
+      }
+      weather?: components['schemas']['AreaWeather'] | null
+      upcoming: components['schemas']['UpcomingPayment'][]
+      recommendations: components['schemas']['PlaceRecommendation'][]
+      weekend?: components['schemas']['AreaRecommendation'] | null
+      memories: components['schemas']['TodayMemory'][]
+      goals: components['schemas']['SavingsGoal'][]
+    }
+    TodayBudget: {
+      /** @enum {string} */
+      kind: 'monthly' | 'trip'
+      /** Format: int64 */
+      budget_minor_jpy: number
+      /** Format: int64 */
+      spent_minor_jpy: number
+      /** Format: int64 */
+      remaining_minor_jpy: number
+      /** Format: int64 */
+      allowance_minor_jpy: number
+      /** Format: int64 */
+      spent_today_minor_jpy: number
+    }
+    /** @enum {string} */
+    SearchEntity:
+      | 'trip'
+      | 'plan_card'
+      | 'place'
+      | 'visit'
+      | 'transaction'
+      | 'receipt_item'
+      | 'media'
+      | 'comment'
+    SearchHit: {
+      entity: components['schemas']['SearchEntity']
+      id: string
+      title: string
+      snippet?: string | null
+      /** Format: date */
+      occurred_on?: string | null
+      amount?: components['schemas']['Money'] | null
+      /** Format: uri */
+      thumb_url?: string | null
+      trip_id?: components['schemas']['ID'] | null
+      place_id?: components['schemas']['ID'] | null
+      /** Format: double */
+      score: number
+      link: string
+    }
+    SearchResult: {
+      groups: components['schemas']['SearchGroup'][]
+      nextCursor?: string | null
+    }
+    SearchGroup: {
+      entity: components['schemas']['SearchEntity']
+      /** Format: int32 */
+      total: number
+      hits: components['schemas']['SearchHit'][]
+    }
+    Comment: {
+      id: components['schemas']['ID']
+      /** @enum {string} */
+      entity: 'plan_card' | 'transaction' | 'media' | 'visit' | 'wish_place'
+      entity_id: components['schemas']['ID']
+      author_sub: components['schemas']['Sub']
+      body: string
+      /** Format: date-time */
+      created_at: string
+      version: components['schemas']['Version']
+    }
+    CommentPage: {
+      items: components['schemas']['Comment'][]
+      nextCursor: string | null
+    }
+    CommentCreateRequest: {
+      id: components['schemas']['ID']
+      /** @enum {string} */
+      entity: 'plan_card' | 'transaction' | 'media' | 'visit' | 'wish_place'
+      entity_id: components['schemas']['ID']
+      body: string
+    }
+    VersionedRequest: {
+      version: components['schemas']['Version']
+    }
+    YearRecap: {
+      /** Format: int32 */
+      year: number
+      /** Format: int32 */
+      trips: number
+      /** Format: int32 */
+      travel_days: number
+      /** Format: int32 */
+      visits: number
+      /** Format: int32 */
+      new_places: number
+      areas: components['schemas']['VisitedArea'][]
+      /** Format: int64 */
+      distance_m: number
+      /** Format: int32 */
+      photos: number
+      /** Format: int32 */
+      videos: number
+      /** Format: int64 */
+      spent_minor_jpy: number
+      /** Format: int64 */
+      travel_minor_jpy: number
+      months: components['schemas']['MonthPoint'][]
+      best_places: components['schemas']['SavedPlace'][]
+      lodging: components['schemas']['MonthLodging'][]
+      covers: components['schemas']['MediaItem'][]
+    }
+    /** @description 월별 1박 숙소 금액의 중앙값 */
+    MonthLodging: {
+      /** Format: int32 */
+      month: number
+      /** Format: int32 */
+      nights: number
+      /** Format: int64 */
+      per_night_minor_jpy: number
+    }
   }
   responses: {
     /** @description 요청 형식 또는 값 검증 실패 */
@@ -1662,6 +5963,15 @@ export interface components {
         'application/json': components['schemas']['Error']
       }
     }
+    /** @description 보관 기간이 지난 커서. 처음부터 다시 받는다 */
+    CursorExpired: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['Error']
+      }
+    }
     /** @description 서버 오류 */
     Internal: {
       headers: {
@@ -1687,6 +5997,8 @@ export interface components {
     CardId: components['schemas']['ID']
     MediaId: components['schemas']['ID']
     Id: components['schemas']['ID']
+    /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+    IdempotencyKey: components['schemas']['ID']
     /** @description 직전 목록 응답의 nextCursor 값 */
     Cursor: string
     /** @description 한 페이지에 요청할 항목 수 */
@@ -2393,6 +6705,33 @@ export interface operations {
       503: components['responses']['ProviderUnavailable']
     }
   }
+  getMedia: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        mediaId: components['parameters']['MediaId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MediaDetail']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
   deleteMedia: {
     parameters: {
       query?: never
@@ -3005,6 +7344,4046 @@ export interface operations {
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       503: components['responses']['ProviderUnavailable']
+    }
+  }
+  listSyncChanges: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        from?: 'start' | 'now'
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SyncPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      410: components['responses']['CursorExpired']
+      500: components['responses']['Internal']
+    }
+  }
+  getToday: {
+    parameters: {
+      query: {
+        tz: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Today']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  search: {
+    parameters: {
+      query: {
+        q: string
+        types?: components['schemas']['SearchEntity'][]
+        from?: string
+        to?: string
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SearchResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listReviewItems: {
+    parameters: {
+      query?: {
+        kind?: components['schemas']['ReviewKind']
+        mine?: boolean
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReviewPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  getYearRecap: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        year: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['YearRecap']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  getUserSettings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UserSettings']
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  patchUserSettings: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UserSettingsPatch']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UserSettings']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  listNotifications: {
+    parameters: {
+      query?: {
+        unread?: boolean
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  readNotifications: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NotificationReadRequest']
+      }
+    }
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listComments: {
+    parameters: {
+      query: {
+        entity: string
+        entity_id: components['schemas']['ID']
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CommentPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createComment: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CommentCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Comment']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  deleteComment: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  getHouseholdSettings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HouseholdSettings']
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  patchHouseholdSettings: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HouseholdSettingsPatch']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HouseholdSettings']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  getHouseholdOverview: {
+    parameters: {
+      query: {
+        month: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HouseholdOverview']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  getMonthlyReport: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        month: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MonthlyReport']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  listAccounts: {
+    parameters: {
+      query?: {
+        include_closed?: boolean
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AccountPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createAccount: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AccountCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Account']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  patchAccount: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AccountPatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Account']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  adjustAccountBalance: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BalanceRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Account']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  listLedgerCategories: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['LedgerCategoryPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createLedgerCategory: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LedgerCategoryCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['LedgerCategory']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  patchLedgerCategory: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LedgerCategoryPatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['LedgerCategory']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  listMerchants: {
+    parameters: {
+      query?: {
+        q?: string
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MerchantPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  patchMerchant: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MerchantPatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Merchant']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  listCategoryRules: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CategoryRulePage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createCategoryRule: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CategoryRuleCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CategoryRule']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  deleteCategoryRule: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  patchCategoryRule: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CategoryRulePatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CategoryRule']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  listTransactions: {
+    parameters: {
+      query?: {
+        from?: string
+        to?: string
+        type?: components['schemas']['TransactionType']
+        category?: components['schemas']['ID']
+        account?: components['schemas']['ID']
+        trip?: components['schemas']['ID']
+        place?: components['schemas']['ID']
+        payer?: string
+        review?: components['schemas']['ReviewState']
+        q?: string
+        min_minor_jpy?: number
+        deleted?: boolean
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TransactionPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createTransaction: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TransactionCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Transaction']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  getTransaction: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Transaction']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  deleteTransaction: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  patchTransaction: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TransactionPatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Transaction']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  batchTransactions: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TransactionBatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BatchResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  getLedgerSummary: {
+    parameters: {
+      query: {
+        month: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['LedgerSummary']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listBudgets: {
+    parameters: {
+      query?: {
+        month?: string
+        trip_id?: components['schemas']['ID']
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BudgetPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  replaceBudgets: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BudgetReplaceRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BudgetPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listRecurringRules: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RecurringRulePage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createRecurringRule: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecurringRuleCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RecurringRule']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  patchRecurringRule: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecurringRulePatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RecurringRule']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  listRecurringSuggestions: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RecurringSuggestionPage']
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listCardStatements: {
+    parameters: {
+      query?: {
+        account?: components['schemas']['ID']
+        from?: string
+        to?: string
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CardStatementPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  patchCardStatement: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CardStatementPatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CardStatement']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  previewSettlement: {
+    parameters: {
+      query: {
+        from: string
+        to: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SettlementPreview']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listSettlements: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SettlementPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createSettlement: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SettlementCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Settlement']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listSavingsGoals: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SavingsGoalPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createSavingsGoal: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SavingsGoalCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SavingsGoal']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  patchSavingsGoal: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SavingsGoalPatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SavingsGoal']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  addGoalEntry: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GoalEntryRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SavingsGoal']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  getFxRates: {
+    parameters: {
+      query: {
+        date: string
+        base: string
+        quotes: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FxRates']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listCaptures: {
+    parameters: {
+      query?: {
+        state?: components['schemas']['CaptureState']
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CapturePage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createCaptures: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CaptureBatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CaptureBatchResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  resolveCapture: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CaptureResolveRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Capture']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  listCaptureRules: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CaptureRulePage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listImportProfiles: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImportProfilePage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  previewImport: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['ImportPreviewRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImportPreview']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  commitImport: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ImportCommitRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BatchResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  createReceiptScan: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReceiptScanCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReceiptScanCreated']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  getReceiptScan: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReceiptScan']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  deleteReceiptScan: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  submitReceiptScan: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 접수 */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReceiptScan']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  retryReceiptScan: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 접수 */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReceiptScan']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  listReceipts: {
+    parameters: {
+      query?: {
+        state?: components['schemas']['ReceiptReviewState']
+        trip?: components['schemas']['ID']
+        from?: string
+        to?: string
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReceiptPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  getReceipt: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Receipt']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  patchReceipt: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReceiptPatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Receipt']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  confirmReceipt: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReceiptConfirmRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReceiptConfirmResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  rejectReceipt: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VersionedRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Receipt']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  searchReceiptItems: {
+    parameters: {
+      query: {
+        q: string
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PriceHistoryPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listPlaces: {
+    parameters: {
+      query?: {
+        status?: 'visited' | 'wished' | 'all'
+        q?: string
+        category?: components['schemas']['PlaceCategory']
+        area?: string
+        trip?: components['schemas']['ID']
+        sort?: 'recent' | 'stars' | 'visits' | 'distance' | 'name'
+        lat?: number
+        lng?: number
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SavedPlacePage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createPlace: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SavedPlaceCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SavedPlace']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  resolvePlaces: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlaceResolveRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlaceCandidatePage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+      503: components['responses']['ProviderUnavailable']
+    }
+  }
+  getPlace: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlaceDetail']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  patchPlace: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SavedPlacePatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SavedPlace']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  listVisits: {
+    parameters: {
+      query?: {
+        state?: components['schemas']['VisitState']
+        place?: components['schemas']['ID']
+        trip?: components['schemas']['ID']
+        from?: string
+        to?: string
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VisitPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createVisit: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisitCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Visit']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  importVisits: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisitBatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VisitBatchResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  deleteVisit: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  patchVisit: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisitPatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Visit']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  rateVisit: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisitRatingRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Visit']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  addVisitDish: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisitDishInput']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VisitDish']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  deleteVisitDish: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  patchVisitDish: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisitDishPatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VisitDish']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  listWishes: {
+    parameters: {
+      query?: {
+        trip?: components['schemas']['ID']
+        archived?: boolean
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WishPlacePage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createWish: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WishPlaceCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WishPlace']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  deleteWish: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  patchWish: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WishPlacePatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WishPlace']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  listPrivateZones: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PrivateZonePage']
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createPrivateZone: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PrivateZoneCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PrivateZone']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  deletePrivateZone: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  discoverNearby: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NearbyRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NearbyResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  getWeekendPlan: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WeekendPlan']
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listRevisits: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RevisitPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  dismissRecommendation: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  planGeofences: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GeofenceRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GeofencePlan']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  uploadLocations: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LocationBatchRequest']
+      }
+    }
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  getVisitedAreas: {
+    parameters: {
+      query: {
+        country: components['schemas']['CountryCode']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VisitedAreas']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  copyTrip: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        tripId: components['parameters']['TripId']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TripCopyRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TripDetail']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  restoreTrip: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        tripId: components['parameters']['TripId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TripDetail']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  getTripLedger: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        tripId: components['parameters']['TripId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TripLedgerSummary']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  getTripBudgetDraft: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        tripId: components['parameters']['TripId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BudgetDraft']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  getTripRecap: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        tripId: components['parameters']['TripId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TripRecap']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  getDayRoute: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        tripId: components['parameters']['TripId']
+        dayId: components['parameters']['DayId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DayRoute']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  putDayStory: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        tripId: components['parameters']['TripId']
+        dayId: components['parameters']['DayId']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StoryRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TripDay']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  shiftPlan: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        tripId: components['parameters']['TripId']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlanShiftRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlanChangeResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  optimizePlan: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        tripId: components['parameters']['TripId']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlanOptimizeRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlanChangeResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  listTracks: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path: {
+        tripId: components['parameters']['TripId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TrackPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  uploadTracks: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        tripId: components['parameters']['TripId']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TrackBatchRequest']
+      }
+    }
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  listChecklistTemplates: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChecklistTemplatePage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createChecklistTemplate: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChecklistTemplateCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChecklistTemplate']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  deleteChecklistTemplate: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  applyChecklistTemplate: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        tripId: components['parameters']['TripId']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChecklistApplyRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChecklistPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  createUpload: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MediaUploadCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MediaUpload']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  getUpload: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MediaUpload']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  abortUpload: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  signUploadParts: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PartSignRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PartSignResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  completeUpload: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UploadCompleteRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MediaDetail']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  batchMedia: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MediaBatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BatchResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listMediaClusters: {
+    parameters: {
+      query: {
+        bbox: string
+        zoom: number
+        trip?: components['schemas']['ID']
+        from?: string
+        to?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MediaClusterPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listCleanupGroups: {
+    parameters: {
+      query?: {
+        trip?: components['schemas']['ID']
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CleanupPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  listAlbums: {
+    parameters: {
+      query?: {
+        trip?: components['schemas']['ID']
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AlbumPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createAlbum: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AlbumCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Album']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  deleteAlbum: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  patchAlbum: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AlbumPatchRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Album']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  updateAlbumItems: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AlbumItemsRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Album']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  listShareLinks: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ShareLinkPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  createShareLink: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ShareLinkCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ShareLink']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  revokeShareLink: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  getPublicShare: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path: {
+        token: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PublicShare']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  createExport: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExportCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 접수 */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Export']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  getExport: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Export']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
     }
   }
   getHealth: {

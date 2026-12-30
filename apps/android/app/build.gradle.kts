@@ -164,6 +164,7 @@ tasks.named<GenerateTask>("openApiGenerate") {
     // 만들지 못한다. 이 네 형식만 손으로 쓴 봉인 형식(api/poly)으로 연결하고 나머지는 생성물을 쓴다.
     schemaMappings.set(
         mapOf(
+            "JsonObject" to "kotlinx.serialization.json.JsonObject",
             "CardDetails" to "com.seonology.journey.api.poly.CardDetails",
             "PresignUploadResponse" to "com.seonology.journey.api.poly.PresignUploadResponse",
             "ContextAlertData" to "com.seonology.journey.api.poly.ContextAlertData",

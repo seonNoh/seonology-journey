@@ -2,17 +2,50 @@ package http
 
 import (
 	"context"
+	"log/slog"
 	"mime"
+	"net/http"
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/http/gen"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
 
+// saveOnce는 멱등 키가 있는 요청을 한 번만 저장하고, 같은 키로 다시 오면 처음의 응답을 반환한다. 키가 없으면 save만 실행한다.
+// save는 한 트랜잭션 안에서 실행되므로 외부 서비스를 호출하는 요청에는 쓰지 않는다.
+func saveOnce[V, T any](ctx context.Context, a *API, status int, save func(context.Context) (V, error), model func(V) T, opts ...kit.Option[T]) (T, error) {
+	run := func(ctx context.Context) (kit.Response[T], error) {
+		value, err := save(ctx)
+		if err != nil {
+			return kit.Response[T]{}, err
+		}
+		return kit.Response[T]{Status: status, Body: model(value)}, nil
+	}
+	request, ok := ctx.Value(saveKey{}).(kit.Request)
+	if !ok {
+		response, err := run(ctx)
+		return response.Body, err
+	}
+	request.UserSub = sub(ctx)
+	response, err := kit.Save(ctx, a.Service.Kit, request, run, opts...)
+	return response.Body, err
+}
+
+// runOnce는 응답 본문이 없는 요청의 saveOnce이다.
+func runOnce(ctx context.Context, a *API, save func(context.Context) error) error {
+	type empty struct{}
+	_, err := saveOnce(ctx, a, http.StatusNoContent, func(ctx context.Context) (empty, error) { return empty{}, save(ctx) },
+		func(value empty) empty { return value })
+	return err
+}
+
 func (a *API) DeletePlanCard(ctx context.Context, req gen.DeletePlanCardRequestObject) (gen.DeletePlanCardResponseObject, error) {
 
-	err := a.Service.DeletePlanCard(ctx, sub(ctx), domain.ID(req.CardId))
+	err := runOnce(ctx, a, func(ctx context.Context) error {
+		return a.Service.DeletePlanCard(ctx, sub(ctx), domain.ID(req.CardId))
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -24,16 +57,20 @@ func (a *API) PatchPlanCard(ctx context.Context, req gen.PatchPlanCardRequestObj
 	if err != nil {
 		return nil, err
 	}
-	value, err := a.Service.PatchPlanCard(ctx, sub(ctx), domain.ID(req.CardId), input)
+	model, err := saveOnce(ctx, a, http.StatusOK, func(ctx context.Context) (domain.PlanCard, error) {
+		return a.Service.PatchPlanCard(ctx, sub(ctx), domain.ID(req.CardId), input)
+	}, planCardModel)
 	if err != nil {
 		return nil, err
 	}
-	return gen.PatchPlanCard200JSONResponse(planCardModel(value)), nil
+	return gen.PatchPlanCard200JSONResponse(model), nil
 }
 
 func (a *API) DeleteChecklist(ctx context.Context, req gen.DeleteChecklistRequestObject) (gen.DeleteChecklistResponseObject, error) {
 
-	err := a.Service.DeleteChecklist(ctx, sub(ctx), domain.ID(req.Id))
+	err := runOnce(ctx, a, func(ctx context.Context) error {
+		return a.Service.DeleteChecklist(ctx, sub(ctx), domain.ID(req.Id))
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -42,16 +79,20 @@ func (a *API) DeleteChecklist(ctx context.Context, req gen.DeleteChecklistReques
 
 func (a *API) PatchChecklist(ctx context.Context, req gen.PatchChecklistRequestObject) (gen.PatchChecklistResponseObject, error) {
 
-	value, err := a.Service.PatchChecklist(ctx, sub(ctx), domain.ID(req.Id), checklistPatchInput(*req.Body))
+	model, err := saveOnce(ctx, a, http.StatusOK, func(ctx context.Context) (ports.Versioned[domain.Checklist], error) {
+		return a.Service.PatchChecklist(ctx, sub(ctx), domain.ID(req.Id), checklistPatchInput(*req.Body))
+	}, func(value ports.Versioned[domain.Checklist]) gen.Checklist { return checklistModel(value.Value) })
 	if err != nil {
 		return nil, err
 	}
-	return gen.PatchChecklist200JSONResponse(checklistModel(value.Value)), nil
+	return gen.PatchChecklist200JSONResponse(model), nil
 }
 
 func (a *API) DeleteExpense(ctx context.Context, req gen.DeleteExpenseRequestObject) (gen.DeleteExpenseResponseObject, error) {
 
-	err := a.Service.DeleteExpense(ctx, sub(ctx), domain.ID(req.Id))
+	err := runOnce(ctx, a, func(ctx context.Context) error {
+		return a.Service.DeleteExpense(ctx, sub(ctx), domain.ID(req.Id))
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -63,11 +104,13 @@ func (a *API) PatchExpense(ctx context.Context, req gen.PatchExpenseRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	value, err := a.Service.PatchExpense(ctx, sub(ctx), domain.ID(req.Id), input)
+	model, err := saveOnce(ctx, a, http.StatusOK, func(ctx context.Context) (ports.Versioned[domain.Expense], error) {
+		return a.Service.PatchExpense(ctx, sub(ctx), domain.ID(req.Id), input)
+	}, func(value ports.Versioned[domain.Expense]) gen.Expense { return expenseModel(value.Value) })
 	if err != nil {
 		return nil, err
 	}
-	return gen.PatchExpense200JSONResponse(expenseModel(value.Value)), nil
+	return gen.PatchExpense200JSONResponse(model), nil
 }
 
 func (a *API) DisconnectGoogleCalendar(ctx context.Context, req gen.DisconnectGoogleCalendarRequestObject) (gen.DisconnectGoogleCalendarResponseObject, error) {
@@ -165,7 +208,9 @@ func (a *API) ListMedia(ctx context.Context, req gen.ListMediaRequestObject) (ge
 
 func (a *API) DeleteMedia(ctx context.Context, req gen.DeleteMediaRequestObject) (gen.DeleteMediaResponseObject, error) {
 
-	err := a.Service.DeleteMedia(ctx, sub(ctx), domain.ID(req.MediaId))
+	err := runOnce(ctx, a, func(ctx context.Context) error {
+		return a.Service.DeleteMedia(ctx, sub(ctx), domain.ID(req.MediaId))
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -174,11 +219,19 @@ func (a *API) DeleteMedia(ctx context.Context, req gen.DeleteMediaRequestObject)
 
 func (a *API) PatchMedia(ctx context.Context, req gen.PatchMediaRequestObject) (gen.PatchMediaResponseObject, error) {
 
-	value, err := a.Service.PatchMedia(ctx, sub(ctx), domain.ID(req.MediaId), mediaPatchInput(*req.Body))
+	model, err := saveOnce(ctx, a, http.StatusOK, func(ctx context.Context) (ports.MediaView, error) {
+		return a.Service.PatchMedia(ctx, sub(ctx), domain.ID(req.MediaId), mediaPatchInput(*req.Body))
+	}, mediaItemModel, kit.SkipStoreResponse(func(ctx context.Context) (gen.MediaItem, error) {
+		value, err := a.Service.GetMedia(ctx, sub(ctx), domain.ID(req.MediaId))
+		if err != nil {
+			return gen.MediaItem{}, err
+		}
+		return mediaItemModel(value), nil
+	}))
 	if err != nil {
 		return nil, err
 	}
-	return gen.PatchMedia200JSONResponse(mediaItemModel(value)), nil
+	return gen.PatchMedia200JSONResponse(model), nil
 }
 
 func (a *API) ListTrips(ctx context.Context, req gen.ListTripsRequestObject) (gen.ListTripsResponseObject, error) {
@@ -194,16 +247,20 @@ func (a *API) ListTrips(ctx context.Context, req gen.ListTripsRequestObject) (ge
 
 func (a *API) CreateTrip(ctx context.Context, req gen.CreateTripRequestObject) (gen.CreateTripResponseObject, error) {
 
-	value, err := a.Service.CreateTrip(ctx, sub(ctx), tripCreateInput(*req.Body))
+	model, err := saveOnce(ctx, a, http.StatusCreated, func(ctx context.Context) (ports.TripDetail, error) {
+		return a.Service.CreateTrip(ctx, sub(ctx), tripCreateInput(*req.Body))
+	}, tripDetailModel)
 	if err != nil {
 		return nil, err
 	}
-	return gen.CreateTrip201JSONResponse(tripDetailModel(value)), nil
+	return gen.CreateTrip201JSONResponse(model), nil
 }
 
 func (a *API) DeleteTrip(ctx context.Context, req gen.DeleteTripRequestObject) (gen.DeleteTripResponseObject, error) {
 
-	err := a.Service.DeleteTrip(ctx, sub(ctx), domain.ID(req.TripId))
+	err := runOnce(ctx, a, func(ctx context.Context) error {
+		return a.Service.DeleteTrip(ctx, sub(ctx), domain.ID(req.TripId))
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -221,11 +278,13 @@ func (a *API) GetTrip(ctx context.Context, req gen.GetTripRequestObject) (gen.Ge
 
 func (a *API) PatchTrip(ctx context.Context, req gen.PatchTripRequestObject) (gen.PatchTripResponseObject, error) {
 
-	value, err := a.Service.PatchTrip(ctx, sub(ctx), domain.ID(req.TripId), tripPatchInput(*req.Body))
+	model, err := saveOnce(ctx, a, http.StatusOK, func(ctx context.Context) (domain.Trip, error) {
+		return a.Service.PatchTrip(ctx, sub(ctx), domain.ID(req.TripId), tripPatchInput(*req.Body))
+	}, tripModel)
 	if err != nil {
 		return nil, err
 	}
-	return gen.PatchTrip200JSONResponse(tripModel(value)), nil
+	return gen.PatchTrip200JSONResponse(model), nil
 }
 
 func (a *API) SyncTripCalendar(ctx context.Context, req gen.SyncTripCalendarRequestObject) (gen.SyncTripCalendarResponseObject, error) {
@@ -253,16 +312,20 @@ func (a *API) CreatePlanCard(ctx context.Context, req gen.CreatePlanCardRequestO
 	if err != nil {
 		return nil, err
 	}
-	value, err := a.Service.CreatePlanCard(ctx, sub(ctx), domain.ID(req.TripId), input)
+	model, err := saveOnce(ctx, a, http.StatusCreated, func(ctx context.Context) (domain.PlanCard, error) {
+		return a.Service.CreatePlanCard(ctx, sub(ctx), domain.ID(req.TripId), input)
+	}, planCardModel)
 	if err != nil {
 		return nil, err
 	}
-	return gen.CreatePlanCard201JSONResponse(planCardModel(value)), nil
+	return gen.CreatePlanCard201JSONResponse(model), nil
 }
 
 func (a *API) ReorderPlanCards(ctx context.Context, req gen.ReorderPlanCardsRequestObject) (gen.ReorderPlanCardsResponseObject, error) {
 
-	err := a.Service.ReorderPlanCards(ctx, sub(ctx), domain.ID(req.TripId), mapItems(req.Body.Items, cardReorderItem))
+	err := runOnce(ctx, a, func(ctx context.Context) error {
+		return a.Service.ReorderPlanCards(ctx, sub(ctx), domain.ID(req.TripId), mapItems(req.Body.Items, cardReorderItem))
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -282,11 +345,13 @@ func (a *API) ListChecklists(ctx context.Context, req gen.ListChecklistsRequestO
 
 func (a *API) CreateChecklist(ctx context.Context, req gen.CreateChecklistRequestObject) (gen.CreateChecklistResponseObject, error) {
 
-	value, err := a.Service.CreateChecklist(ctx, sub(ctx), domain.ID(req.TripId), checklistCreateInput(*req.Body))
+	model, err := saveOnce(ctx, a, http.StatusCreated, func(ctx context.Context) (ports.Versioned[domain.Checklist], error) {
+		return a.Service.CreateChecklist(ctx, sub(ctx), domain.ID(req.TripId), checklistCreateInput(*req.Body))
+	}, func(value ports.Versioned[domain.Checklist]) gen.Checklist { return checklistModel(value.Value) })
 	if err != nil {
 		return nil, err
 	}
-	return gen.CreateChecklist201JSONResponse(checklistModel(value.Value)), nil
+	return gen.CreateChecklist201JSONResponse(model), nil
 }
 
 func (a *API) GetHereContext(ctx context.Context, req gen.GetHereContextRequestObject) (gen.GetHereContextResponseObject, error) {
@@ -320,11 +385,13 @@ func (a *API) GetTripDay(ctx context.Context, req gen.GetTripDayRequestObject) (
 
 func (a *API) PatchTripDay(ctx context.Context, req gen.PatchTripDayRequestObject) (gen.PatchTripDayResponseObject, error) {
 
-	value, err := a.Service.PatchTripDay(ctx, sub(ctx), domain.ID(req.TripId), domain.ID(req.DayId), dayPatchInput(*req.Body))
+	model, err := saveOnce(ctx, a, http.StatusOK, func(ctx context.Context) (ports.Versioned[domain.TripDay], error) {
+		return a.Service.PatchTripDay(ctx, sub(ctx), domain.ID(req.TripId), domain.ID(req.DayId), dayPatchInput(*req.Body))
+	}, func(value ports.Versioned[domain.TripDay]) gen.TripDay { return tripDayModel(value.Value) })
 	if err != nil {
 		return nil, err
 	}
-	return gen.PatchTripDay200JSONResponse(tripDayModel(value.Value)), nil
+	return gen.PatchTripDay200JSONResponse(model), nil
 }
 
 func (a *API) ListExpenses(ctx context.Context, req gen.ListExpensesRequestObject) (gen.ListExpensesResponseObject, error) {
@@ -341,11 +408,13 @@ func (a *API) CreateExpense(ctx context.Context, req gen.CreateExpenseRequestObj
 	if err != nil {
 		return nil, err
 	}
-	value, err := a.Service.CreateExpense(ctx, sub(ctx), domain.ID(req.TripId), input)
+	model, err := saveOnce(ctx, a, http.StatusCreated, func(ctx context.Context) (ports.Versioned[domain.Expense], error) {
+		return a.Service.CreateExpense(ctx, sub(ctx), domain.ID(req.TripId), input)
+	}, func(value ports.Versioned[domain.Expense]) gen.Expense { return expenseModel(value.Value) })
 	if err != nil {
 		return nil, err
 	}
-	return gen.CreateExpense201JSONResponse(expenseModel(value.Value)), nil
+	return gen.CreateExpense201JSONResponse(model), nil
 }
 
 func (a *API) ConfirmMediaUpload(ctx context.Context, req gen.ConfirmMediaUploadRequestObject) (gen.ConfirmMediaUploadResponseObject, error) {
@@ -415,10 +484,19 @@ func (a *API) GetHealth(context.Context, gen.GetHealthRequestObject) (gen.GetHea
 	return gen.GetHealth200TextResponse("ok\n"), nil
 }
 
+const readinessTimeout = 3 * time.Second
+
 func (a *API) GetReadiness(ctx context.Context, _ gen.GetReadinessRequestObject) (gen.GetReadinessResponseObject, error) {
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	checkCtx, cancel := context.WithTimeout(ctx, readinessTimeout)
 	defer cancel()
-	if err := a.Ready(ctx); err != nil {
+	start := time.Now()
+	if err := a.Ready(checkCtx); err != nil {
+		log := a.ReadyLog
+		if log == nil {
+			log = slog.Default()
+		}
+		trace, _ := ctx.Value(traceKey{}).(string)
+		log.Warn("readiness check failed", "trace_id", trace, "error", err.Error(), "duration_ms", time.Since(start).Milliseconds())
 		return nil, domain.ErrProviderUnavailable
 	}
 	return gen.GetReadiness200TextResponse("ok\n"), nil

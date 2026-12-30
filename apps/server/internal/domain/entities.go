@@ -35,6 +35,8 @@ type Trip struct {
 	Version      int
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	// DeletedAt은 휴지통으로 옮긴 시각이다.
+	DeletedAt *time.Time
 }
 
 type TripDay struct {
@@ -81,6 +83,8 @@ type PlanCard struct {
 	Version          int
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	// DeletedAt은 휴지통으로 옮긴 시각이다.
+	DeletedAt *time.Time
 }
 
 type MediaItem struct {
@@ -115,6 +119,8 @@ type MediaItem struct {
 	IsFavorite      bool
 	Embedding       *Embedding
 	CreatedAt       time.Time
+	// DeletedAt은 휴지통으로 옮긴 시각이다.
+	DeletedAt *time.Time
 }
 
 type Expense struct {
@@ -144,6 +150,8 @@ type Checklist struct {
 	SortOrder float64
 	UpdatedBy *string
 	UpdatedAt time.Time
+	// DeletedAt은 휴지통으로 옮긴 시각이다.
+	DeletedAt *time.Time
 }
 
 type CalendarConnection struct {
@@ -185,4 +193,10 @@ type OutboxJob struct {
 	LastError   *string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// LeaseUntil은 작업을 맡은 파드가 살아 있다고 보는 기한이다.
+	LeaseUntil *time.Time
+	// OwnerSub는 작업의 상태와 실패를 볼 사용자이다.
+	OwnerSub *string
+	// Progress는 0부터 1까지의 진행률이다.
+	Progress *float32
 }

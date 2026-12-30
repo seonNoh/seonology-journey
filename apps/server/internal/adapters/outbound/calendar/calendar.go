@@ -205,6 +205,7 @@ type reminders struct {
 }
 type eventInput struct {
 	ID                 string          `json:"id,omitempty"`
+	Status             string          `json:"status"`
 	Summary            string          `json:"summary"`
 	Location           string          `json:"location"`
 	Description        string          `json:"description"`
@@ -217,7 +218,7 @@ type eventProperties struct {
 	Private map[string]string `json:"private"`
 }
 type eventResponse struct {
-	ID, ETag           string
+	ID, ETag, Status   string
 	ExtendedProperties eventProperties
 }
 
@@ -269,6 +270,8 @@ func (a *GoogleCalendarV3Adapter) event(card domain.PlanCard) (eventInput, error
 			return eventInput{}, domain.ErrValidation
 		}
 	}
+	// 삭제된 일정은 cancelled로 남아 있으며, confirmed로 고치면 되살아난다.
+	input.Status = "confirmed"
 	input.Summary = card.Title
 	if card.Notes != nil {
 		input.Description = *card.Notes
@@ -338,9 +341,19 @@ func (a *GoogleCalendarV3Adapter) UpsertCardEvent(ctx context.Context, request p
 	var out eventResponse
 	err = a.authorized(ctx, request.Credentials, method, path, nil, etag, input, &out)
 	if method == http.MethodPost && shared.Status(err) == http.StatusConflict {
-		err = a.authorized(ctx, request.Credentials, http.MethodGet, path+"/"+url.PathEscape(input.ID), nil, nil, nil, &out)
-		if err == nil && (out.ExtendedProperties.Private["card_id"] != request.Card.ID.String() || out.ExtendedProperties.Private["card_version"] != strconv.Itoa(request.Card.Version)) {
-			return mapping, domain.ErrVersionConflict
+		// 삭제한 일정의 ID도 계속 쓰이고 있으므로, 이 카드의 일정이면 그 ID를 고쳐 다시 등록한다.
+		path += "/" + url.PathEscape(input.ID)
+		err = a.authorized(ctx, request.Credentials, http.MethodGet, path, nil, nil, nil, &out)
+		if err == nil {
+			private := out.ExtendedProperties.Private
+			if private["card_id"] != request.Card.ID.String() {
+				return mapping, domain.ErrVersionConflict
+			}
+			if out.Status == "cancelled" || private["card_version"] != strconv.Itoa(request.Card.Version) {
+				current := out.ETag
+				input.ID, out = "", eventResponse{}
+				err = a.authorized(ctx, request.Credentials, http.MethodPatch, path, nil, &current, input, &out)
+			}
 		}
 	}
 	if err != nil {

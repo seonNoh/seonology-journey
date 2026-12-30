@@ -60,7 +60,7 @@ func (s *Service) runExtractExif(ctx context.Context, job domain.OutboxJob) erro
 		if err := s.Media.Update(ctx, latest); err != nil {
 			return err
 		}
-		key := id.String()
+		key := mediaJobKey(MediaAnalysisJob, id)
 		return s.enqueue(ctx, &tripID, MediaAnalysisJob, &key, id)
 	})
 }

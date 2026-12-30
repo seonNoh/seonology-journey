@@ -9,15 +9,27 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgxvector "github.com/pgvector/pgvector-go/pgx"
 
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/kit"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
 
 const migrationLock int64 = 0x4a4f55524e4559
+
+// 파드마다 열어 두는 연결 수. 최소 2개는 새 연결을 기다리지 않게 하고, 최대 10개는 다른 앱과 함께 쓰는 DB의 한도를 지킨다.
+const (
+	minConns = 2
+	maxConns = 10
+)
+
+// ListenChannels로 받는 알림 채널
+const (
+	TripEventsChannel = "journey_trip_events"
+	SyncChannel       = "journey_sync" // DB 트리거가 보내며 내용은 비어 있다.
+)
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool, migrations fs.FS) error {
 	names, err := fs.Glob(migrations, "*.sql")
@@ -75,6 +87,11 @@ type Store struct {
 }
 
 func Open(ctx context.Context, dsn string, migrations fs.FS) (*Store, error) {
+	return OpenWithTracer(ctx, dsn, migrations, nil)
+}
+
+// OpenWithTracer는 요청마다 DB 왕복을 세는 추적기를 연결한다. 추적기가 pgx.BatchTracer도 구현하면 묶음 실행도 전달된다.
+func OpenWithTracer(ctx context.Context, dsn string, migrations fs.FS, tracer pgx.QueryTracer) (*Store, error) {
 	initial, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		return nil, err
@@ -88,6 +105,8 @@ func Open(ctx context.Context, dsn string, migrations fs.FS) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	config.MinConns, config.MaxConns = minConns, maxConns
+	config.ConnConfig.Tracer = tracer
 	config.ConnConfig.RuntimeParams["timezone"] = "UTC"
 	config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
 		return pgxvector.RegisterTypes(ctx, conn)
@@ -106,17 +125,21 @@ func Open(ctx context.Context, dsn string, migrations fs.FS) (*Store, error) {
 func (s *Store) Close()                         { s.pool.Close() }
 func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 
-type queryer interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-	QueryRow(context.Context, string, ...any) pgx.Row
-}
+// PoolStat은 연결 풀의 현재 상태이다.
+func (s *Store) PoolStat() *pgxpool.Stat { return s.pool.Stat() }
+
+// Queryer는 연결 풀과 트랜잭션이 함께 지원하는 실행 함수이다.
+type Queryer = kit.Queryer
+type queryer = Queryer
 
 type txKey struct{}
 type transaction struct {
 	store *Store
 	tx    pgx.Tx
 }
+
+// DB는 WithinTx가 연 트랜잭션이 컨텍스트에 있으면 그 트랜잭션을, 없으면 연결 풀을 반환한다.
+func (s *Store) DB(ctx context.Context) Queryer { return s.db(ctx) }
 
 func (s *Store) db(ctx context.Context) queryer {
 	if value, ok := ctx.Value(txKey{}).(transaction); ok && value.store == s {
@@ -134,29 +157,25 @@ func (s *Store) WithinTx(ctx context.Context, run func(context.Context) error) e
 	})
 }
 
+// LockTrip은 휴지통에 없는 여행을 잠근다.
 func (s *Store) LockTrip(ctx context.Context, id domain.ID) error {
+	return s.lockTrip(ctx, "SELECT id FROM trips WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", id)
+}
+
+// LockTripIncludingDeleted는 휴지통에 있는 여행도 잠근다. 복구와 정리에만 쓴다.
+func (s *Store) LockTripIncludingDeleted(ctx context.Context, id domain.ID) error {
+	return s.lockTrip(ctx, "SELECT id FROM trips WHERE id=$1 FOR UPDATE", id)
+}
+
+func (s *Store) lockTrip(ctx context.Context, sql string, id domain.ID) error {
 	if _, ok := s.db(ctx).(pgx.Tx); !ok {
 		return errors.New("trip lock requires a transaction")
 	}
 	var locked domain.ID
-	return databaseError(s.db(ctx).QueryRow(ctx, "SELECT id FROM trips WHERE id=$1 FOR UPDATE", id).Scan(&locked))
+	return databaseError(s.db(ctx).QueryRow(ctx, sql, id).Scan(&locked))
 }
 
-func databaseError(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.ErrNotFound
-	}
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		switch pgErr.Code {
-		case "22001", "22003", "22P02", "23502", "23503", "23514":
-			return domain.ErrValidation
-		case "23505":
-			return domain.ErrAlreadyExists
-		}
-	}
-	return err
-}
+func databaseError(err error) error { return kit.DatabaseError(err) }
 
 func execute(ctx context.Context, db queryer, sql string, args ...any) error {
 	_, err := db.Exec(ctx, sql, args...)
@@ -171,7 +190,7 @@ func deleteRow(ctx context.Context, db queryer, sql string, args ...any) error {
 	return databaseError(err)
 }
 
-type scanner interface{ Scan(...any) error }
+type scanner = pgx.Row
 
 func collect[T any](ctx context.Context, db queryer, scan func(scanner) (T, error), sql string, args ...any) ([]T, error) {
 	rows, err := db.Query(ctx, sql, args...)
@@ -249,22 +268,34 @@ func (s *Store) PublishEvent(ctx context.Context, payload string) error {
 	})
 }
 
+// Listen은 여행 이벤트만 받는다.
 func (s *Store) Listen(ctx context.Context, ready func(), receive func(string)) error {
+	return s.ListenChannels(ctx, []string{TripEventsChannel}, ready, func(_, payload string) { receive(payload) })
+}
+
+// ListenChannels는 풀 연결 하나로 여러 채널을 받는다. ready는 모든 채널을 구독한 뒤 한 번 부르고,
+// receive는 알림이 온 순서대로 부른다. 연결이 끊기면 오류를 반환하며, 그동안의 알림은 다시 오지 않는다.
+func (s *Store) ListenChannels(ctx context.Context, channels []string, ready func(), receive func(channel, payload string)) error {
+	if len(channels) == 0 {
+		return errors.New("listen requires a channel")
+	}
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
 		return err
 	}
 	defer conn.Release()
-	if _, err := conn.Exec(ctx, "LISTEN journey_trip_events"); err != nil {
-		return err
-	}
 	defer func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if _, err := conn.Exec(cleanup, "UNLISTEN journey_trip_events"); err != nil {
+		if _, err := conn.Exec(cleanup, "UNLISTEN *"); err != nil {
 			_ = conn.Hijack().Close(cleanup)
 		}
 	}()
+	for _, channel := range channels {
+		if _, err := conn.Exec(ctx, "LISTEN "+pgx.Identifier{channel}.Sanitize()); err != nil {
+			return err
+		}
+	}
 	ready()
 	for {
 		n, err := conn.Conn().WaitForNotification(ctx)
@@ -272,7 +303,7 @@ func (s *Store) Listen(ctx context.Context, ready func(), receive func(string)) 
 			return err
 		}
 		payload := n.Payload
-		if len(payload) > 1 && payload[0] == '@' {
+		if n.Channel == TripEventsChannel && len(payload) > 1 && payload[0] == '@' {
 			id, err := domain.ParseID(payload[1:])
 			if err != nil {
 				continue
@@ -284,7 +315,7 @@ func (s *Store) Listen(ctx context.Context, ready func(), receive func(string)) 
 				return err
 			}
 		}
-		receive(payload)
+		receive(n.Channel, payload)
 	}
 }
 
@@ -319,13 +350,5 @@ func amountText(amount *domain.Amount) *string {
 }
 
 func updateVersion[T any](ctx context.Context, db queryer, scan func(scanner) (T, error), update, current string, args ...any) (T, error) {
-	value, err := scan(db.QueryRow(ctx, update, args...))
-	if !errors.Is(err, domain.ErrNotFound) {
-		return value, err
-	}
-	var version int
-	if err := db.QueryRow(ctx, current, args[0]).Scan(&version); err != nil {
-		return value, databaseError(err)
-	}
-	return value, domain.VersionConflictError{CurrentVersion: version}
+	return kit.UpdateVersion(ctx, db, scan, update, current, args...)
 }

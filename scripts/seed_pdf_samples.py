@@ -26,20 +26,22 @@ KC_BASE = os.environ.get(
     "KEYCLOAK_BASE", "https://auth.seonology.com/realms/seonology-journey"
 )
 USER = os.environ.get("KC_USER", "seon")
-PASS = os.environ.get("KC_PASS", "!Tjs78xor0512")
 CLIENT_ID = os.environ.get("KC_CLIENT", "journey-web")
 
 
 def get_token() -> str:
     if t := os.environ.get("KEYCLOAK_TOKEN"):
         return t
+    password = os.environ.get("KC_PASS")
+    if not password:
+        sys.exit("KC_PASS 환경변수가 없습니다. KC_PASS 또는 KEYCLOAK_TOKEN을 지정해야 합니다.")
     r = requests.post(
         f"{KC_BASE}/protocol/openid-connect/token",
         data={
             "grant_type": "password",
             "client_id": CLIENT_ID,
             "username": USER,
-            "password": PASS,
+            "password": password,
             "scope": "openid",
         },
         timeout=15,

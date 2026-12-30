@@ -40,7 +40,7 @@ type claims struct {
 
 func (a *Authenticator) Verify(ctx context.Context, raw string) (domain.User, time.Time, error) {
 	if raw == "" || len(raw) > 16*1024 {
-		return domain.User{}, time.Time{}, domain.ErrForbidden
+		return domain.User{}, time.Time{}, domain.ErrUnauthorized
 	}
 	value := new(claims)
 	token, err := jwt.ParseWithClaims(raw, value, func(token *jwt.Token) (any, error) {
@@ -48,7 +48,14 @@ func (a *Authenticator) Verify(ctx context.Context, raw string) (domain.User, ti
 		return a.JWKS.key(ctx, kid)
 	}, jwt.WithValidMethods([]string{"RS256"}), jwt.WithExpirationRequired(),
 		jwt.WithIssuer(a.Issuer), jwt.WithAudience(a.Audience))
-	if err != nil || !token.Valid || !value.Username.Valid() || !a.AdminSubs[value.Subject] ||
+	if errors.Is(err, domain.ErrProviderUnavailable) {
+		// 앱은 401을 받으면 로그아웃하므로 공개 키 조회 장애를 토큰 오류와 구분한다.
+		return domain.User{}, time.Time{}, domain.ErrProviderUnavailable
+	}
+	if err != nil || !token.Valid {
+		return domain.User{}, time.Time{}, domain.ErrUnauthorized
+	}
+	if !value.Username.Valid() || !a.AdminSubs[value.Subject] ||
 		value.AuthorizedParty == "" || !a.ClientIDs[value.AuthorizedParty] {
 		return domain.User{}, time.Time{}, domain.ErrForbidden
 	}
@@ -75,7 +82,7 @@ func (a *Authenticator) resolveUser(ctx context.Context, value *claims) (domain.
 		if user.Username != value.Username {
 			return domain.User{}, domain.ErrForbidden
 		}
-		return user, nil
+		return a.refreshLogin(ctx, user, value)
 	}
 	if !errors.Is(err, domain.ErrNotFound) {
 		return user, err
@@ -101,6 +108,28 @@ func (a *Authenticator) resolveUser(ctx context.Context, value *claims) (domain.
 	return user, err
 }
 
+// 모든 요청에서 불리므로 새로 발급된 토큰이거나 이름이 바뀐 때에만 저장한다.
+func (a *Authenticator) refreshLogin(ctx context.Context, user domain.User, value *claims) (domain.User, error) {
+	issued := value.IssuedAt != nil && (user.LastLoginAt == nil || value.IssuedAt.After(*user.LastLoginAt))
+	renamed := value.Name != "" && value.Name != user.DisplayName
+	if !issued && !renamed {
+		return user, nil
+	}
+	stamp := time.Now().UTC()
+	if value.IssuedAt != nil && value.IssuedAt.After(stamp) {
+		// 인증 서버 시계가 빠르면 같은 토큰으로 요청마다 다시 저장하게 된다.
+		stamp = value.IssuedAt.UTC()
+	}
+	user.LastLoginAt = &stamp
+	if renamed {
+		user.DisplayName = value.Name
+	}
+	if err := a.Users.Upsert(ctx, user); err != nil {
+		return domain.User{}, err
+	}
+	return user, nil
+}
+
 type userKey struct{}
 
 func sub(ctx context.Context) string {
@@ -116,7 +145,7 @@ func (a *Authenticator) RequireJourneyAdmin(next http.Handler) http.Handler {
 		}
 		scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
 		if !ok || !strings.EqualFold(scheme, "Bearer") {
-			WriteError(w, r, domain.ErrForbidden)
+			WriteError(w, r, domain.ErrUnauthorized)
 			return
 		}
 		user, _, err := a.Verify(r.Context(), token)
@@ -139,7 +168,7 @@ type KeySet struct {
 
 func (s *KeySet) key(ctx context.Context, id string) (*rsa.PublicKey, error) {
 	if id == "" {
-		return nil, domain.ErrForbidden
+		return nil, domain.ErrUnauthorized
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -148,16 +177,16 @@ func (s *KeySet) key(ctx context.Context, id string) (*rsa.PublicKey, error) {
 		return key, nil
 	}
 	if now.Sub(s.lastFetch) < 5*time.Second {
-		return nil, domain.ErrForbidden
+		return nil, domain.ErrProviderUnavailable
 	}
 	s.lastFetch = now
 	if err := s.refresh(ctx); err != nil {
-		return nil, domain.ErrForbidden
+		return nil, domain.ErrProviderUnavailable
 	}
 	if key := s.keys[id]; key != nil {
 		return key, nil
 	}
-	return nil, domain.ErrForbidden
+	return nil, domain.ErrUnauthorized
 }
 
 func (s *KeySet) refresh(ctx context.Context) error {

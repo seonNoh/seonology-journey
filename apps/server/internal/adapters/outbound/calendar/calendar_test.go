@@ -134,7 +134,7 @@ func TestCalendarEventsAndOAuth(t *testing.T) {
 		}
 		var body eventInput
 		if json.NewDecoder(r.Body).Decode(&body) != nil || body.Start.DateTime != "2026-12-01T09:00:00+09:00" || body.End.DateTime != "2026-12-01T10:30:00+09:00" ||
-			body.Start.TimeZone != "Asia/Tokyo" || body.Reminders.UseDefault || body.ExtendedProperties.Private["card_version"] != "2" {
+			body.Start.TimeZone != "Asia/Tokyo" || body.Reminders.UseDefault || body.Status != "confirmed" || body.ExtendedProperties.Private["card_version"] != "2" {
 			t.Error("event shape")
 		}
 		if r.Method == "POST" {
@@ -184,6 +184,71 @@ func TestCalendarEventsAndOAuth(t *testing.T) {
 	list, err := a.ListCalendars(context.Background(), creds, ports.PageRequest{Limit: shared.Ptr(251), Cursor: shared.Ptr("fixture-page")})
 	if err != nil || len(list.Items) != 1 || !list.Items[0].Primary || *list.Items[0].Timezone != "Asia/Tokyo" || *list.NextCursor != "next" {
 		t.Fatalf("calendar list %#v %v", list, err)
+	}
+}
+
+func TestCalendarExistingEvent(t *testing.T) {
+	const card, eventID = "01890a82-0d79-7000-8000-000000000001", "01890a820d7970008000000000000001"
+	for _, tc := range []struct {
+		name, status, card, version string
+		patchStatus                 int
+		want                        error
+		calls                       string
+	}{
+		{"되살린 여행의 삭제된 일정", "cancelled", card, "1", 200, nil, "POST GET PATCH"},
+		{"버전이 같은 삭제된 일정", "cancelled", card, "2", 200, nil, "POST GET PATCH"},
+		{"앞선 버전의 일정", "confirmed", card, "1", 200, nil, "POST GET PATCH"},
+		{"응답만 받지 못한 같은 일정", "confirmed", card, "2", 200, nil, "POST GET"},
+		{"다른 카드의 일정", "confirmed", "01890a82-0d79-7000-8000-000000000002", "2", 200, domain.ErrVersionConflict, "POST GET"},
+		{"조회한 뒤 바뀐 일정", "cancelled", card, "1", 412, domain.ErrVersionConflict, "POST GET PATCH"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/token" {
+					providertest.Write(w, []byte(`{"access_token":"fixture"}`))
+					return
+				}
+				calls = append(calls, r.Method)
+				if r.Method != http.MethodPost && r.URL.Path != "/calendar/v3/calendars/primary/events/"+eventID {
+					t.Errorf("event path %s", r.URL.Path)
+				}
+				switch r.Method {
+				case http.MethodPost:
+					w.WriteHeader(http.StatusConflict)
+				case http.MethodGet:
+					raw, err := json.Marshal(map[string]any{"id": eventID, "etag": "found", "status": tc.status,
+						"extendedProperties": map[string]any{"private": map[string]string{"card_id": tc.card, "card_version": tc.version}}})
+					if err != nil {
+						t.Error(err)
+					}
+					providertest.Write(w, raw)
+				case http.MethodPatch:
+					var body eventInput
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID != "" || body.Status != "confirmed" ||
+						body.ExtendedProperties.Private["card_version"] != "2" || r.Header.Get("If-Match") != "found" {
+						t.Errorf("patch %+v, If-Match %q, %v", body, r.Header.Get("If-Match"), err)
+					}
+					w.WriteHeader(tc.patchStatus)
+					providertest.Write(w, []byte(`{"id":"`+eventID+`","etag":"patched"}`))
+				}
+			}))
+			defer server.Close()
+			cfg := calendarConfig(t)
+			cfg.HTTP.BaseURL, cfg.TokenURL = server.URL, server.URL+"/token"
+			a, err := NewGoogleCalendarV3Adapter(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mapping, err := a.UpsertCardEvent(context.Background(), ports.CalendarEventRequest{
+				Credentials: ports.CalendarCredentials{RefreshToken: "fixture"}, CalendarID: "primary", Card: calendarCard(t)})
+			if !errors.Is(err, tc.want) || strings.Join(calls, " ") != tc.calls {
+				t.Fatalf("calls %v, error %v", calls, err)
+			}
+			if err == nil && (mapping.GoogleEventID != eventID || mapping.LastSyncedVer != 2) {
+				t.Fatalf("mapping %+v", mapping)
+			}
+		})
 	}
 }
 

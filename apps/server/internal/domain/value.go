@@ -13,12 +13,15 @@ import (
 var (
 	ErrNotFound            = errors.New("대상을 찾을 수 없습니다")
 	ErrVersionConflict     = errors.New("버전이 일치하지 않습니다")
+	ErrUnauthorized        = errors.New("로그인이 필요합니다")
 	ErrForbidden           = errors.New("접근 권한이 없습니다")
 	ErrAlreadyExists       = errors.New("이미 존재하는 항목입니다")
 	ErrJobPending          = errors.New("job dependency pending")
 	ErrProviderUnavailable = errors.New("공급자를 사용할 수 없습니다")
 	ErrRateLimited         = errors.New("요청 한도를 초과했습니다")
 	ErrValidation          = errors.New("값이 올바르지 않습니다")
+	ErrIdempotencyMismatch = errors.New("같은 멱등 키로 다른 내용을 보냈습니다")
+	ErrCursorExpired       = errors.New("보관 기간이 지난 커서입니다")
 )
 
 // VersionConflictError는 낙관적 잠금 검사에서 확인한 현재 버전을 담는다.

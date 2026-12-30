@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -23,6 +24,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -52,13 +54,45 @@ func integrationContext(t *testing.T) context.Context {
 	if os.Getenv("JOURNEY_INTEGRATION") != "1" {
 		t.Skip("set JOURNEY_INTEGRATION=1 to start local containers")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	t.Cleanup(cancel)
 	return ctx
 }
 
-func startPostgres(t *testing.T, ctx context.Context) string {
-	t.Helper()
+// 컨테이너는 시험 프로세스마다 하나씩 처음 쓸 때 띄우고, 시험마다 새 DB와 빈 버킷을 준다.
+// TestServerProcess 하위 프로세스는 컨테이너를 쓰지 않으므로 TestMain에서 띄우지 않는다.
+var (
+	sharedMu       sync.Mutex
+	sharedPG       testcontainers.Container
+	sharedPGAddr   string
+	sharedMinIO    testcontainers.Container
+	sharedMinIOFix minioFixture
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	for _, c := range []testcontainers.Container{sharedPG, sharedMinIO} {
+		if c == nil {
+			continue
+		}
+		// 시간 안에 지우지 못한 컨테이너는 ryuk이 정리한다.
+		if err := testcontainers.TerminateContainer(c, testcontainers.StopContext(ctx)); err != nil {
+			fmt.Fprintln(os.Stderr, "terminate shared container:", err)
+		}
+	}
+	cancel()
+	os.Exit(code)
+}
+
+func sharedPostgres() (string, error) {
+	sharedMu.Lock()
+	defer sharedMu.Unlock()
+	if sharedPG != nil {
+		return sharedPGAddr, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
 			Image: postgisImage, ExposedPorts: []string{"5432/tcp"}, Entrypoint: []string{"sh", "-ec"},
@@ -68,34 +102,54 @@ func startPostgres(t *testing.T, ctx context.Context) string {
 			exec "$bin/postgres" -D /tmp/journey-pgdata -h 0.0.0.0`},
 			HostConfigModifier: func(config *container.HostConfig) {
 				config.PortBindings = nat.PortMap{"5432/tcp": {{HostIP: "127.0.0.1"}}}
+				config.Tmpfs = map[string]string{"/tmp": "rw,mode=1777,size=512m"}
 			},
 			WaitingFor: wait.ForSQL("5432/tcp", "pgx", func(host string, port nat.Port) string {
 				return "postgres://postgres@" + net.JoinHostPort(host, port.Port()) + "/postgres?sslmode=disable"
-			}),
+			}).WithStartupTimeout(3 * time.Minute),
 		}, Started: true,
 	})
+	var endpoint string
+	if err == nil {
+		endpoint, err = c.PortEndpoint(ctx, "5432/tcp", "")
+	}
+	if err == nil {
+		err = adminExec(ctx, endpoint, "postgres", "CREATE ROLE journey_app LOGIN")
+	}
+	if err != nil {
+		return "", errors.Join(err, testcontainers.TerminateContainer(c))
+	}
+	sharedPG, sharedPGAddr = c, endpoint
+	return endpoint, nil
+}
+
+func adminExec(ctx context.Context, endpoint, db, sql string) error {
+	conn, err := pgx.Connect(ctx, "postgres://postgres@"+endpoint+"/"+db+"?sslmode=disable")
+	if err != nil {
+		return err
+	}
+	_, err = conn.Exec(ctx, sql)
+	return errors.Join(err, conn.Close(ctx))
+}
+
+func startPostgres(t *testing.T, ctx context.Context) string {
+	t.Helper()
+	endpoint, err := sharedPostgres()
 	must(t, err)
+	var id [4]byte
+	_, err = rand.Read(id[:])
+	must(t, err)
+	db := "journey_" + hex.EncodeToString(id[:])
+	must(t, adminExec(ctx, endpoint, "postgres", "CREATE DATABASE "+db+" OWNER journey_app"))
 	t.Cleanup(func() {
-		if err := testcontainers.TerminateContainer(c); err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := adminExec(ctx, endpoint, "postgres", "DROP DATABASE IF EXISTS "+db+" WITH (FORCE)"); err != nil {
 			t.Error(err)
 		}
 	})
-	endpoint, err := c.PortEndpoint(ctx, "5432/tcp", "")
-	must(t, err)
-	adminDSN := "postgres://postgres@" + endpoint + "/postgres?sslmode=disable"
-	conn, err := pgx.Connect(ctx, adminDSN)
-	must(t, err)
-	_, err = conn.Exec(ctx, "CREATE ROLE journey_app LOGIN")
-	must(t, err)
-	_, err = conn.Exec(ctx, "CREATE DATABASE journey OWNER journey_app")
-	must(t, err)
-	must(t, conn.Close(ctx))
-	admin, err := pgx.Connect(ctx, "postgres://postgres@"+endpoint+"/journey?sslmode=disable")
-	must(t, err)
-	defer func() { _ = admin.Close(ctx) }()
-	_, err = admin.Exec(ctx, "CREATE EXTENSION postgis; CREATE EXTENSION vector; CREATE EXTENSION pgcrypto")
-	must(t, err)
-	return "postgres://journey_app@" + endpoint + "/journey?sslmode=disable"
+	must(t, adminExec(ctx, endpoint, db, "CREATE EXTENSION postgis; CREATE EXTENSION vector; CREATE EXTENSION pgcrypto"))
+	return "postgres://journey_app@" + endpoint + "/" + db + "?sslmode=disable"
 }
 
 type minioFixture struct {
@@ -103,27 +157,69 @@ type minioFixture struct {
 	storage                  s3Storage
 }
 
-func startMinIO(t *testing.T, ctx context.Context) minioFixture {
-	t.Helper()
+func sharedStorage() (minioFixture, error) {
+	sharedMu.Lock()
+	defer sharedMu.Unlock()
+	if sharedMinIO != nil {
+		return sharedMinIOFix, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
 	fixture := minioFixture{user: uuid.NewString(), password: uuid.NewString()}
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
 			Image: env("JOURNEY_TEST_MINIO_IMAGE", "journey-minio:s1-local"), ExposedPorts: []string{"9000/tcp"},
 			Env: map[string]string{"MINIO_ROOT_USER": fixture.user, "MINIO_ROOT_PASSWORD": fixture.password},
-			Cmd: []string{"server", "/data"}, WaitingFor: wait.ForHTTP("/minio/health/ready").WithPort("9000/tcp"),
+			Cmd: []string{"server", "/data"},
+			HostConfigModifier: func(config *container.HostConfig) {
+				config.Tmpfs = map[string]string{"/data": "rw,mode=1777,size=256m"}
+			},
+			WaitingFor: wait.ForHTTP("/minio/health/ready").WithPort("9000/tcp").WithStartupTimeout(2 * time.Minute),
 		}, Started: true,
 	})
+	if err == nil {
+		fixture.endpoint, err = c.PortEndpoint(ctx, "9000/tcp", "")
+	}
+	if err == nil {
+		fixture.storage, err = newS3(fixture.endpoint, fixture.user, fixture.password)
+	}
+	if err != nil {
+		return minioFixture{}, errors.Join(err, testcontainers.TerminateContainer(c))
+	}
+	sharedMinIO, sharedMinIOFix = c, fixture
+	return fixture, nil
+}
+
+func emptyBucket(ctx context.Context, client *minio.Client) error {
+	for object := range client.ListObjects(ctx, bucket, minio.ListObjectsOptions{Recursive: true}) {
+		if object.Err != nil {
+			return object.Err
+		}
+		if err := client.RemoveObject(ctx, bucket, object.Key, minio.RemoveObjectOptions{}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func startMinIO(t *testing.T, ctx context.Context) minioFixture {
+	t.Helper()
+	fixture, err := sharedStorage()
 	must(t, err)
+	client := fixture.storage.client
+	exists, err := client.BucketExists(ctx, bucket)
+	must(t, err)
+	if !exists {
+		must(t, client.MakeBucket(ctx, bucket, minio.MakeBucketOptions{}))
+	}
+	must(t, emptyBucket(ctx, client))
 	t.Cleanup(func() {
-		if err := testcontainers.TerminateContainer(c); err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := emptyBucket(ctx, client); err != nil {
 			t.Error(err)
 		}
 	})
-	fixture.endpoint, err = c.PortEndpoint(ctx, "9000/tcp", "")
-	must(t, err)
-	fixture.storage, err = newS3(fixture.endpoint, fixture.user, fixture.password)
-	must(t, err)
-	must(t, fixture.storage.client.MakeBucket(ctx, bucket, minio.MakeBucketOptions{}))
 	return fixture
 }
 

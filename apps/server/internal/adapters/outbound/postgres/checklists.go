@@ -22,8 +22,10 @@ func scanChecklist(row scanner) (domain.Checklist, error) {
 	return value, nil
 }
 
+var liveChecklist = "checklists.deleted_at IS NULL AND " + liveTrip("checklists")
+
 func (r Checklists) Get(ctx context.Context, id domain.ID) (domain.Checklist, error) {
-	return scanChecklist(r.db(ctx).QueryRow(ctx, `SELECT `+checklistsColumns+` FROM checklists WHERE id=$1`, id))
+	return scanChecklist(r.db(ctx).QueryRow(ctx, `SELECT `+checklistsColumns+` FROM checklists WHERE id=$1 AND `+liveChecklist, id))
 }
 
 func (r Checklists) Create(ctx context.Context, value domain.Checklist) error {
@@ -40,21 +42,31 @@ func (r Checklists) update(ctx context.Context, value domain.Checklist, expected
 
 	return updateVersion(ctx, r.db(ctx), scanChecklist, `UPDATE checklists SET
  group_name=$2, title=$3, is_checked=$4, sort_order=$5, updated_by=$6, updated_at=$7, version=version+1
- WHERE id=$1 AND version=$8 RETURNING `+checklistsColumns,
-		`SELECT version FROM checklists WHERE id=$1`, value.ID, value.GroupName, value.Title, value.IsChecked, value.SortOrder, value.UpdatedBy, value.UpdatedAt, expectedVersion)
+ WHERE id=$1 AND version=$8 AND `+liveChecklist+` RETURNING `+checklistsColumns,
+		`SELECT version FROM checklists WHERE id=$1 AND `+liveChecklist, value.ID, value.GroupName, value.Title, value.IsChecked, value.SortOrder, value.UpdatedBy, value.UpdatedAt, expectedVersion)
 }
 func (r Checklists) Delete(ctx context.Context, id domain.ID) error {
-	return deleteRow(ctx, r.db(ctx), "DELETE FROM checklists WHERE id=$1", id)
+	return deleteRow(ctx, r.db(ctx), "DELETE FROM checklists WHERE id=$1 AND "+liveChecklist, id)
 }
 
 func (r Checklists) List(ctx context.Context, tripID domain.ID, query ports.ChecklistListQuery) (ports.Page[domain.Checklist], error) {
-	limit, cursor, err := pageParams(query.PageRequest)
+	limit, cursor, err := cursorParams[orderCursor](query.PageRequest)
 	if err != nil {
 		return ports.Page[domain.Checklist]{}, err
 	}
-	values, err := collect(ctx, r.db(ctx), scanChecklist, `SELECT `+checklistsColumns+` FROM checklists WHERE trip_id=$1
+	var after *float64
+	var id *domain.ID
+	if cursor != nil {
+		after, id = (*float64)(&cursor.SortOrder), &cursor.ID
+	}
+	values, err := collect(ctx, r.db(ctx), scanChecklist, `SELECT `+checklistsColumns+` FROM checklists WHERE trip_id=$1 AND `+liveChecklist+`
 		AND ($2::text IS NULL OR group_name=$2)
-		AND ($3::uuid IS NULL OR (sort_order,id)>(SELECT sort_order,id FROM checklists WHERE id=$3 AND trip_id=$1))
-		ORDER BY sort_order,id LIMIT $4`, tripID, query.Group, cursor, limit+1)
-	return makePage(values, limit, func(value domain.Checklist) domain.ID { return value.ID }), err
+		AND ($3::uuid IS NULL OR (sort_order,id)>($4::float8,$3::uuid))
+		ORDER BY sort_order,id LIMIT $5`, tripID, query.Group, id, after, limit+1)
+	if err != nil {
+		return ports.Page[domain.Checklist]{}, err
+	}
+	return makeCursorPage(values, limit, func(value domain.Checklist) orderCursor {
+		return orderCursor{SortOrder: exactFloat(value.SortOrder), ID: value.ID}
+	})
 }

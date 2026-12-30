@@ -3,7 +3,9 @@ package application
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
@@ -144,10 +146,9 @@ func (s *Service) GetHereContext(ctx context.Context, _ string, tripID domain.ID
 	if next != nil {
 		departure := &domain.DepartureContext{Card: *next, LeaveAt: *next.StartAt}
 		if next.Geom != nil && next.CountryCode != nil {
-			routes, err := s.SearchTransitRoutes(ctx, ports.TransitSearchQuery{CountryCode: *next.CountryCode, Origin: point, Destination: *next.Geom})
-			if err == nil && len(routes.Items) > 0 {
-				route := routes.Items[0]
-				departure.Route = &route
+			route, err := s.departureRoute(ctx, *next, point)
+			if err == nil && route != nil {
+				departure.Route = route
 				if route.DurationMin != nil {
 					departure.LeaveAt = next.StartAt.Add(-time.Duration(*route.DurationMin) * time.Minute)
 				}
@@ -156,6 +157,74 @@ func (s *Service) GetHereContext(ctx context.Context, _ string, tripID domain.ID
 		result.NextDeparture = departure
 	}
 	return result, nil
+}
+
+const (
+	routeReuseTime   = 5 * time.Minute
+	routeReuseMeters = 200
+)
+
+type cachedRoute struct {
+	cardVersion int
+	origin      domain.Point
+	at          time.Time
+	route       *domain.TransitRoute
+}
+
+// routeCache는 카드마다 마지막으로 찾은 경로를 보관한다.
+type routeCache struct {
+	mu    sync.RWMutex
+	items map[domain.ID]cachedRoute
+}
+
+// find는 카드가 그대로이고 5분, 200m 안에서 다시 찾는 경우에만 앞의 결과를 준다.
+func (c *routeCache) find(card domain.PlanCard, origin domain.Point, at time.Time) (*domain.TransitRoute, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	entry, ok := c.items[card.ID]
+	if !ok || entry.cardVersion != card.Version || at.Sub(entry.at) > routeReuseTime || distanceMeters(entry.origin, origin) > routeReuseMeters {
+		return nil, false
+	}
+	return entry.route, true
+}
+
+func (c *routeCache) save(card domain.PlanCard, origin domain.Point, at time.Time, route *domain.TransitRoute) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for id, entry := range c.items {
+		if at.Sub(entry.at) > routeReuseTime {
+			delete(c.items, id)
+		}
+	}
+	if c.items == nil {
+		c.items = make(map[domain.ID]cachedRoute)
+	}
+	c.items[card.ID] = cachedRoute{cardVersion: card.Version, origin: origin, at: at, route: route}
+}
+
+// departureRoute는 카드까지 가는 첫 번째 경로이다. 경로가 없으면 nil이다.
+func (s *Service) departureRoute(ctx context.Context, card domain.PlanCard, origin domain.Point) (*domain.TransitRoute, error) {
+	if route, ok := s.routes.find(card, origin, now()); ok {
+		return route, nil
+	}
+	routes, err := s.SearchTransitRoutes(ctx, ports.TransitSearchQuery{CountryCode: *card.CountryCode, Origin: origin, Destination: *card.Geom})
+	if err != nil {
+		return nil, err
+	}
+	var route *domain.TransitRoute
+	if len(routes.Items) > 0 {
+		route = &routes.Items[0]
+	}
+	s.routes.save(card, origin, now(), route)
+	return route, nil
+}
+
+// distanceMeters는 두 지점 사이의 하버사인 거리이다.
+func distanceMeters(a, b domain.Point) float64 {
+	const earthRadius, radian = 6371000, math.Pi / 180
+	lat, lng := math.Sin((b.Lat-a.Lat)*radian/2), math.Sin((b.Lng-a.Lng)*radian/2)
+	h := lat*lat + math.Cos(a.Lat*radian)*math.Cos(b.Lat*radian)*lng*lng
+	return 2 * earthRadius * math.Asin(math.Sqrt(min(1, h)))
 }
 
 func (s *Service) reservation(ctx context.Context, tripID domain.ID, card domain.PlanCard) (domain.ReservationBriefing, error) {

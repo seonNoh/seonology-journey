@@ -55,33 +55,42 @@ func (s *Service) runCalendarMoveEvent(ctx context.Context, job domain.OutboxJob
 	if err := json.Unmarshal(job.Payload, &event); err != nil {
 		return domain.ErrValidation
 	}
-	return s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	mapping := event.Mapping
+	var connection domain.CalendarConnection
+	var active bool
+	err := s.withinCalendarTx(ctx, mapping.CardID, func(ctx context.Context) error {
+		var err error
+		connection, active, err = s.calendarTransitionConnection(ctx, event.calendarTransition)
+		return err
+	})
+	if err != nil || !active {
+		return err
+	}
+	old := connection
+	old.TargetCalendarID = mapping.CalendarID
+	if err := s.deleteGoogleEvent(ctx, old, mapping); err != nil {
+		return err
+	}
+	var step *calendarStep
+	err = s.withinCalendarTx(ctx, mapping.CardID, func(ctx context.Context) error {
 		connection, active, err := s.calendarTransitionConnection(ctx, event.calendarTransition)
 		if err != nil || !active {
 			return err
 		}
-		m := event.Mapping
-		m.ETag = nil
-		if err := s.CalendarJobs.LockCalendarCard(ctx, m.CardID); err != nil {
+		if err := s.dropMapping(ctx, mapping); err != nil || event.Disconnect || !connection.SyncEnabled {
 			return err
 		}
-		old := connection
-		old.TargetCalendarID = m.CalendarID
-		if err := s.removeCalendarEvent(ctx, calendarJob{CardID: m.CardID, Mappings: []domain.CalendarEventMapping{m}}, old, m.CalendarID); err != nil {
+		card, wanted, err := s.calendarCard(ctx, mapping.CardID)
+		if err != nil || !wanted {
 			return err
 		}
-		if event.Disconnect || !connection.SyncEnabled {
-			return nil
-		}
-		card, err := s.Cards.Get(ctx, m.CardID)
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil
-		}
-		if err != nil || !card.CalendarSyncOn || card.StartAt == nil {
-			return err
-		}
-		return s.upsertCalendarEvent(ctx, calendarJob{CardID: card.ID}, card, connection, calendarID(connection))
+		step, err = s.planUpsert(ctx, card, connection, false)
+		return err
 	})
+	if err != nil || step == nil {
+		return err
+	}
+	return s.upsertCalendarEvent(ctx, *step)
 }
 
 func (s *Service) runCalendarFinish(ctx context.Context, job domain.OutboxJob) error {

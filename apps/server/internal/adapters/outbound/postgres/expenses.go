@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"time"
+
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
@@ -26,7 +28,7 @@ func scanExpense(row scanner) (domain.Expense, error) {
 }
 
 func (r Expenses) Get(ctx context.Context, id domain.ID) (domain.Expense, error) {
-	return scanExpense(r.db(ctx).QueryRow(ctx, `SELECT `+expensesColumns+` FROM expenses WHERE id=$1`, id))
+	return scanExpense(r.db(ctx).QueryRow(ctx, `SELECT `+expensesColumns+` FROM expenses WHERE id=$1 AND `+liveTrip("expenses"), id))
 }
 
 func (r Expenses) Create(ctx context.Context, value domain.Expense) error {
@@ -43,29 +45,40 @@ func (r Expenses) update(ctx context.Context, value domain.Expense, expectedVers
 
 	return updateVersion(ctx, r.db(ctx), scanExpense, `UPDATE expenses SET
  day_id=$2, card_id=$3, receipt_media_id=$4, category=$5, merchant_name=$6, amount=$7::text::numeric, currency=$8, payment_method=$9, spent_at=$10, notes=$11, version=version+1
- WHERE id=$1 AND version=$12 RETURNING `+expensesColumns,
-		`SELECT version FROM expenses WHERE id=$1`, value.ID, value.DayID, value.CardID, value.ReceiptMediaID, value.Category, value.MerchantName, amountText(&value.Amount), value.Currency, value.PaymentMethod, value.SpentAt, value.Notes, expectedVersion)
+ WHERE id=$1 AND version=$12 AND `+liveTrip("expenses")+` RETURNING `+expensesColumns,
+		`SELECT version FROM expenses WHERE id=$1 AND `+liveTrip("expenses"), value.ID, value.DayID, value.CardID, value.ReceiptMediaID, value.Category, value.MerchantName, amountText(&value.Amount), value.Currency, value.PaymentMethod, value.SpentAt, value.Notes, expectedVersion)
 }
 func (r Expenses) Delete(ctx context.Context, id domain.ID) error {
-	return deleteRow(ctx, r.db(ctx), "DELETE FROM expenses WHERE id=$1", id)
+	return deleteRow(ctx, r.db(ctx), "DELETE FROM expenses WHERE id=$1 AND "+liveTrip("expenses"), id)
 }
 
 func (r Expenses) List(ctx context.Context, tripID domain.ID, page ports.PageRequest) (ports.Page[domain.Expense], error) {
-	limit, cursor, err := pageParams(page)
+	limit, cursor, err := cursorParams[timeCursor](page)
 	if err != nil {
 		return ports.Page[domain.Expense]{}, err
 	}
-	values, err := collect(ctx, r.db(ctx), scanExpense, `SELECT `+expensesColumns+` FROM expenses WHERE trip_id=$1
-		AND ($2::uuid IS NULL OR (spent_at,id)<(SELECT spent_at,id FROM expenses WHERE id=$2 AND trip_id=$1))
-		ORDER BY spent_at DESC,id DESC LIMIT $3`, tripID, cursor, limit+1)
-	return makePage(values, limit, func(value domain.Expense) domain.ID { return value.ID }), err
+	var before *time.Time
+	var id *domain.ID
+	if cursor != nil {
+		at := time.UnixMicro(cursor.At).UTC()
+		before, id = &at, &cursor.ID
+	}
+	values, err := collect(ctx, r.db(ctx), scanExpense, `SELECT `+expensesColumns+` FROM expenses WHERE trip_id=$1 AND `+liveTrip("expenses")+`
+		AND ($2::uuid IS NULL OR (spent_at,id)<($3::timestamptz,$2::uuid))
+		ORDER BY spent_at DESC,id DESC LIMIT $4`, tripID, id, before, limit+1)
+	if err != nil {
+		return ports.Page[domain.Expense]{}, err
+	}
+	return makeCursorPage(values, limit, func(value domain.Expense) timeCursor {
+		return timeCursor{At: value.SpentAt.UnixMicro(), ID: value.ID}
+	})
 }
 
 func (r Expenses) Totals(ctx context.Context, tripID domain.ID) (ports.ExpenseTotals, error) {
 	var totals ports.ExpenseTotals
 	var jpy, krw string
 	err := r.db(ctx).QueryRow(ctx, `SELECT coalesce(sum(amount) FILTER(WHERE currency='JPY'),0)::text,
-		coalesce(sum(amount) FILTER(WHERE currency='KRW'),0)::text FROM expenses WHERE trip_id=$1`, tripID).Scan(&jpy, &krw)
+		coalesce(sum(amount) FILTER(WHERE currency='KRW'),0)::text FROM expenses WHERE trip_id=$1 AND `+liveTrip("expenses"), tripID).Scan(&jpy, &krw)
 	if err != nil {
 		return totals, databaseError(err)
 	}

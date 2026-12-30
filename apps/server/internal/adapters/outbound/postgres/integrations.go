@@ -82,7 +82,7 @@ func (r CalendarMappings) ListByCard(ctx context.Context, cardID domain.ID) ([]d
 
 func (r CalendarMappings) Upsert(ctx context.Context, m domain.CalendarEventMapping) error {
 	return execute(ctx, r.db(ctx), `INSERT INTO calendar_event_mappings (`+mappingColumns+`,trip_id)
-		SELECT $1,$2,$3,$4,$5,$6,trip_id FROM plan_cards WHERE id=$1
+		SELECT $1,$2,$3,$4,$5,$6,trip_id FROM plan_cards WHERE id=$1 AND deleted_at IS NULL
 		ON CONFLICT (card_id,calendar_id) DO UPDATE SET google_event_id=excluded.google_event_id,etag=excluded.etag,
 		last_synced_ver=excluded.last_synced_ver,last_synced_at=excluded.last_synced_at
 		WHERE calendar_event_mappings.last_synced_ver<=excluded.last_synced_ver`,
@@ -106,54 +106,73 @@ func (r Cache) Upsert(ctx context.Context, entry domain.ProviderCache) error {
 		entry.CacheKey, entry.Provider, entry.Payload, entry.ExpiresAt)
 }
 
-const outboxColumns = "id,job_type,dedup_key,payload,status,attempts,max_attempts,next_run_at,last_error,created_at,updated_at,trip_id"
+const outboxColumns = "id,job_type,dedup_key,payload,status,attempts,max_attempts,next_run_at,last_error,created_at,updated_at,trip_id,lease_until,owner_sub,progress"
 
 func scanJob(row scanner) (domain.OutboxJob, error) {
 	var j domain.OutboxJob
-	err := row.Scan(&j.ID, &j.JobType, &j.DedupKey, &j.Payload, &j.Status, &j.Attempts, &j.MaxAttempts, &j.NextRunAt, &j.LastError, &j.CreatedAt, &j.UpdatedAt, &j.TripID)
+	err := row.Scan(&j.ID, &j.JobType, &j.DedupKey, &j.Payload, &j.Status, &j.Attempts, &j.MaxAttempts, &j.NextRunAt, &j.LastError, &j.CreatedAt, &j.UpdatedAt, &j.TripID,
+		&j.LeaseUntil, &j.OwnerSub, &j.Progress)
 	return j, databaseError(err)
 }
 
 func (r Outbox) Enqueue(ctx context.Context, j domain.OutboxJob) error {
-	return execute(ctx, r.db(ctx), `INSERT INTO outbox_jobs (`+outboxColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-		ON CONFLICT (dedup_key) DO NOTHING`, j.ID, j.JobType, j.DedupKey, j.Payload, j.Status, j.Attempts, j.MaxAttempts, j.NextRunAt, j.LastError, j.CreatedAt, j.UpdatedAt, j.TripID)
+	return execute(ctx, r.db(ctx), `INSERT INTO outbox_jobs (`+outboxColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+		ON CONFLICT (dedup_key) DO NOTHING`, j.ID, j.JobType, j.DedupKey, j.Payload, j.Status, j.Attempts, j.MaxAttempts, j.NextRunAt, j.LastError, j.CreatedAt, j.UpdatedAt, j.TripID,
+		j.LeaseUntil, j.OwnerSub, j.Progress)
 }
 
+// 다른 파드가 이어받아도 되는 실행 중인 작업. 3.3.0 서버는 lease_until을 쓰지 않으므로 비어 있거나 앞선 시도의 지난 값이 남는다.
+const leaseExpired = "status='running' AND " +
+	"greatest(coalesce(lease_until,updated_at+interval '2 minutes'),updated_at+interval '2 minutes')<$1::timestamptz"
+
+// Claim은 범위에 드는 작업을 2분 동안 맡는다. 보관 기간이 지난 캐시와 끝난 작업도 조금씩 지운다. 실패로 끝난 작업은 남긴다.
 func (r Outbox) Claim(ctx context.Context, now time.Time, scope ports.OutboxScope, limit int) ([]domain.OutboxJob, error) {
 	if limit < 1 || limit > 10 {
 		return nil, domain.ErrValidation
 	}
 	return collect(ctx, r.db(ctx), scanJob, `WITH expired_cache AS (
-        DELETE FROM provider_cache WHERE cache_key IN (
+		DELETE FROM provider_cache WHERE cache_key IN (
 			SELECT cache_key FROM provider_cache WHERE expires_at<=$1 ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED
 		)
-    ), pruned AS (
-        DELETE FROM outbox_jobs WHERE id IN (
-			SELECT id FROM outbox_jobs WHERE job_type='realtime.event' AND updated_at < $1::timestamptz - interval '1 hour'
+	), pruned_events AS (
+		DELETE FROM outbox_jobs WHERE id IN (
+			SELECT id FROM outbox_jobs WHERE status='done' AND job_type='realtime.event' AND updated_at<$1::timestamptz-interval '1 hour'
 			LIMIT 100 FOR UPDATE SKIP LOCKED
 		)
-    ), expired AS (
-		UPDATE outbox_jobs SET status='dead',updated_at=$1,last_error='WORKER_LEASE_EXPIRED'
+	), pruned AS (
+		DELETE FROM outbox_jobs WHERE id IN (
+			SELECT id FROM outbox_jobs WHERE status='done' AND job_type<>'realtime.event' AND updated_at<$1::timestamptz-interval '7 days'
+			LIMIT 500 FOR UPDATE SKIP LOCKED
+		)
+	), expired AS (
+		UPDATE outbox_jobs SET status='dead',lease_until=NULL,updated_at=$1,last_error='WORKER_LEASE_EXPIRED'
 		WHERE id IN (
-			SELECT id FROM outbox_jobs WHERE status='running' AND updated_at<=$1::timestamptz - interval '2 minutes'
-				AND attempts>=max_attempts LIMIT 10 FOR UPDATE SKIP LOCKED
+			SELECT id FROM outbox_jobs WHERE `+leaseExpired+` AND attempts>=max_attempts AND
+				(cardinality($3::text[])=0 OR job_type=ANY($3::text[])) AND NOT job_type=ANY($4::text[])
+			LIMIT 10 FOR UPDATE SKIP LOCKED
 		)
 	), selected AS (
 		SELECT id FROM outbox_jobs candidate WHERE attempts<max_attempts AND
-			(cardinality($3::text[])=0 OR candidate.job_type=ANY($3::text[])) AND
-			NOT candidate.job_type=ANY($4::text[]) AND
-			NOT (candidate.job_type='media.analyze' AND EXISTS (
+			(cardinality($3::text[])=0 OR job_type=ANY($3::text[])) AND NOT job_type=ANY($4::text[]) AND
+			NOT (job_type='media.analyze' AND EXISTS (
 				SELECT 1 FROM outbox_jobs exif
 				WHERE exif.dedup_key='media.extract_exif:' || (candidate.payload#>>'{}')
 					AND exif.job_type='media.extract_exif' AND exif.status<>'done'
 			)) AND
-			((status='queued' AND next_run_at<=$1) OR (status='running' AND updated_at<=$1::timestamptz - interval '2 minutes'))
+			((status='queued' AND next_run_at<=$1) OR (`+leaseExpired+`))
 		ORDER BY next_run_at,id LIMIT $2 FOR UPDATE SKIP LOCKED
 	), claimed AS (
-		UPDATE outbox_jobs SET status='running',attempts=attempts+1,updated_at=$1
+		UPDATE outbox_jobs SET status='running',attempts=attempts+1,updated_at=$1,lease_until=$1::timestamptz+interval '2 minutes'
 		WHERE id IN (SELECT id FROM selected) RETURNING `+outboxColumns+`
 	)
 	SELECT `+outboxColumns+` FROM claimed`, now, limit, nonNil(scope.Only), nonNil(scope.Except))
+}
+
+// RenewLease는 이 시도가 아직 실행 중일 때만 임대를 연장한다. 다른 파드가 가져갔거나 끝났으면 ErrNotFound이다.
+// 3.3.0 서버는 updated_at만 보고 작업을 회수하므로 두 시각을 함께 옮긴다.
+func (r Outbox) RenewLease(ctx context.Context, id domain.ID, attempts int, leaseFor time.Duration) error {
+	return deleteRow(ctx, r.db(ctx), `UPDATE outbox_jobs SET lease_until=now()+$3::interval,updated_at=now()
+		WHERE id=$1 AND attempts=$2 AND status='running'`, id, attempts, leaseFor)
 }
 
 // nonNil은 nil 슬라이스가 NULL 배열로 전달되어 범위 조건이 거짓이 되지 않게 빈 배열로 바꾼다.
@@ -165,7 +184,7 @@ func nonNil(values []string) []string {
 }
 
 func (r Outbox) Update(ctx context.Context, j domain.OutboxJob) error {
-	return deleteRow(ctx, r.db(ctx), `UPDATE outbox_jobs SET status=$3,next_run_at=$4,last_error=$5,updated_at=$6
+	return deleteRow(ctx, r.db(ctx), `UPDATE outbox_jobs SET status=$3,next_run_at=$4,last_error=$5,updated_at=$6,lease_until=NULL
 		WHERE id=$1 AND attempts=$2 AND status='running'`, j.ID, j.Attempts, j.Status, j.NextRunAt, j.LastError, j.UpdatedAt)
 }
 

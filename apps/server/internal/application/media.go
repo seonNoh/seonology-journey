@@ -21,6 +21,12 @@ import (
 
 const signedURLTTL = 15 * time.Minute
 
+// uploadRetention은 서명 주소를 발급한 뒤 확인하지 않은 업로드를 남겨 두는 기간이다.
+const uploadRetention = 3 * 24 * time.Hour
+
+// unknownSHA256은 해시를 받지 않는 포스터의 기록에 쓴다. media_uploads.sha256_hex는 비울 수 없다.
+var unknownSHA256 = strings.Repeat("0", sha256.Size*2)
+
 // MediaAnalysisJob은 사진 AI 분석 작업 유형이다. ui-embed가 한 번에 1장만 계산하므로 작업 처리기에서 1건씩 처리한다.
 const MediaAnalysisJob = "media.analyze"
 const mediaDeleteJob = "media.delete_objects"
@@ -91,7 +97,7 @@ func (s *Service) validateUpload(in ports.MediaUploadInput) (string, error) {
 
 func mediaPrefix(tripID, id domain.ID) string { return "trips/" + tripID.String() + "/" + id.String() }
 
-func (s *Service) PresignMediaUpload(ctx context.Context, _ string, tripID domain.ID, in ports.PresignMediaInput) (ports.MediaPresignResult, error) {
+func (s *Service) PresignMediaUpload(ctx context.Context, sub string, tripID domain.ID, in ports.PresignMediaInput) (ports.MediaPresignResult, error) {
 	var result ports.MediaPresignResult
 	ext, err := s.validateUpload(in.MediaUploadInput)
 	if err != nil {
@@ -138,6 +144,9 @@ func (s *Service) PresignMediaUpload(ctx context.Context, _ string, tripID domai
 	if err != nil {
 		return result, err
 	}
+	expires := now().Add(uploadRetention)
+	records := []ports.MediaUpload{{MediaID: id, TripID: tripID, Role: "original", ObjectKey: key, MIMEType: in.MIMEType,
+		ByteSize: in.ByteSize, SHA256Hex: in.SHA256Hex, CreatedBy: sub, ExpiresAt: expires}}
 	upload := ports.PresignedMedia{MediaID: id, PresignedObject: ports.PresignedObject{ObjectKey: key, SignedURL: url}}
 	if in.Poster != nil {
 		poster, err := s.presignVideoPoster(ctx, prefix, *in.Poster)
@@ -145,6 +154,16 @@ func (s *Service) PresignMediaUpload(ctx context.Context, _ string, tripID domai
 			return result, err
 		}
 		upload.Poster = &poster
+		records = append(records, ports.MediaUpload{MediaID: id, TripID: tripID, Role: "poster", ObjectKey: poster.ObjectKey, MIMEType: in.Poster.MIMEType,
+			ByteSize: in.Poster.ByteSize, SHA256Hex: unknownSHA256, CreatedBy: sub, ExpiresAt: expires})
+	}
+	for i := range records {
+		if records[i].ID, err = newID(); err != nil {
+			return result, err
+		}
+	}
+	if err := s.Media.CreateUploads(ctx, records); err != nil {
+		return result, err
 	}
 	result.Upload = &upload
 	return result, nil
@@ -189,6 +208,12 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 	media := domain.MediaItem{ID: in.MediaID, TripID: &tripID, UploaderSub: sub, MediaType: in.MediaType, R2OriginalKey: key,
 		SHA256Hex: in.SHA256Hex, MIMEType: in.MIMEType, ByteSize: in.ByteSize, AIStatus: domain.AIDone,
 		IsGroupPrimary: true, Version: 1, CreatedAt: now()}
+	// 차례를 기다린 시간이 아래 제한 시간에 들어가지 않도록 먼저 기다린다.
+	release, err := s.acquireConfirm(ctx)
+	if err != nil {
+		return result, err
+	}
+	defer release()
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	finish := s.measure("range_read")
@@ -315,8 +340,11 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 		if err := s.Media.Create(ctx, media); err != nil {
 			return err
 		}
+		if err := s.Media.CompleteUploads(ctx, media.ID); err != nil {
+			return err
+		}
 		if media.MediaType == domain.MediaPhoto {
-			key := media.ID.String()
+			key := mediaJobKey(MediaAnalysisJob, media.ID)
 			if err := s.enqueue(ctx, &tripID, MediaAnalysisJob, &key, media.ID); err != nil {
 				return err
 			}
@@ -331,6 +359,20 @@ func (s *Service) ConfirmMediaUpload(ctx context.Context, sub string, tripID dom
 	}
 	return view, nil
 }
+
+// acquireConfirm은 업로드 확인을 한 번에 1건만 실행하게 한다. 원본 전체를 메모리에 올리기 때문이다.
+func (s *Service) acquireConfirm(ctx context.Context) (func(), error) {
+	s.confirmOnce.Do(func() { s.confirmSem = make(chan struct{}, 1) })
+	select {
+	case s.confirmSem <- struct{}{}:
+		return func() { <-s.confirmSem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// mediaJobKey는 작업 종류가 달라도 겹치지 않는 "종류:번호" 형식의 키이다.
+func mediaJobKey(kind string, id domain.ID) string { return kind + ":" + id.String() }
 
 func (s *Service) measure(stage string) func() {
 	start := time.Now()
@@ -419,6 +461,15 @@ func (s *Service) mediaView(ctx context.Context, item domain.MediaItem) (ports.M
 	return view, nil
 }
 
+// GetMedia는 사진 하나를 현재 상태와 새 서명 주소로 읽는다.
+func (s *Service) GetMedia(ctx context.Context, _ string, id domain.ID) (ports.MediaView, error) {
+	item, err := s.Media.Get(ctx, id)
+	if err != nil {
+		return ports.MediaView{}, err
+	}
+	return s.mediaView(ctx, item)
+}
+
 func (s *Service) PatchMedia(ctx context.Context, _ string, id domain.ID, in ports.MediaPatchInput) (ports.MediaView, error) {
 	var view ports.MediaView
 	err := s.Tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -471,6 +522,11 @@ func (s *Service) DeleteMedia(ctx context.Context, _ string, id domain.ID) error
 		if err != nil {
 			return err
 		}
+		if item.TripID != nil {
+			if err := s.TripLocker.LockTrip(ctx, *item.TripID); err != nil {
+				return err
+			}
+		}
 		keys := []string{item.R2OriginalKey}
 		for _, key := range []*string{item.R2ThumbSMKey, item.R2ThumbLGKey} {
 			if key != nil {
@@ -479,6 +535,9 @@ func (s *Service) DeleteMedia(ctx context.Context, _ string, id domain.ID) error
 		}
 		key := "delete:" + id.String()
 		if err := s.enqueue(ctx, item.TripID, mediaDeleteJob, &key, keys); err != nil {
+			return err
+		}
+		if err := s.Trips.ClearCover(ctx, id); err != nil {
 			return err
 		}
 		return s.Media.Delete(ctx, id)

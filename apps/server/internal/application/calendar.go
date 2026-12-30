@@ -86,8 +86,21 @@ func (s *Service) PatchGoogleCalendar(ctx context.Context, sub string, in ports.
 		(in.TargetCalendarID != nil && strings.TrimSpace(*in.TargetCalendarID) == "") {
 		return result, domain.ErrValidation
 	}
+	// 캘린더 목록은 Google에서 읽으므로 트랜잭션을 열기 전에 확인하고, 연결이 그대로인지 잠근 뒤에 다시 본다.
+	checked, err := s.CalendarConnections.Get(ctx, sub)
+	if err != nil {
+		return result, err
+	}
+	if checked.TransitionID != nil {
+		return result, domain.ErrValidation
+	}
+	if in.TargetCalendarID != nil && *in.TargetCalendarID != "primary" {
+		if err := s.requireWritableCalendar(ctx, sub, *in.TargetCalendarID); err != nil {
+			return result, err
+		}
+	}
 	var value domain.CalendarConnection
-	err := s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = s.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		if err := s.CalendarJobs.LockCalendarTransitions(ctx); err != nil {
 			return err
 		}
@@ -95,13 +108,8 @@ func (s *Service) PatchGoogleCalendar(ctx context.Context, sub string, in ports.
 		if err != nil {
 			return err
 		}
-		if previous.TransitionID != nil {
+		if previous.TransitionID != nil || previous.GoogleEmail != checked.GoogleEmail {
 			return domain.ErrValidation
-		}
-		if in.TargetCalendarID != nil && *in.TargetCalendarID != "primary" {
-			if err := s.requireWritableCalendar(ctx, sub, *in.TargetCalendarID); err != nil {
-				return err
-			}
 		}
 		value, err = s.CalendarJobs.UpdateCalendarSettings(ctx, sub, in, now())
 		if err != nil || calendarID(previous) == calendarID(value) {
@@ -249,121 +257,258 @@ func calendarID(c domain.CalendarConnection) string {
 	return c.TargetCalendarID
 }
 
+// calendarStep은 Google에 보낼 요청 하나이다. 트랜잭션 안에서 계획하고 트랜잭션 밖에서 보낸 뒤,
+// 저장할 때 계획한 상태가 그대로인지 다시 확인한다.
+type calendarStep struct {
+	connection domain.CalendarConnection
+	target     string
+	// mapping은 이미 등록한 일정이다. 삭제할 때는 반드시 있다.
+	mapping *domain.CalendarEventMapping
+	// card는 등록할 카드이다. 삭제할 때는 비어 있다.
+	card domain.PlanCard
+}
+
+// maxCalendarResends는 보내는 사이에 카드가 바뀌었을 때 이어서 다시 보내는 횟수이다.
+const maxCalendarResends = 3
+
+// synchronizeCard는 카드 하나를 연결된 캘린더에 맞춘다. 트랜잭션 밖에서 부른다.
 func (s *Service) synchronizeCard(ctx context.Context, job calendarJob) error {
-	card, err := s.Cards.Get(ctx, job.CardID)
-	missing := errors.Is(err, domain.ErrNotFound)
-	if err != nil && !missing {
+	var steps []calendarStep
+	err := s.withinCalendarTx(ctx, job.CardID, func(ctx context.Context) error {
+		var err error
+		steps, err = s.planCard(ctx, job)
+		return err
+	})
+	if err != nil {
 		return err
 	}
-	if missing && !job.Remove {
-		return nil
+	for _, step := range steps {
+		if job.Remove {
+			err = s.removeCalendarEvent(ctx, step)
+		} else {
+			err = s.upsertCalendarEvent(ctx, step)
+		}
+		if err != nil {
+			return err
+		}
 	}
-	if job.Remove && !missing && card.CalendarSyncOn && card.StartAt != nil {
-		return nil
+	return nil
+}
+
+func (s *Service) withinCalendarTx(ctx context.Context, cardID domain.ID, run func(context.Context) error) error {
+	return s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.CalendarJobs.LockCalendarSync(ctx); err != nil {
+			return err
+		}
+		if err := s.CalendarJobs.LockCalendarCard(ctx, cardID); err != nil {
+			return err
+		}
+		return run(ctx)
+	})
+}
+
+// calendarCard는 캘린더에 있어야 하는 카드를 읽는다. 카드나 여행이 지워졌거나 동기화 대상이 아니면 false이다.
+func (s *Service) calendarCard(ctx context.Context, id domain.ID) (domain.PlanCard, bool, error) {
+	card, err := s.Cards.Get(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) {
+		return card, false, nil
 	}
-	if !job.Remove && (!card.CalendarSyncOn || card.StartAt == nil) {
-		return nil
+	if err != nil {
+		return card, false, err
+	}
+	// 휴지통으로 옮긴 여행의 카드는 행이 남아 있어도 캘린더에서 지운다.
+	trip, err := s.Trips.GetIncludingDeleted(ctx, card.TripID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return card, false, nil
+	}
+	return card, err == nil && trip.DeletedAt == nil && card.CalendarSyncOn && card.StartAt != nil, err
+}
+
+func (s *Service) planCard(ctx context.Context, job calendarJob) ([]calendarStep, error) {
+	card, wanted, err := s.calendarCard(ctx, job.CardID)
+	if err != nil || wanted == job.Remove {
+		return nil, err
 	}
 	var connections []domain.CalendarConnection
 	if job.Remove {
 		mappings, err := s.CalendarMappings.ListByCard(ctx, job.CardID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if len(mappings) != 0 {
 			job.Mappings = mappings
 		}
 		if len(job.Mappings) == 0 {
-			return nil
+			return nil, nil
 		}
 		connections, err = s.CalendarJobs.ListCalendarConnections(ctx)
 		if err != nil {
-			return err
+			return nil, err
 		}
-	} else {
-		connections, err = s.CalendarConnections.ListEnabled(ctx)
-		if err != nil {
-			return err
-		}
+	} else if connections, err = s.CalendarConnections.ListEnabled(ctx); err != nil {
+		return nil, err
 	}
+	var steps []calendarStep
 	seen := make(map[string]bool)
 	for _, c := range connections {
-		if job.UserSub != "" && job.UserSub != c.UserSub {
-			continue
-		}
 		target := calendarID(c)
-		if seen[target] {
+		if job.UserSub != "" && job.UserSub != c.UserSub || seen[target] {
 			continue
 		}
 		seen[target] = true
 		if job.Remove {
-			if c.TransitionID != nil {
-				for _, mapping := range job.Mappings {
-					if mapping.CalendarID == target {
-						return domain.ErrJobPending
-					}
+			for _, mapping := range job.Mappings {
+				if mapping.CalendarID != target {
+					continue
 				}
-				continue
-			}
-			if err := s.removeCalendarEvent(ctx, job, c, target); err != nil {
-				return err
+				if c.TransitionID != nil {
+					return nil, domain.ErrJobPending
+				}
+				steps = append(steps, calendarStep{connection: c, target: target, mapping: &mapping})
 			}
 			continue
 		}
 		if c.TransitionID != nil {
-			return domain.ErrJobPending
+			return nil, domain.ErrJobPending
 		}
-		if err := s.upsertCalendarEvent(ctx, job, card, c, target); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *Service) removeCalendarEvent(ctx context.Context, job calendarJob, c domain.CalendarConnection, target string) error {
-	for _, mapping := range job.Mappings {
-		if mapping.CalendarID != target {
-			continue
-		}
-		credentials, err := s.calendarCredentials(c)
+		step, err := s.planUpsert(ctx, card, c, job.UserSub != "")
 		if err != nil {
-			return err
+			return nil, err
 		}
-		external := mapping
-		external.CalendarID = c.TargetCalendarID
-		external.ETag = nil
-		err = s.recordProvider("calendar", s.Calendar.DeleteCardEvent(ctx, credentials, external))
-		if err != nil && !errors.Is(err, domain.ErrNotFound) {
-			return err
-		}
-		err = s.CalendarMappings.Delete(ctx, job.CardID, target)
-		if err != nil && !errors.Is(err, domain.ErrNotFound) {
-			return err
+		if step != nil {
+			steps = append(steps, *step)
 		}
 	}
-	return nil
+	return steps, nil
 }
 
-func (s *Service) upsertCalendarEvent(ctx context.Context, job calendarJob, card domain.PlanCard, c domain.CalendarConnection, target string) error {
-	mapping, err := s.CalendarMappings.Get(ctx, job.CardID, target)
-	var known *domain.CalendarEventMapping
-	if err == nil {
-		if job.UserSub == "" && mapping.LastSyncedVer >= card.Version {
-			return nil
-		}
-		mapping.CalendarID = c.TargetCalendarID
-		known = &mapping
-	} else if !errors.Is(err, domain.ErrNotFound) {
+// planUpsert는 등록할 일정을 계획한다. 이미 이 버전을 보냈으면 nil이고, force이면 다시 보낸다.
+func (s *Service) planUpsert(ctx context.Context, card domain.PlanCard, c domain.CalendarConnection, force bool) (*calendarStep, error) {
+	step := &calendarStep{connection: c, target: calendarID(c), card: card}
+	mapping, err := s.CalendarMappings.Get(ctx, card.ID, step.target)
+	if errors.Is(err, domain.ErrNotFound) {
+		return step, nil
+	}
+	if err != nil || !force && mapping.LastSyncedVer >= card.Version {
+		return nil, err
+	}
+	step.mapping = &mapping
+	return step, nil
+}
+
+// removeCalendarEvent는 일정을 지우고 매핑을 지운다. 지우는 사이에 카드가 다시 동기화 대상이 되었으면 새로 등록하게 한다.
+func (s *Service) removeCalendarEvent(ctx context.Context, step calendarStep) error {
+	if err := s.deleteGoogleEvent(ctx, step.connection, *step.mapping); err != nil {
 		return err
 	}
+	cardID := step.mapping.CardID
+	return s.withinCalendarTx(ctx, cardID, func(ctx context.Context) error {
+		if err := s.dropMapping(ctx, *step.mapping); err != nil {
+			return err
+		}
+		card, wanted, err := s.calendarCard(ctx, cardID)
+		if err != nil || !wanted {
+			return err
+		}
+		return s.enqueue(ctx, &card.TripID, calendarSyncJob, nil, calendarJob{CardID: cardID})
+	})
+}
+
+func (s *Service) deleteGoogleEvent(ctx context.Context, c domain.CalendarConnection, mapping domain.CalendarEventMapping) error {
 	credentials, err := s.calendarCredentials(c)
 	if err != nil {
 		return err
 	}
-	result, err := s.Calendar.UpsertCardEvent(ctx, ports.CalendarEventRequest{Credentials: credentials, CalendarID: c.TargetCalendarID, Card: card, Mapping: known})
-	if err := s.recordProvider("calendar", err); err != nil {
-		return err
+	mapping.CalendarID, mapping.ETag = c.TargetCalendarID, nil
+	err = s.recordProvider("calendar", s.Calendar.DeleteCardEvent(ctx, credentials, mapping))
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
 	}
-	result.CardID, result.CalendarID, result.LastSyncedVer, result.LastSyncedAt = card.ID, target, card.Version, now()
-	return s.CalendarMappings.Upsert(ctx, result)
+	return err
+}
+
+// dropMapping은 지운 일정의 매핑만 지운다. 그사이 다른 일정으로 바뀌었으면 남긴다.
+func (s *Service) dropMapping(ctx context.Context, deleted domain.CalendarEventMapping) error {
+	current, err := s.CalendarMappings.Get(ctx, deleted.CardID, deleted.CalendarID)
+	if err == nil && current.GoogleEventID == deleted.GoogleEventID {
+		err = s.CalendarMappings.Delete(ctx, deleted.CardID, deleted.CalendarID)
+	}
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+func (s *Service) upsertCalendarEvent(ctx context.Context, step calendarStep) error {
+	for range maxCalendarResends {
+		credentials, err := s.calendarCredentials(step.connection)
+		if err != nil {
+			return err
+		}
+		request := ports.CalendarEventRequest{Credentials: credentials, CalendarID: step.connection.TargetCalendarID, Card: step.card}
+		if step.mapping != nil {
+			known := *step.mapping
+			known.CalendarID = step.connection.TargetCalendarID
+			request.Mapping = &known
+		}
+		result, err := s.Calendar.UpsertCardEvent(ctx, request)
+		if err := s.recordProvider("calendar", err); err != nil {
+			return err
+		}
+		result.CardID, result.CalendarID, result.LastSyncedVer, result.LastSyncedAt = step.card.ID, step.target, step.card.Version, now()
+		saved, next, err := s.saveCalendarEvent(ctx, step, result)
+		if err != nil {
+			return err
+		}
+		if !saved {
+			// 보내는 사이에 대상 캘린더가 바뀌거나 연결이 끊겼다. 보낸 일정을 지우고 새 연결 상태로 다시 계획한다.
+			if err := s.deleteGoogleEvent(ctx, step.connection, result); err != nil {
+				return err
+			}
+			return domain.ErrJobPending
+		}
+		if next == nil {
+			return nil
+		}
+		step = *next
+	}
+	return domain.ErrJobPending
+}
+
+// saveCalendarEvent는 보낸 일정의 매핑을 저장한다. 연결이 바뀌었으면 저장하지 않고 false를 반환한다.
+// 보내는 사이에 카드가 바뀌었으면 다시 보낼 요청을 함께 반환한다. 다른 처리기가 새 버전을 먼저 보낸 뒤
+// 이 요청이 도착해 옛 내용으로 덮었을 수 있기 때문이다.
+func (s *Service) saveCalendarEvent(ctx context.Context, step calendarStep, result domain.CalendarEventMapping) (saved bool, next *calendarStep, err error) {
+	err = s.withinCalendarTx(ctx, step.card.ID, func(ctx context.Context) error {
+		current, err := s.CalendarConnections.Get(ctx, step.connection.UserSub)
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil
+		}
+		if err != nil || calendarID(current) != step.target || !sameID(current.TransitionID, step.connection.TransitionID) {
+			return err
+		}
+		saved = true
+		card, wanted, err := s.calendarCard(ctx, step.card.ID)
+		if err != nil {
+			return err
+		}
+		if !wanted {
+			// 카드의 삭제 작업이 매핑이 없어 그냥 끝났을 수 있으므로 이 일정의 삭제를 다시 등록한다.
+			return s.enqueue(ctx, &step.card.TripID, calendarSyncJob, nil,
+				calendarJob{CardID: step.card.ID, Remove: true, Mappings: []domain.CalendarEventMapping{result}})
+		}
+		if err := s.CalendarMappings.Upsert(ctx, result); err != nil || card.Version == step.card.Version {
+			return err
+		}
+		next, err = s.planUpsert(ctx, card, step.connection, true)
+		if next != nil && next.mapping != nil {
+			next.mapping.ETag = nil
+		}
+		return err
+	})
+	return saved, next, err
+}
+
+func sameID(a, b *domain.ID) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }

@@ -25,8 +25,16 @@ type TripRepository interface {
 	Create(ctx context.Context, trip domain.Trip) error
 	// Update는 현재 버전이 일치할 때만 여정을 수정하고 새 버전을 반환한다.
 	Update(ctx context.Context, trip domain.Trip, expectedVersion int) (domain.Trip, error)
-	// Delete는 여정을 삭제한다.
+	// Delete는 여정을 30일 휴지통으로 옮기고 일차, 준비물, 미디어의 버전을 올린다.
+	// 카드의 버전은 BumpVersions로 따로 올린다. 대상이 없으면 ErrNotFound이다.
 	Delete(ctx context.Context, id domain.ID) error
+	// GetIncludingDeleted는 휴지통에 있는 여정도 조회한다.
+	GetIncludingDeleted(ctx context.Context, id domain.ID) (domain.Trip, error)
+	// Restore는 deletedAfter보다 뒤에 휴지통으로 옮긴 여정을 되살리고 일차, 준비물, 미디어의 버전을 올린다.
+	// 카드의 버전은 BumpVersions로 따로 올린다. 대상이 없으면 ErrNotFound이다.
+	Restore(ctx context.Context, id domain.ID, userSub string, deletedAfter time.Time) (domain.Trip, error)
+	// ClearCover는 미디어를 표지로 쓰는 여정의 표지를 비운다.
+	ClearCover(ctx context.Context, mediaID domain.ID) error
 }
 
 // DayRepository는 여정에 속한 일차를 저장한다.
@@ -39,6 +47,10 @@ type DayRepository interface {
 	CreateMany(ctx context.Context, days []domain.TripDay) error
 	// Update는 일차의 지역 라벨과 메모를 수정한다.
 	Update(ctx context.Context, day domain.TripDay) error
+	// DeleteEmptyOutside는 기간 밖이면서 카드가 없는 일차를 삭제한다. 휴지통에 있는 카드도 있는 것으로 본다.
+	DeleteEmptyOutside(ctx context.Context, tripID domain.ID, start, end domain.Date) error
+	// Renumber는 날짜 순서대로 일차 번호를 1부터 다시 매긴다.
+	Renumber(ctx context.Context, tripID domain.ID) error
 }
 
 // CardRepository는 플랜 카드와 카테고리별 상세를 저장한다.
@@ -53,6 +65,8 @@ type CardRepository interface {
 	Update(ctx context.Context, card domain.PlanCard, expectedVersion int) (domain.PlanCard, error)
 	// Delete는 카드를 삭제한다.
 	Delete(ctx context.Context, id domain.ID) error
+	// BumpVersions는 여정에 속한 카드의 버전을 모두 올린다. 여정의 삭제와 복구를 캘린더와 다른 기기에 알릴 때 쓴다.
+	BumpVersions(ctx context.Context, tripID domain.ID) error
 	// ListNearby는 좌표와 시간 조건에 맞는 카드 및 거리를 조회한다.
 	ListNearby(ctx context.Context, tripID domain.ID, query NearbyCardQuery) ([]domain.NearbyCard, error)
 }
@@ -71,6 +85,18 @@ type MediaRepository interface {
 	Update(ctx context.Context, media domain.MediaItem) error
 	// Delete는 미디어 레코드를 삭제한다.
 	Delete(ctx context.Context, id domain.ID) error
+	// CreateUploads는 서명 주소를 발급한 객체를 기록한다. 완료되지 않은 기록은 만료 뒤 객체와 함께 정리된다.
+	CreateUploads(ctx context.Context, uploads []MediaUpload) error
+	// CompleteUploads는 미디어에 속한 업로드를 완료로 바꾼다.
+	CompleteUploads(ctx context.Context, mediaID domain.ID) error
+}
+
+// UserSettingsRepository는 사용자별 설정을 저장한다.
+type UserSettingsRepository interface {
+	// Get은 저장한 설정을 기본값 위에 덮어 반환한다. 저장한 적이 없으면 기본값과 버전 1이다.
+	Get(ctx context.Context, userSub string) (UserSettings, error)
+	// Save는 현재 버전이 일치할 때만 설정을 저장하고 새 버전을 반환한다.
+	Save(ctx context.Context, userSub string, settings UserPreferences, expectedVersion int) (UserSettings, error)
 }
 
 // ExpenseRepository는 여정 지출과 통화별 합계를 제공한다.
@@ -167,6 +193,58 @@ type Clock interface {
 type IDGenerator interface {
 	// NewID는 새 UUIDv7을 반환한다.
 	NewID(ctx context.Context) (domain.ID, error)
+}
+
+// MediaUpload는 서명 주소를 발급한 객체 하나이다.
+type MediaUpload struct {
+	ID        domain.ID
+	MediaID   domain.ID
+	TripID    domain.ID
+	Role      string
+	ObjectKey string
+	MIMEType  string
+	ByteSize  int64
+	SHA256Hex string
+	CreatedBy string
+	ExpiresAt time.Time
+}
+
+// UserPreferences는 user_settings.settings에 저장하는 값이다. 이름은 API의 UserSettings와 같다.
+type UserPreferences struct {
+	Locale          string          `json:"locale"`
+	Theme           string          `json:"theme"`
+	HideAmounts     bool            `json:"hide_amounts"`
+	LedgerLock      bool            `json:"ledger_lock"`
+	QuietFrom       *string         `json:"quiet_from"`
+	QuietTo         *string         `json:"quiet_to"`
+	Notify          map[string]bool `json:"notify"`
+	CapturePackages []string        `json:"capture_packages"`
+	NearbyEnabled   bool            `json:"nearby_enabled"`
+	TrackMode       string          `json:"track_mode"`
+}
+
+// DefaultUserPreferences는 저장한 적이 없는 설정의 값이다.
+func DefaultUserPreferences() UserPreferences {
+	return UserPreferences{Locale: "ko", Theme: "system", Notify: map[string]bool{}, CapturePackages: []string{}, TrackMode: "off"}
+}
+
+type UserSettings struct {
+	UserPreferences
+	Version int `json:"version"`
+}
+
+type UserSettingsPatchInput struct {
+	Version         int
+	Locale          *string
+	Theme           *string
+	HideAmounts     *bool
+	LedgerLock      *bool
+	QuietFrom       PatchField[string]
+	QuietTo         PatchField[string]
+	Notify          *map[string]bool
+	CapturePackages *[]string
+	NearbyEnabled   *bool
+	TrackMode       *string
 }
 
 type NearbyCardQuery struct {

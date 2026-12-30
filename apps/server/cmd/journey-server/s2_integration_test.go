@@ -140,11 +140,15 @@ func newS2Providers(t *testing.T) *s2ProviderFixture {
 					Data  map[string]string
 				}
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Message.Data["type"] != "context.alert" ||
-				r.Header.Get("Authorization") != "Bearer test-fcm-access" {
-				t.Errorf("unexpected FCM message: %v", err)
+			err := json.NewDecoder(r.Body).Decode(&body)
+			kind := body.Message.Data["type"]
+			if err != nil || kind != "context.alert" && kind != "sync.changed" || r.Header.Get("Authorization") != "Bearer test-fcm-access" {
+				t.Errorf("unexpected FCM message %q: %v", kind, err)
 			}
-			f.pushCalls <- body.Message.Token
+			// 변경 신호는 매분 나가므로 알림 수에 넣지 않는다.
+			if kind == "context.alert" {
+				f.pushCalls <- body.Message.Token
+			}
 			writeFixture(w, `{"name":"projects/fixture/messages/example"}`)
 		default:
 			t.Errorf("unexpected provider request %s %s", r.Method, r.URL.Path)

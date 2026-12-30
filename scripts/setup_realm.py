@@ -1,8 +1,20 @@
 #!/usr/bin/env python3
 """Create seonology-journey realm with clients and users."""
-import json, sys, urllib.request, urllib.parse
+import json, os, sys, urllib.error, urllib.request, urllib.parse
 
-BASE = "https://auth.seonology.com"
+REQUIRED = (
+    "KEYCLOAK_BASE_URL", "KEYCLOAK_ADMIN_USERNAME", "KEYCLOAK_ADMIN_PASSWORD",
+    "JOURNEY_SEON_PASSWORD", "JOURNEY_SEON_EMAIL", "JOURNEY_KKOGU_PASSWORD", "JOURNEY_KKOGU_EMAIL",
+)
+
+def env(name):
+    return os.environ[name]
+
+missing = [name for name in REQUIRED if not os.environ.get(name)]
+if missing:
+    sys.exit("필수 환경변수가 없습니다: " + ", ".join(missing))
+
+BASE = env("KEYCLOAK_BASE_URL").rstrip("/")
 
 def post(url, data=None, token=None, method="POST"):
     headers = {"Content-Type": "application/json"}
@@ -31,7 +43,7 @@ def form_post(url, data):
 print("1. Admin token 획득...")
 tok = form_post(f"{BASE}/realms/master/protocol/openid-connect/token", {
     "grant_type": "password", "client_id": "admin-cli",
-    "username": "admin", "password": "keycloak-admin-pass"
+    "username": env("KEYCLOAK_ADMIN_USERNAME"), "password": env("KEYCLOAK_ADMIN_PASSWORD")
 })
 AT = tok["access_token"]
 print(f"   token len={len(AT)}")
@@ -87,8 +99,8 @@ print(f"   → {code}")
 
 # 5. Create users
 USERS = [
-    {"username": "seon", "password": "!Tjs78xor0512", "email": "seon@seonology.com", "firstName": "Seon", "lastName": "Noh"},
-    {"username": "kkogu", "password": "Akcmwns0830", "email": "kkogu@seonology.com", "firstName": "Kkogu", "lastName": "User"},
+    {"username": "seon", "password": env("JOURNEY_SEON_PASSWORD"), "email": env("JOURNEY_SEON_EMAIL"), "firstName": "Seon", "lastName": "Noh"},
+    {"username": "kkogu", "password": env("JOURNEY_KKOGU_PASSWORD"), "email": env("JOURNEY_KKOGU_EMAIL"), "firstName": "Kkogu", "lastName": "User"},
 ]
 
 for u in USERS:

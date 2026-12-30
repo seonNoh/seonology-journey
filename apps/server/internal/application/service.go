@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
 
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
@@ -64,6 +67,8 @@ type Repositories struct {
 	TripLocker          TripLocker
 	PhotoMatcher        PhotoMatcher
 	BurstMatcher        BurstMatcher
+	Settings            ports.UserSettingsRepository
+	Kit                 kit.Kit
 }
 
 type Providers struct {
@@ -95,6 +100,10 @@ type Service struct {
 	Providers
 	Config
 	Presence PresenceReader
+
+	confirmOnce sync.Once
+	confirmSem  chan struct{}
+	routes      routeCache
 }
 
 var (
@@ -159,6 +168,59 @@ func (s *Service) GetMe(ctx context.Context, sub string) (ports.Me, error) {
 	view := connectionView(connection)
 	me.CalendarConnection = &view
 	return me, nil
+}
+
+func (s *Service) GetUserSettings(ctx context.Context, sub string) (ports.UserSettings, error) {
+	return s.Settings.Get(ctx, sub)
+}
+
+// PatchUserSettings는 보낸 항목만 바꾼다. notify와 capture_packages는 항목 전체를 새 값으로 바꾼다.
+func (s *Service) PatchUserSettings(ctx context.Context, request kit.Request, in ports.UserSettingsPatchInput) (ports.UserSettings, error) {
+	response, err := kit.Save(ctx, s.Kit, request, func(ctx context.Context) (kit.Response[ports.UserSettings], error) {
+		var result kit.Response[ports.UserSettings]
+		current, err := s.Settings.Get(ctx, request.UserSub)
+		if err != nil {
+			return result, err
+		}
+		if err := kit.CheckVersion(current.Version, in.Version); err != nil {
+			return result, err
+		}
+		next := current.UserPreferences
+		next.Locale = option(in.Locale, next.Locale)
+		next.Theme = option(in.Theme, next.Theme)
+		next.HideAmounts = option(in.HideAmounts, next.HideAmounts)
+		next.LedgerLock = option(in.LedgerLock, next.LedgerLock)
+		setOptional(&next.QuietFrom, in.QuietFrom)
+		setOptional(&next.QuietTo, in.QuietTo)
+		next.Notify = option(in.Notify, next.Notify)
+		next.CapturePackages = option(in.CapturePackages, next.CapturePackages)
+		next.NearbyEnabled = option(in.NearbyEnabled, next.NearbyEnabled)
+		next.TrackMode = option(in.TrackMode, next.TrackMode)
+		if err := validatePreferences(next); err != nil {
+			return result, err
+		}
+		result.Status = 200
+		result.Body, err = s.Settings.Save(ctx, request.UserSub, next, in.Version)
+		return result, err
+	})
+	return response.Body, err
+}
+
+func validatePreferences(value ports.UserPreferences) error {
+	valid := slices.Contains([]string{"ko", "ja"}, value.Locale) &&
+		slices.Contains([]string{"system", "light", "dark"}, value.Theme) &&
+		slices.Contains([]string{"off", "balanced", "precise"}, value.TrackMode) &&
+		value.Notify != nil && value.CapturePackages != nil
+	for _, at := range []*string{value.QuietFrom, value.QuietTo} {
+		if at != nil {
+			parsed, err := time.Parse("15:04", *at)
+			valid = valid && err == nil && parsed.Format("15:04") == *at
+		}
+	}
+	if !valid {
+		return domain.ErrValidation
+	}
+	return nil
 }
 
 func (s *Service) enqueue(ctx context.Context, trip *domain.ID, jobType string, key *string, payload any) error {

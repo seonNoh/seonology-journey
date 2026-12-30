@@ -12,11 +12,18 @@ type PushDevices struct{ *Store }
 
 func (r PushDevices) SaveDevice(ctx context.Context, sub string, d ports.PushDevice) (domain.ID, error) {
 	var id domain.ID
-	err := r.db(ctx).QueryRow(ctx, `INSERT INTO push_devices (id,user_sub,provider,endpoint,p256dh,auth)
-		VALUES ($1,$2,$3,$4,nullif($5,''),nullif($6,'')) ON CONFLICT (provider,endpoint)
-		DO UPDATE SET p256dh=excluded.p256dh,auth=excluded.auth
-		WHERE push_devices.user_sub=excluded.user_sub RETURNING id`, d.ID, sub, d.Provider, d.Endpoint, d.P256DH, d.Auth).Scan(&id)
-	return id, databaseError(err)
+	err := r.WithinTx(ctx, func(ctx context.Context) error {
+		// 다른 사용자가 같은 기기에서 로그인하면 앞 사용자의 접속 표시를 지우고 기기를 넘긴다.
+		if err := execute(ctx, r.db(ctx), `DELETE FROM push_device_sessions WHERE device_id IN (
+			SELECT id FROM push_devices WHERE provider=$1 AND endpoint=$2 AND user_sub<>$3 FOR UPDATE)`, d.Provider, d.Endpoint, sub); err != nil {
+			return err
+		}
+		return databaseError(r.db(ctx).QueryRow(ctx, `INSERT INTO push_devices (id,user_sub,provider,endpoint,p256dh,auth)
+			VALUES ($1,$2,$3,$4,nullif($5,''),nullif($6,'')) ON CONFLICT (provider,endpoint)
+			DO UPDATE SET user_sub=excluded.user_sub,p256dh=excluded.p256dh,auth=excluded.auth
+			RETURNING id`, d.ID, sub, d.Provider, d.Endpoint, d.P256DH, d.Auth).Scan(&id))
+	})
+	return id, err
 }
 
 func (r PushDevices) DeleteDevice(ctx context.Context, sub string, id domain.ID) error {
@@ -37,10 +44,11 @@ func (r PushDevices) ListDevices(ctx context.Context, sub string) ([]domain.ID, 
 	}, "SELECT id FROM push_devices WHERE user_sub=$1 ORDER BY id", sub)
 }
 
+// DeviceOnline은 여행 화면에 연결되어 있는지 확인한다. /ws/v1/sync(sync:) 연결에는 알림이 오지 않으므로 제외한다.
 func (r PushDevices) DeviceOnline(ctx context.Context, id domain.ID, at time.Time) (bool, error) {
 	var online bool
 	err := r.db(ctx).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM push_device_sessions
-		WHERE device_id=$1 AND expires_at>$2)`, id, at).Scan(&online)
+		WHERE device_id=$1 AND expires_at>$2 AND NOT starts_with(session_id,'sync:'))`, id, at).Scan(&online)
 	return online, databaseError(err)
 }
 

@@ -35,15 +35,7 @@ func (s *Service) runCalendar(ctx context.Context, job domain.OutboxJob) error {
 	if err := json.Unmarshal(job.Payload, &payload); err != nil {
 		return domain.ErrValidation
 	}
-	return s.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.CalendarJobs.LockCalendarSync(ctx); err != nil {
-			return err
-		}
-		if err := s.CalendarJobs.LockCalendarCard(ctx, payload.CardID); err != nil {
-			return err
-		}
-		return s.synchronizeCard(ctx, payload)
-	})
+	return s.synchronizeCard(ctx, payload)
 }
 
 func (s *Service) runDelete(ctx context.Context, job domain.OutboxJob) error {

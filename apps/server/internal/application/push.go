@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
@@ -45,12 +46,20 @@ func (s *Service) QueueContextAlert(ctx context.Context, sub string, trip domain
 	default:
 		return nil
 	}
+	period := strconv.FormatInt(now().Unix()/300, 10)
+	if kind == "nearby" {
+		date, err := s.localDate(ctx, trip)
+		if err != nil {
+			return err
+		}
+		period = date
+	}
 	devices, err := s.PushDevices.ListDevices(ctx, sub)
 	if err != nil {
 		return err
 	}
 	for _, device := range devices {
-		key := "push:" + device.String() + ":" + card.ID.String() + ":" + kind + ":" + strconv.FormatInt(now().Unix()/300, 10)
+		key := "push:" + device.String() + ":" + card.ID.String() + ":" + kind + ":" + period
 		value := contextPush{UserSub: sub, DeviceID: device, Message: ports.PushMessage{Title: card.Title, Body: summary,
 			Data: map[string]string{"type": string(domain.EventContextAlert), "tripId": trip.String(), "cardId": card.ID.String()}}}
 		if err := s.enqueue(ctx, &trip, contextPushJob, &key, value); err != nil {
@@ -58,6 +67,19 @@ func (s *Service) QueueContextAlert(ctx context.Context, sub string, trip domain
 		}
 	}
 	return nil
+}
+
+// localDate는 여행 시간대의 오늘 날짜이다. 같은 장소의 알림을 하루 한 번만 보낼 때 쓴다.
+func (s *Service) localDate(ctx context.Context, tripID domain.ID) (string, error) {
+	trip, err := s.Trips.Get(ctx, tripID)
+	if err != nil {
+		return "", err
+	}
+	location, err := time.LoadLocation(trip.Timezone)
+	if err != nil {
+		return "", err
+	}
+	return now().In(location).Format(time.DateOnly), nil
 }
 
 func (s *Service) runContextPush(ctx context.Context, job domain.OutboxJob) error {

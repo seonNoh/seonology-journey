@@ -1,0 +1,63 @@
+-- 가계부 분류와 예약 작업의 초기 자료
+INSERT INTO ledger_categories (id, parent_id, code, name_ko, name_ja, flow, cost_type, icon, jp_code, kr_code, sort_order)
+SELECT ('0198c000-0000-7000-8000-' || lpad(n::text, 12, '0'))::uuid,
+       CASE WHEN p > 0 THEN ('0198c000-0000-7000-8000-' || lpad(p::text, 12, '0'))::uuid END,
+       code, ko, ja, flow, cost, icon, jp, kr, n * 10
+FROM (VALUES
+  ( 1,  0, 'food',             '식비',            '食費',             'expense', 'variable', 'utensils',          '060', NULL),
+  ( 2,  1, 'food.grocery',     '장보기',          '食料品',           'expense', 'variable', 'shopping-basket',   '060', '식료품·비주류음료'),
+  ( 3,  1, 'food.eatout',      '외식·카페',       '外食・カフェ',     'expense', 'variable', 'utensils',          '098', '음식·숙박'),
+  ( 4,  1, 'food.alcohol',     '술',              '酒類',             'expense', 'variable', 'wine',              '097', '주류·담배'),
+  ( 5,  0, 'home',             '집',              '住まい',           'expense', 'fixed',    'house',             '102', '주거·수도·광열'),
+  ( 6,  5, 'home.rent',        '집세·관리비',     '家賃・管理費',     'expense', 'fixed',    'house',             '103', '주거·수도·광열'),
+  ( 7,  5, 'home.repair',      '집수리',          '住まいの修繕',     'expense', 'variable', 'wrench',            '102', '주거·수도·광열'),
+  ( 8,  5, 'utility',          '전기·가스·수도',  '光熱・水道',       'expense', 'fixed',    'lightbulb',         '107', '주거·수도·광열'),
+  ( 9,  0, 'living',           '생활용품·가구',   '家具・家事用品',   'expense', 'variable', 'sofa',              '112', '가정용품·가사서비스'),
+  (10,  0, 'clothing',         '옷·신발',         '衣服・靴',         'expense', 'variable', 'shirt',             '122', '의류·신발'),
+  (11,  0, 'health',           '병원·약',         '医療・薬',         'expense', 'variable', 'heart-pulse',       '140', '보건'),
+  (12,  0, 'transport',        '교통',            '交通',             'expense', 'variable', 'train-front',       '145', '교통·운송'),
+  (13, 12, 'transport.daily',  '대중교통',        '電車・バス',       'expense', 'variable', 'train-front',       '146', '교통·운송'),
+  (14, 12, 'transport.car',    '자동차',          '自動車',           'expense', 'variable', 'car',               '147', '교통·운송'),
+  (15,  0, 'telecom',          '휴대폰·인터넷',   '通信',             'expense', 'fixed',    'smartphone',        '151', '정보통신'),
+  (16,  0, 'education',        '배움·책',         '教育・学び',       'expense', 'variable', 'graduation-cap',    '152', '교육'),
+  (17,  0, 'leisure',          '취미·문화',       '趣味・娯楽',       'expense', 'variable', 'clapperboard',      '156', '오락·문화'),
+  (18, 17, 'subscription',     '구독',            'サブスク',         'expense', 'fixed',    'repeat',            '156', '오락·문화'),
+  (19,  0, 'travel',           '여행',            '旅行',             'expense', 'variable', 'plane',             NULL,  NULL),
+  (20, 19, 'travel.transport', '여행 교통·항공',  '旅行の交通',       'expense', 'variable', 'plane',             '146', '교통·운송'),
+  (21, 19, 'travel.lodging',   '숙박',            '宿泊',             'expense', 'variable', 'bed-double',        '161', '음식·숙박'),
+  (22, 19, 'travel.activity',  '관광·입장권',     '観光・入場料',     'expense', 'variable', 'ticket',            '160', '오락·문화'),
+  (23, 19, 'travel.package',   '패키지 여행',     'パック旅行',       'expense', 'variable', 'luggage',           '162', '오락·문화'),
+  (24, 19, 'souvenir',         '여행 선물',       'お土産',           'expense', 'variable', 'gift',              '173', NULL),
+  (25,  0, 'beauty',           '미용',            '理美容',           'expense', 'variable', 'scissors',          '167', '기타상품·서비스'),
+  (26,  0, 'social',           '경조사·선물',     '交際費',           'expense', 'variable', 'users',             '173', '기타상품·서비스'),
+  (27,  0, 'allowance',        '용돈',            'こづかい',         'expense', 'fixed',    'wallet',            '172', NULL),
+  (28,  0, 'insurance',        '보험료',          '保険料',           'expense', 'fixed',    'shield',            NULL,  NULL),
+  (29,  0, 'fee',              '수수료·환산 차이','手数料',           'expense', 'variable', 'percent',           '171', '기타상품·서비스'),
+  (30,  0, 'misc',             '기타',            'その他',           'expense', 'variable', 'circle-ellipsis',   '165', '기타상품·서비스'),
+  (40,  0, 'nc.tax',           '세금',            '税金',             'non_consumption', 'fixed', 'landmark',     '194', '비소비지출'),
+  (41,  0, 'nc.social',        '연금·건강보험',   '社会保険料',       'non_consumption', 'fixed', 'hand-coins',   '198', '비소비지출'),
+  (42,  0, 'nc.loan',          '대출 이자',       'ローン利息',       'non_consumption', 'fixed', 'banknote',     NULL,  '비소비지출'),
+  (50,  0, 'in.salary',        '월급',            '給与',             'income', 'fixed',    'briefcase-business', '021', '소득'),
+  (51,  0, 'in.bonus',         '상여',            '賞与',             'income', 'variable', 'sparkles',           '021', '소득'),
+  (52,  0, 'in.side',          '부수입',          '副収入',           'income', 'variable', 'coins',              '019', '소득'),
+  (53,  0, 'in.interest',      '이자·배당',       '利息・配当',       'income', 'variable', 'trending-up',        '019', '소득'),
+  (54,  0, 'in.other',         '기타 수입',       'その他の収入',     'income', 'variable', 'banknote',           '019', '소득')
+) AS v(n, p, code, ko, ja, flow, cost, icon, jp, kr);
+
+-- next_run_at은 서버가 시작할 때 다음 시각으로 맞춘다.
+INSERT INTO schedules (name, cron, timezone, next_run_at) VALUES
+  ('fx.fetch',             '10 3 * * *',   'Asia/Tokyo', now()),
+  ('ledger.recurring',     '0 5 * * *',    'Asia/Tokyo', now()),
+  ('ledger.statements',    '20 5 * * *',   'Asia/Tokyo', now()),
+  ('ledger.snapshot',      '40 5 * * *',   'Asia/Tokyo', now()),
+  ('ledger.budget_check',  '0 9 * * *',    'Asia/Tokyo', now()),
+  ('ledger.weekly',        '0 19 * * 0',   'Asia/Tokyo', now()),
+  ('ledger.monthly',       '0 8 1 * *',    'Asia/Tokyo', now()),
+  ('trip.daily_digest',    '0 21 * * *',   'Asia/Tokyo', now()),
+  ('trip.coordinates',     '30 4 * * *',   'Asia/Tokyo', now()),
+  ('discover.weekend',     '0 18 * * 4',   'Asia/Tokyo', now()),
+  ('discover.weather',     '0 7,18 * * *', 'Asia/Tokyo', now()),
+  ('household.benchmark',  '0 4 10 * *',   'Asia/Tokyo', now()),
+  ('system.cleanup',       '0 2 * * *',    'Asia/Tokyo', now()),
+  ('mail.poll',            '* * * * *',    'Asia/Tokyo', now());
+UPDATE schedules SET enabled = false WHERE name = 'mail.poll';     -- 수신 계정을 만든 뒤 켠다

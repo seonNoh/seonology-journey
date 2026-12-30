@@ -5,8 +5,10 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 	_ "time/tzdata"
@@ -18,8 +20,13 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/worker"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/ws"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/calendar"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/fx"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/places/provider"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres"
+	pgkit "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/kit"
+	pgsync "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 	"git.seonology.com/seonology/seonology-journey/apps/server/migrations"
@@ -30,7 +37,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	defer cancel()
 	startup, stopStartup := context.WithTimeout(ctx, 90*time.Second)
 	defer stopStartup()
-	store, err := postgres.Open(startup, cfg.DatabaseURL, migrations.Files)
+	store, err := postgres.OpenWithTracer(startup, cfg.DatabaseURL, migrations.Files, postgres.RoundTripTracer{})
 	if err != nil {
 		return errors.New("database startup failed")
 	}
@@ -52,11 +59,17 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 		CalendarJobs: postgres.CalendarConnections{Store: store}, Cache: postgres.Cache{Store: store}, Outbox: postgres.Outbox{Store: store}, Tx: store, TripLocker: store,
 		PhotoMatcher: postgres.Cards{Store: store}, BurstMatcher: postgres.Media{Store: store},
 		JobFailures: postgres.Outbox{Store: store}, PushDevices: postgres.PushDevices{Store: store},
-		Highlights: postgres.Highlights{Store: store},
+		Highlights: postgres.Highlights{Store: store}, Settings: postgres.UserSettings{Store: store}, Kit: pgkit.New(store),
 	}
 	outbox := postgres.Outbox{Store: store}
 	registry.MustRegister(requests, latency, connections, external, cache, confirm, &outboxMetrics{store: outbox})
-	hub := ws.NewHub(store, repositories.Trips, log, func(delta int) { connections.Add(float64(delta)) })
+	roundTrips, jobDuration := api.NewRoundTripHistogram(), api.NewJobDurationHistogram()
+	registry.MustRegister(roundTrips, jobDuration, postgres.NewPoolMetricsCollector(store.PoolStat), postgres.NewJobOldestWaitCollector(store.OldestJobWaits))
+	jobs := pgkit.Jobs{Source: store}
+	changes := &syncer.Service{Repository: pgsync.Repository{Source: store}, Phones: pgsync.Phones{Source: store}, Jobs: jobs}
+	syncHub := ws.NewSyncHub(ws.SyncConfig{LastSeq: changes.LastSeq, Push: changes.QueuePush, Log: log, Active: func(delta int) { connections.Add(float64(delta)) }})
+	bus := ws.SharedBus{Store: store, Sync: syncHub, TripChannel: postgres.TripEventsChannel, SyncChannel: postgres.SyncChannel}
+	hub := ws.NewHub(bus, repositories.Trips, log, func(delta int) { connections.Add(float64(delta)) })
 	unavailable := unavailableProvider{}
 	providers := application.Providers{Transit: unavailable, Lodging: unavailable, Places: unavailable, Parser: unavailable,
 		Embedding: unavailable, Curation: unavailable, Calendar: unavailable, OAuth: unavailable, Storage: unavailable, Events: hub}
@@ -67,13 +80,17 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	if override != nil {
 		override(&providers)
 	}
+	observeProvider := func(provider, outcome string) { external.WithLabelValues(provider, outcome).Inc() }
 	service := &application.Service{
 		Repositories: repositories, Providers: providers, Presence: hub,
 		Config: application.Config{UploadMIME: cfg.UploadMIME, UploadLimit: cfg.UploadLimit, CalendarRedirectURI: calendar.RedirectURI,
 			CalendarEncryptionKey: cfg.CalendarEncryptionKey,
-			ObserveProvider:       func(provider, outcome string) { external.WithLabelValues(provider, outcome).Inc() },
+			ObserveProvider:       observeProvider,
 			ObserveConfirm:        func(stage string, elapsed time.Duration) { confirm.WithLabelValues(stage).Observe(elapsed.Seconds()) }},
 	}
+	// 구독이 시작되면 변경 신호가 바로 올 수 있으므로 먼저 채운다.
+	changes.Storage = providers.Storage
+	changes.Sender, _ = providers.Push.(syncer.PushSender)
 	ready := hub.Start(ctx)
 	select {
 	case <-ready:
@@ -85,17 +102,28 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	for kind, handler := range service.Jobs() {
 		handlers[kind] = handler
 	}
+	system := application.SystemJobs{Store: postgres.System{Store: store}, Tx: store, Jobs: jobs, Storage: providers.Storage,
+		FX: fx.NewFrankfurter(provider.HTTP{}), Log: log, ObserveProvider: observeProvider}
+	for kind, handler := range system.SystemJobHandlers() {
+		handlers[kind] = handler
+	}
+	handlers[syncer.PushJob] = changes.RunPush
 	processor := worker.Worker{Outbox: repositories.Outbox, Handlers: handlers, Log: log, Defer: outbox.Defer,
-		Serial: []string{application.MediaAnalysisJob}, Timeouts: map[string]time.Duration{application.MediaAnalysisJob: 100 * time.Second}}
+		Concurrency: map[string]int{application.MediaAnalysisJob: 1},
+		Timeouts:    map[string]time.Duration{application.MediaAnalysisJob: 100 * time.Second, application.SystemCleanupJob: 10 * time.Minute},
+		ObserveJob:  api.ObserveJobDuration(jobDuration)}
+	scheduler := worker.Scheduler{Store: postgres.Schedules{Store: store}, JobTypes: slices.Collect(maps.Keys(handlers)), Log: log}
 
 	auth := &api.Authenticator{Issuer: cfg.Issuer, Audience: cfg.Audience, ClientIDs: cfg.ClientIDs, AdminSubs: cfg.AdminSubs, Users: repositories.Users,
 		JWKS: &api.KeySet{URL: cfg.JWKSURL, Client: &http.Client{Timeout: 8 * time.Second}}}
-	handler := (&api.API{Service: service, Ready: store.Ping}).Handler()
+	handler := (&api.API{Service: service, Sync: changes, Ready: store.Ping, ReadyLog: log}).Handler()
 	mux := http.NewServeMux()
 	mux.Handle("GET /ws/v1/trips/{tripId}", ws.Handler{Auth: auth, Hub: hub, OriginPatterns: cfg.WSOriginPatterns, Context: ctx, Here: service, Alert: service.QueueContextAlert, PushSessions: repositories.PushDevices})
+	mux.Handle("GET /ws/v1/sync", ws.SyncHandler{Auth: auth, Hub: syncHub, OriginPatterns: cfg.WSOriginPatterns, Context: ctx, PushSessions: repositories.PushDevices})
 	mux.Handle("/", auth.RequireJourneyAdmin(handler))
 	middleware := api.Middleware{Origins: cfg.Origins, JSONLimit: cfg.JSONLimit, MultipartLimit: cfg.UploadLimit + (64 << 10),
-		Log: log, Requests: requests, Latency: latency}
+		Log: log, Requests: requests, Latency: latency, WithRoundTripCounter: postgres.WithRoundTripCounter,
+		ObserveRoundTrips: func(method, route string, trips int) { api.ObserveRoundTrips(roundTrips, method, route, trips) }}
 	web := &http.Server{Addr: cfg.HTTPAddr, Handler: middleware.Wrap(mux), ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	metricsMux := http.NewServeMux()
@@ -121,6 +149,8 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	go func() { stopped <- metrics.Serve(metricsListener) }()
 	var wait sync.WaitGroup
 	wait.Go(func() { processor.Run(ctx) })
+	wait.Go(func() { scheduler.Run(ctx) })
+	wait.Go(func() { syncHub.Run(ctx) })
 	select {
 	case <-ctx.Done():
 	case err = <-stopped:

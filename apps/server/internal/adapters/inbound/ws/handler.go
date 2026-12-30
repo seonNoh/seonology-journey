@@ -17,8 +17,13 @@ import (
 
 const statusTokenExpired websocket.StatusCode = 4401
 
+// Verifier는 토큰을 확인하고 만료 시각을 반환한다. *api.Authenticator가 구현한다.
+type Verifier interface {
+	Verify(ctx context.Context, token string) (domain.User, time.Time, error)
+}
+
 type Handler struct {
-	Auth           *api.Authenticator
+	Auth           Verifier
 	Hub            *Hub
 	OriginPatterns []string
 	Context        context.Context
@@ -27,13 +32,70 @@ type Handler struct {
 	PushSessions   ports.PushDeviceRepository
 }
 
-func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// authenticate는 Sec-WebSocket-Protocol: bearer, <토큰>을 확인한다. 토큰이 없거나 형식이 다르면
+// domain.ErrUnauthorized이다. 나머지 오류는 Verifier가 정한 구분을 그대로 쓴다.
+func authenticate(r *http.Request, auth Verifier) (domain.User, time.Time, error) {
 	protocols := strings.Split(strings.Join(r.Header.Values("Sec-WebSocket-Protocol"), ","), ",")
-	if len(protocols) != 2 || strings.TrimSpace(protocols[0]) != "bearer" {
-		api.WriteError(w, r, domain.ErrForbidden)
-		return
+	if len(protocols) != 2 || strings.TrimSpace(protocols[0]) != "bearer" || strings.TrimSpace(protocols[1]) == "" {
+		return domain.User{}, time.Time{}, domain.ErrUnauthorized
 	}
-	user, expiresAt, err := h.Auth.Verify(r.Context(), strings.TrimSpace(protocols[1]))
+	return auth.Verify(r.Context(), strings.TrimSpace(protocols[1]))
+}
+
+// requestedDevice는 deviceId로 지정한 푸시 기기를 확인한다. 지정하지 않았으면 nil이다.
+func requestedDevice(r *http.Request, sessions ports.PushDeviceRepository, sub string) (*domain.ID, error) {
+	raw := r.URL.Query().Get("deviceId")
+	if raw == "" || sessions == nil {
+		return nil, nil
+	}
+	id, err := domain.ParseID(raw)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := sessions.GetDevice(r.Context(), sub, id); err != nil {
+		return nil, err
+	}
+	return &id, nil
+}
+
+// connection은 열린 연결이다. ctx는 토큰이 만료되거나 서버가 멈추거나 cancel을 부르면 끝난다.
+type connection struct {
+	*websocket.Conn
+	ctx    context.Context
+	cancel context.CancelFunc
+	// release는 연결을 닫고 타이머를 멈춘다. 처리가 끝나면 부른다.
+	release func()
+}
+
+// accept는 연결을 열고, 토큰이 만료되면 4401로 닫는다. 연결을 열지 못하면 응답까지 보낸 뒤 false를 반환한다.
+func accept(w http.ResponseWriter, r *http.Request, origins []string, expiresAt time.Time, server context.Context) (connection, bool) {
+	if !time.Now().Before(expiresAt) {
+		api.WriteError(w, r, domain.ErrUnauthorized)
+		return connection{}, false
+	}
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+		Subprotocols: []string{"bearer"}, OriginPatterns: origins,
+	})
+	if err != nil {
+		return connection{}, false
+	}
+	conn.SetReadLimit(4096)
+	ctx, cancel := context.WithCancel(r.Context())
+	expiration := time.AfterFunc(time.Until(expiresAt), func() {
+		_ = conn.Close(statusTokenExpired, "token expired")
+		cancel()
+	})
+	stop := context.AfterFunc(server, cancel)
+	return connection{Conn: conn, ctx: ctx, cancel: cancel, release: func() {
+		stop()
+		expiration.Stop()
+		cancel()
+		_ = conn.CloseNow()
+	}}, true
+}
+
+func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	user, expiresAt, err := authenticate(r, h.Auth)
 	if err != nil {
 		api.WriteError(w, r, err)
 		return
@@ -47,39 +109,17 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, err)
 		return
 	}
-	var device *domain.ID
-	if raw := r.URL.Query().Get("deviceId"); raw != "" && h.PushSessions != nil {
-		id, err := domain.ParseID(raw)
-		if err == nil {
-			_, err = h.PushSessions.GetDevice(r.Context(), user.Sub, id)
-		}
-		if err != nil {
-			api.WriteError(w, r, err)
-			return
-		}
-		device = &id
-	}
-	if !time.Now().Before(expiresAt) {
-		api.WriteError(w, r, domain.ErrForbidden)
-		return
-	}
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		Subprotocols: []string{"bearer"}, OriginPatterns: h.OriginPatterns,
-	})
+	device, err := requestedDevice(r, h.PushSessions, user.Sub)
 	if err != nil {
+		api.WriteError(w, r, err)
 		return
 	}
-	defer func() { _ = conn.CloseNow() }()
-	conn.SetReadLimit(4096)
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	expiration := time.AfterFunc(time.Until(expiresAt), func() {
-		_ = conn.Close(statusTokenExpired, "token expired")
-		cancel()
-	})
-	defer expiration.Stop()
-	stop := context.AfterFunc(h.Context, cancel)
-	defer stop()
+	conn, ok := accept(w, r, h.OriginPatterns, expiresAt, h.Context)
+	if !ok {
+		return
+	}
+	defer conn.release()
+	ctx, cancel := conn.ctx, conn.cancel
 	c := &client{user: user, events: make(chan []byte, 64), cancel: cancel}
 	id, err := h.Hub.join(ctx, trip, c)
 	if err != nil {
@@ -104,7 +144,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.Hub.log.Warn("presence disconnect failed")
 		}
 	}()
-	go h.read(ctx, cancel, conn, trip, id, c)
+	go h.read(ctx, cancel, conn.Conn, trip, id, c)
 	ping := time.NewTicker(heartbeat)
 	defer ping.Stop()
 	for {

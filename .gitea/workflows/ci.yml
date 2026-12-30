@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: https://gitea.com/actions/checkout@v4
@@ -38,9 +38,26 @@ jobs:
           python3 verify.py --skip-components
 
       - name: Go services
+        env:
+          EVENT_NAME: ${{ gitea.event_name }}
         run: |
-          set -o pipefail
-          tar --exclude=.git -cf - . | docker run --rm -i golang:1.25.14-trixie sh -c '
+          set -euo pipefail
+          # PR에서는 바뀌지 않은 옛 서비스(api, back)를 건너뛰고, 그 밖의 실행에서는 모두 시험한다.
+          components="api back server"
+          if [ "$EVENT_NAME" = pull_request ]; then
+            changed="$(git diff --name-only origin/main...HEAD)"
+            components=""
+            for component in api back; do
+              if grep -q "^apps/$component/" <<<"$changed"; then
+                components="$components $component"
+              fi
+            done
+            components="$components server"
+          fi
+          echo "Go components: $components"
+          tar --exclude=.git -cf - . | docker run --rm -i -e COMPONENTS="$components" \
+            -v journey-ci-gomod:/go/pkg/mod -v journey-ci-gocache:/root/.cache/go-build \
+            golang:1.25.14-trixie sh -c '
             set -eu
             mkdir -p /workspace
             tar -xf - -C /workspace
@@ -52,7 +69,7 @@ jobs:
             cp "$generated" /tmp/openapi.gen.go
             go tool oapi-codegen -config oapi-codegen.yaml ../../packages/api-schema/openapi.yaml
             cmp "$generated" /tmp/openapi.gen.go
-            for component in api back server; do
+            for component in $COMPONENTS; do
               cd "/workspace/apps/$component"
               go vet ./...
               go test ./... -race -count=1
@@ -63,13 +80,14 @@ jobs:
       - name: Web test and build
         run: |
           set -o pipefail
-          tar --exclude=.git -cf - . | docker run --rm -i node:22-alpine sh -c '
+          tar --exclude=.git -cf - . | docker run --rm -i -v journey-ci-pnpm:/root/.local/share/pnpm/store node:22-alpine sh -c '
             set -eu
             mkdir -p /workspace
             tar -xf - -C /workspace
             cd /workspace
             corepack enable
             corepack prepare pnpm@9.15.9 --activate
+            pnpm config set store-dir /root/.local/share/pnpm/store
             pnpm install --frozen-lockfile
             generated=apps/web/src/api/schema.d.ts
             cp "$generated" /tmp/schema.d.ts
@@ -82,7 +100,7 @@ jobs:
           '
 
   web-e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: https://gitea.com/actions/checkout@v4
@@ -90,12 +108,15 @@ jobs:
       - name: Browser tests with the mock server
         run: |
           set -o pipefail
-          tar --exclude=.git -cf - . | docker run --rm -i --ipc=host mcr.microsoft.com/playwright:v1.65.1-noble sh -c '
+          tar --exclude=.git -cf - . | docker run --rm -i --ipc=host \
+            -v journey-ci-pnpm:/root/.local/share/pnpm/store \
+            mcr.microsoft.com/playwright:v1.65.1-noble sh -c '
             set -eu
             mkdir -p /workspace
             tar -xf - -C /workspace
             cd /workspace
             npm install --global --silent pnpm@9.15.9
+            pnpm config set store-dir /root/.local/share/pnpm/store
             pnpm install --frozen-lockfile
             CI=1 pnpm --filter @seonology/journey-web exec playwright test --project=desktop --project=mobile
           '

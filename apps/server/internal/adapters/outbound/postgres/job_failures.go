@@ -29,6 +29,6 @@ func (r Outbox) RetryFailed(ctx context.Context, trip, job domain.ID, at time.Ti
 
 func (r Outbox) Defer(ctx context.Context, job domain.OutboxJob, next time.Time) error {
 	return deleteRow(ctx, r.db(ctx), `UPDATE outbox_jobs SET status='queued', attempts=attempts-1,
-		next_run_at=$3,updated_at=$4,last_error=NULL WHERE id=$1 AND attempts=$2 AND status='running'`,
+		next_run_at=$3,updated_at=$4,last_error=NULL,lease_until=NULL WHERE id=$1 AND attempts=$2 AND status='running'`,
 		job.ID, job.Attempts, next, time.Now().UTC())
 }

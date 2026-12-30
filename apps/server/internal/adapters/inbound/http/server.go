@@ -18,12 +18,17 @@ import (
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/http/gen"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 )
 
 type API struct {
+	unimplemented
 	Service *application.Service
+	Sync    SyncChanges
 	Ready   func(context.Context) error
+	// ReadyLog는 /readyz의 실패 이유를 남긴다. nil이면 slog.Default()를 사용한다.
+	ReadyLog *slog.Logger
 }
 
 var _ gen.StrictServerInterface = (*API)(nil)
@@ -36,14 +41,51 @@ func (a *API) Handler() http.Handler {
 	handler := gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{ErrorHandlerFunc: badRequest})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/v1/") && !strings.HasSuffix(r.URL.Path, "/vouchers:parse") &&
-			(r.Method == http.MethodPost || r.Method == http.MethodPatch) {
+			(r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch) {
 			if err := validateJSONBody(r); err != nil {
 				WriteError(w, r, err)
 				return
 			}
 		}
+		r, err := withSaveKey(r)
+		if err != nil {
+			WriteError(w, r, err)
+			return
+		}
 		handler.ServeHTTP(w, r)
 	})
+}
+
+type saveKey struct{}
+
+// withSaveKey는 저장 요청의 Idempotency-Key를 saveOnce가 쓸 수 있게 컨텍스트에 넣는다. 헤더가 없으면 요청을 그대로 반환한다.
+// openapi.yaml에 이 헤더가 없는 기존 저장 요청에 쓰며, 있는 요청은 saveRequest가 처리한다.
+func withSaveKey(r *http.Request) (*http.Request, error) {
+	header := r.Header.Get("Idempotency-Key")
+	if header == "" || !strings.HasPrefix(r.URL.Path, "/api/v1/") || strings.HasSuffix(r.URL.Path, "/vouchers:parse") {
+		return r, nil
+	}
+	switch r.Method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+	default:
+		return r, nil
+	}
+	key, err := domain.ParseID(header)
+	if err != nil || !key.Valid() {
+		return r, domain.ErrValidation
+	}
+	raw, err := io.ReadAll(r.Body)
+	_ = r.Body.Close()
+	if err != nil {
+		return r, requestError(err)
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	hash, err := kit.RequestHash(json.RawMessage(raw))
+	if err != nil {
+		return r, domain.ErrValidation
+	}
+	request := kit.Request{Key: &key, Method: r.Method, Path: r.URL.Path, Hash: hash}
+	return r.WithContext(context.WithValue(r.Context(), saveKey{}, request)), nil
 }
 
 var idType = reflect.TypeFor[gen.ID]()
@@ -128,14 +170,22 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 
 func errorResponse(err error) (int, string, string) {
 	switch {
+	case errors.Is(err, errNotImplemented):
+		return 501, "NOT_IMPLEMENTED", "아직 지원하지 않는 기능입니다."
+	case errors.Is(err, domain.ErrUnauthorized):
+		return 401, "UNAUTHORIZED", "로그인이 필요합니다."
 	case errors.Is(err, domain.ErrForbidden):
 		return 403, "FORBIDDEN", "접근 권한이 없습니다."
 	case errors.Is(err, domain.ErrNotFound):
 		return 404, "NOT_FOUND", "대상을 찾을 수 없습니다."
 	case errors.Is(err, domain.ErrVersionConflict):
 		return 409, "VERSION_CONFLICT", "다른 기기에서 먼저 수정했습니다."
+	case errors.Is(err, domain.ErrCursorExpired):
+		return 410, "CURSOR_EXPIRED", "보관 기간이 지났습니다. 전체를 다시 받아야 합니다."
 	case errors.Is(err, errBodyLimit):
 		return 413, "VALIDATION_FAILED", "요청 본문이 너무 큽니다."
+	case errors.Is(err, domain.ErrIdempotencyMismatch):
+		return 400, "IDEMPOTENCY_MISMATCH", "같은 멱등 키로 다른 내용을 보냈습니다."
 	case errors.Is(err, domain.ErrValidation), errors.Is(err, domain.ErrAlreadyExists):
 		return 400, "VALIDATION_FAILED", "요청 값이 올바르지 않습니다."
 	case errors.Is(err, domain.ErrRateLimited):
@@ -154,6 +204,10 @@ type Middleware struct {
 	Log            *slog.Logger
 	Requests       *prometheus.CounterVec
 	Latency        *prometheus.HistogramVec
+	// WithRoundTripCounter는 요청 컨텍스트에 DB 왕복 계수기를 넣고 횟수를 읽는 함수를 반환한다.
+	// ObserveRoundTrips와 함께 설정한 경우에만 사용한다.
+	WithRoundTripCounter func(context.Context) (context.Context, func() int)
+	ObserveRoundTrips    func(method, route string, trips int)
 }
 
 type responseStatus struct {
@@ -185,7 +239,12 @@ func (m Middleware) Wrap(next http.Handler) http.Handler {
 		trace := id.String()
 		info := new(requestInfo)
 		ctx := context.WithValue(r.Context(), traceKey{}, trace)
-		r = r.WithContext(context.WithValue(ctx, requestInfoKey{}, info))
+		ctx = context.WithValue(ctx, requestInfoKey{}, info)
+		var roundTrips func() int
+		if m.WithRoundTripCounter != nil && m.ObserveRoundTrips != nil {
+			ctx, roundTrips = m.WithRoundTripCounter(ctx)
+		}
+		r = r.WithContext(ctx)
 		w.Header().Set("X-Request-ID", trace)
 		out := &responseStatus{ResponseWriter: w}
 		defer func() {
@@ -211,7 +270,7 @@ func (m Middleware) Wrap(next http.Handler) http.Handler {
 			}
 			method := r.Method
 			switch method {
-			case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPatch, http.MethodDelete, http.MethodOptions:
+			case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions:
 			default:
 				method = "OTHER"
 			}
@@ -219,6 +278,9 @@ func (m Middleware) Wrap(next http.Handler) http.Handler {
 			m.Requests.WithLabelValues(method, route, strconv.Itoa(status)).Inc()
 			if status != http.StatusSwitchingProtocols {
 				m.Latency.WithLabelValues(method, route).Observe(elapsed.Seconds())
+				if roundTrips != nil {
+					m.ObserveRoundTrips(method, route, roundTrips())
+				}
 			}
 			m.Log.Info("request", "trace_id", trace, "method", r.Method, "route", route, "status", status, "duration_ms", elapsed.Milliseconds())
 		}()
@@ -254,12 +316,12 @@ func (m Middleware) cors(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	w.Header().Set("Access-Control-Allow-Origin", origin)
-	w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID")
+	w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID, ETag")
 	if r.Method != http.MethodOptions {
 		return false
 	}
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept-Language")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept-Language, Idempotency-Key, If-None-Match")
 	w.Header().Set("Access-Control-Max-Age", "600")
 	w.WriteHeader(http.StatusNoContent)
 	return true

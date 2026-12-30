@@ -39,8 +39,8 @@ func TestS3ServerIntegration(t *testing.T) {
 	client.request("GET", "/api/v1/trips", nil, 200, nil)
 	wrong := client
 	wrong.token = sign("admin-1", "seon", "journey-web", []string{"journey-web", "account"}, expires)
-	wrong.request("GET", "/api/v1/trips", nil, 403, nil)
-	t.Log("GET /api/v1/trips: production-shaped claims 200, altered audience 403")
+	wrong.request("GET", "/api/v1/trips", nil, 401, nil)
+	t.Log("GET /api/v1/trips: production-shaped claims 200, altered audience 401")
 
 	var trip struct{ Trip struct{ ID string } }
 	client.request("POST", "/api/v1/trips", map[string]any{"title": "S3", "start_date": "2026-11-29", "end_date": "2026-11-30",
@@ -204,7 +204,7 @@ func verifyVideoPoster(t *testing.T, api apiClient, dsn string, fixture minioFix
 	var media gen.MediaItem
 	api.request("POST", endpoint+"confirm", in, 200, &media)
 	if media.Id != upload.MediaId || media.ThumbSmUrl == nil || media.ThumbLgUrl == nil ||
-		media.TakenAt != nil || media.Geom != nil || media.AiStatus != gen.Done {
+		media.TakenAt != nil || media.Geom != nil || media.AiStatus != gen.AIStatusDone {
 		t.Fatalf("unexpected video response: ID=%v, thumbnail URLs available=%t/%t, AI status=%s",
 			media.Id, media.ThumbSmUrl != nil, media.ThumbLgUrl != nil, media.AiStatus)
 	}
