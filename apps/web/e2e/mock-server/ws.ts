@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
+import { onSyncSignal, recordChange } from './changes'
 import type { Spec } from './spec'
 import { store, withOrigin } from './store'
 import { decodeJwt, nowIso } from './util'
@@ -12,6 +13,8 @@ interface Peer {
 }
 
 const rooms = new Map<string, Set<Peer>>()
+/** `/ws/v1/sync` 접속. 여행 방과 달리 모든 접속이 같은 신호를 받는다 */
+const syncPeers = new Set<WebSocket>()
 
 /** 시험 제어: 상대가 접속할 때 보내는 배터리 값(null이면 값을 싣지 않는다) */
 export const wsControl = { partnerBattery: 64 as number | null }
@@ -27,6 +30,20 @@ export const wsStats = {
   locations: [] as Record<string, unknown>[],
   invalidOutgoing: [] as string[],
   invalidIncoming: [] as string[],
+  /** `/ws/v1/sync`의 기록. 여행 방의 기록과 섞지 않는다 */
+  sync: emptySyncStats(),
+}
+
+function emptySyncStats() {
+  return {
+    connections: 0,
+    log: [] as { deviceId: string | null; tokenId: string; at: number }[],
+    closes: [] as { code: number; at: number }[],
+    subprotocols: [] as string[][],
+    /** 보낸 `sync.changed`의 순번 */
+    signals: [] as number[],
+    rejected: 0,
+  }
 }
 
 export function resetWs(): void {
@@ -39,6 +56,7 @@ export function resetWs(): void {
   wsStats.locationsReceived = 0
   wsStats.invalidOutgoing = []
   wsStats.invalidIncoming = []
+  wsStats.sync = emptySyncStats()
 }
 
 let specRef: Spec | null = null
@@ -51,6 +69,10 @@ export function closeAllSockets(code: number): number {
       p.ws.close(code, 'test close')
       n++
     }
+  for (const ws of syncPeers) {
+    ws.close(code, 'test close')
+    n++
+  }
   return n
 }
 
@@ -65,6 +87,34 @@ export function emit(tripId: string, event: { type: string; data: unknown }, exc
   }
   for (const p of rooms.get(tripId) ?? [])
     if (p !== except && p.ws.readyState === p.ws.OPEN) p.ws.send(JSON.stringify(msg))
+}
+
+/** `sync.changed`는 `WsEnvelope`에 없는 형식(sentAt 없음)이라 따로 검사한다 */
+const SYNC_CHANGED_SCHEMA = {
+  type: 'object',
+  required: ['type', 'data'],
+  additionalProperties: false,
+  properties: {
+    type: { const: 'sync.changed' },
+    data: {
+      type: 'object',
+      required: ['seq'],
+      additionalProperties: false,
+      properties: { seq: { type: 'integer', minimum: 0 } },
+    },
+  },
+}
+
+/** 저장한 본인을 포함한 모든 동기화 접속에 신호를 보낸다 */
+function emitSyncChanged(seq: number): void {
+  const msg = { type: 'sync.changed', data: { seq } }
+  const v = specRef?.custom('sync.changed', SYNC_CHANGED_SCHEMA)
+  if (v && !v(msg)) {
+    wsStats.invalidOutgoing.push(`sync.changed: ${specRef!.describeErrors(v)}`)
+    return
+  }
+  wsStats.sync.signals.push(seq)
+  for (const ws of syncPeers) if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg))
 }
 
 export function cardChanged(
@@ -106,11 +156,13 @@ export function completeAi(tripId: string, mediaId: string): void {
     ai_score: 0.5,
     version: rec.item.version + 1,
   }
+  recordChange('media', mediaId)
   mediaUpdated(tripId, mediaId)
 }
 
 export function attachWebSocket(server: import('node:http').Server, spec: Spec): void {
   specRef = spec
+  onSyncSignal(emitSyncChanged)
   const wss = new WebSocketServer({
     noServer: true,
     handleProtocols: (protocols) => (protocols.has('bearer') ? 'bearer' : false),
@@ -126,21 +178,22 @@ export function attachWebSocket(server: import('node:http').Server, spec: Spec):
     const token = protos[0] === 'bearer' ? protos[1] : undefined
     const payload = token ? decodeJwt(token) : null
     const user = String(payload?.preferred_username ?? '')
-    if (!m || !payload || (user !== 'seon' && user !== 'kkogu')) {
-      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
+    const refuse = (status: string) => {
+      socket.write(`HTTP/1.1 ${status}\r\n\r\n`)
       socket.destroy()
-      return
     }
-    const tripId = m[1]!
-    if (!store.trips.has(tripId)) {
-      socket.write('HTTP/1.1 404 Not Found\r\n\r\n')
-      socket.destroy()
-      return
+    const isSync = url.pathname === '/ws/v1/sync'
+    if ((!m && !isSync) || !payload || (user !== 'seon' && user !== 'kkogu')) {
+      if (isSync) wsStats.sync.rejected++
+      return refuse('401 Unauthorized')
     }
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      wsStats.connections++
-      wsStats.subprotocols.push(protos.map((p, i) => (i === 1 ? '<token>' : p)))
-      wsStats.log.push({
+    const record = (
+      ws: WebSocket,
+      stats: Pick<typeof wsStats, 'connections' | 'log' | 'closes' | 'subprotocols'>,
+    ) => {
+      stats.connections++
+      stats.subprotocols.push(protos.map((p, i) => (i === 1 ? '<token>' : p)))
+      stats.log.push({
         deviceId: url.searchParams.get('deviceId'),
         tokenId: createHash('sha256').update(token!).digest('hex').slice(0, 8),
         at: Date.now(),
@@ -150,8 +203,34 @@ export function attachWebSocket(server: import('node:http').Server, spec: Spec):
       const expiry = setTimeout(() => ws.close(4401, 'token expired'), Math.max(0, expMs))
       ws.on('close', (code) => {
         clearTimeout(expiry)
-        wsStats.closes.push({ code, at: Date.now() })
+        stats.closes.push({ code, at: Date.now() })
       })
+    }
+
+    if (isSync) {
+      // 프로토콜은 정확히 2개여야 하고, 만료된 토큰과 등록되지 않은 기기는 연결 전에 거부한다
+      const deviceId = url.searchParams.get('deviceId')
+      const expired = typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now()
+      const unknownDevice = !!deviceId && store.pushDevices.get(deviceId)?.user !== user
+      if (protos.length !== 2 || expired || unknownDevice) {
+        wsStats.sync.rejected++
+        return refuse(unknownDevice ? '404 Not Found' : '401 Unauthorized')
+      }
+      // 연결 직후에는 아무것도 보내지 않고, 클라이언트의 메시지는 버린다
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        record(ws, wsStats.sync)
+        syncPeers.add(ws)
+        ws.on('close', () => syncPeers.delete(ws))
+      })
+      return
+    }
+
+    const tripId = m![1]!
+    if (!store.trips.has(tripId)) {
+      return refuse('404 Not Found')
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      record(ws, wsStats)
       const peer: Peer = { ws, user }
       const set = rooms.get(tripId) ?? new Set<Peer>()
       set.add(peer)

@@ -1,15 +1,17 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
+  editCard,
   expectContractClean,
   login,
   mockIds,
   mockStats,
   ongoingTripId,
+  openTrips,
   resetMock,
   shot,
 } from './helpers'
 
-/** 설계서 8.3의 모든 화면을 시드 데이터로 열어 스크린숏을 남긴다. 데스크톱 1440x900, 모바일 390x844 */
+/** 설계서 8.3의 모든 화면을 시드 데이터로 열어 스크린숏을 남긴다. 데스크톱 1440x900, 모바일 390x844, 펼친 접는 폰 840x900 */
 test.beforeEach(async ({ page, request }) => {
   await resetMock(request)
   await login(page, 'x509')
@@ -17,7 +19,26 @@ test.beforeEach(async ({ page, request }) => {
 
 const vis = (page: Page, id: string) => page.locator(`[data-testid="${id}"]:visible`)
 
-test('홈: 진행·예정 여정과 갤러리 아카이브', async ({ page, request }, info) => {
+test('오늘: 다음 일정, 다가오는 여행, 남은 날과 2단계 메뉴만 보인다', async ({
+  page,
+  request,
+}, info) => {
+  await expect(page.getByTestId('next-card')).toBeVisible()
+  await expect(page.getByTestId('upcoming-trip').first()).toContainText(/출발까지 \d+일/)
+  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link')).toHaveText(
+    info.project.name === 'fold' ? ['', '', '', ''] : ['오늘', '여행', '사진', '설정'],
+  )
+  await shot(page, info, 'today')
+  await page.getByTestId('today-calendar').click()
+  await expect(page.getByTestId('calendar-page')).toBeVisible()
+  await expect(page.getByTestId('calendar-trip').first()).toBeVisible()
+  await shot(page, info, 'calendar')
+  await expectContractClean(request)
+})
+
+test('여행 목록: 진행·예정 여정과 갤러리 아카이브, 달력 링크', async ({ page, request }, info) => {
+  await openTrips(page)
+  await expect(page.getByTestId('trips-calendar')).toHaveAttribute('href', '/calendar')
   await expect(page.getByTestId('trip-card')).toHaveCount(2)
   await shot(page, info, 'home-current')
   await vis(page, 'tab-archive').click()
@@ -35,8 +56,8 @@ test('여정 플랜: 시간축·카테고리 보드·일자·후보', async ({ p
   const id = await ongoingTripId(request)
   await page.goto(`/trips/${id}`)
   await expect(page.getByTestId('card-tile').first()).toBeVisible()
-  // 지도는 데스크톱 우측 40%에 고정된다. 모바일은 `주변 지도` 탭에서 본다
-  if (info.project.name === 'desktop') await expect(page.getByTestId('map')).toBeVisible()
+  // 640px 이상은 일정 오른쪽에 지도를 둔다. 좁은 화면은 `주변 지도`에서 본다
+  if (info.project.name !== 'mobile') await expect(page.getByTestId('map')).toBeVisible()
   await shot(page, info, 'plan-timeline')
   await page.getByTestId('view-board').click()
   await expect(page.getByTestId('board')).toBeVisible()
@@ -45,7 +66,7 @@ test('여정 플랜: 시간축·카테고리 보드·일자·후보', async ({ p
   await page.getByTestId('day-2').click()
   await expect(page.getByTestId('day-note')).toBeVisible()
   await shot(page, info, 'plan-day2')
-  if (info.project.name === 'mobile') {
+  if (info.project.name !== 'desktop') {
     await page.getByTestId('trip-edit-mobile').click()
     await expect(page.getByTestId('trip-form')).toBeVisible()
     await page.getByRole('button', { name: '취소' }).click()
@@ -68,8 +89,12 @@ test('카드 편집 시트와 추가 메뉴, 바우처 업로드', async ({ page
   const id = await ongoingTripId(request)
   await page.goto(`/trips/${id}`)
   await page.getByTestId('day-2').click()
-  await page.getByRole('button', { name: /카드 열기: 신주쿠 → 하코네유모토/ }).click()
-  await expect(page.getByTestId('card-form')).toBeVisible()
+  await editCard(page, '신주쿠 → 하코네유모토')
+  if (info.project.name !== 'mobile') {
+    // 목록에서 고른 카드의 핀으로 지도를 옮긴다
+    const card = (await mockIds(request)).cards.find((c) => c.title === '신주쿠 → 하코네유모토')!
+    await expect(page.getByTestId('map')).toHaveAttribute('data-focus-id', card.id)
+  }
   await expect(page.getByTestId('f-title')).toHaveValue('신주쿠 → 하코네유모토')
   await expect(page.getByTestId('card-form').getByTestId('odpt-notice')).toBeVisible()
   await shot(page, info, 'card-sheet-edit')
@@ -154,14 +179,10 @@ test('현장 가이드: 다음 출발 카운트다운, 주변 방문 예정, 현
   request,
 }, info) => {
   const id = await ongoingTripId(request)
+  await page.goto(`/trips/${id}`)
   if (info.project.name === 'mobile') {
-    await page
-      .getByRole('navigation', { name: '주 메뉴' })
-      .getByRole('link', { name: '주변 지도' })
-      .click()
+    await page.getByTestId('trip-nav-guide').click()
     await expect(page).toHaveURL(/\/guide$/)
-  } else {
-    await page.goto(`/trips/${id}`)
   }
   await expect(page.getByTestId('guide-countdown')).toHaveText(/^\d{1,2}:\d{2}(:\d{2})?$/)
   await expect(page.getByTestId('guide-nearby')).toBeVisible()
@@ -260,7 +281,9 @@ test('설정: Google 캘린더 연결(콜백)·대상 선택·기본 알람, 지
   await page.getByTestId('alarm-save').click()
   await shot(page, info, 'settings-calendar')
 
-  await page.getByTestId('expense-section').scrollIntoViewIfNeeded()
+  // 지출과 준비물은 여행 안의 화면이다. 설정에는 링크만 있다
+  await page.getByTestId('settings-ledger').click()
+  await expect(page).toHaveURL(new RegExp(`/trips/${id}/ledger$`))
   await expect(page.getByTestId('expense-totals')).toContainText('4,490')
   await expect(page.getByTestId('expense-totals')).toContainText('54,000')
   await page.getByTestId('expense-toggle').click()
@@ -268,14 +291,16 @@ test('설정: Google 캘린더 연결(콜백)·대상 선택·기본 알람, 지
   await page.getByTestId('ex-amount').fill('1200')
   await page.getByTestId('ex-save').click()
   await expect(page.getByTestId('expense-totals')).toContainText('5,690')
-  await shot(page, info, 'settings-expense')
+  await shot(page, info, 'trip-ledger')
 
-  await page.getByTestId('checklist-section').scrollIntoViewIfNeeded()
+  await page.getByTestId('trip-nav-checklist').click()
+  await expect(page).toHaveURL(new RegExp(`/trips/${id}/checklist$`))
   await page.getByTestId('check-input').fill('보조 배터리')
   await page.getByTestId('check-add').click()
   await expect(page.getByTestId('check-list')).toContainText('보조 배터리')
-  await shot(page, info, 'settings-checklist')
+  await shot(page, info, 'trip-checklist')
 
+  await page.goto(`/settings?trip=${id}`)
   await page.getByTestId('calendar-section').scrollIntoViewIfNeeded()
   await page.getByTestId('calendar-disconnect').click()
   await expect(page.getByTestId('calendar-disconnect-note')).toContainText('모두 삭제')
@@ -293,6 +318,5 @@ test('언어 전환(일본어)과 없는 주소', async ({ page, request }, info
   await page.goto('/no-such-page')
   await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible()
   await shot(page, info, 'not-found')
-  void mockIds
   await expectContractClean(request)
 })

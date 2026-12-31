@@ -18,4 +18,11 @@ describe('errorText', () => {
     )
     expect(errorText(t, new ApiError(403, 'FORBIDDEN', 'raw'))).toBe(ko.error.FORBIDDEN)
   })
+  it.each(['NETWORK', 'CURSOR_EXPIRED', 'IDEMPOTENCY_MISMATCH', 'NOT_IMPLEMENTED'] as const)(
+    '%s도 서버 원문을 보이지 않는다',
+    (code) => {
+      const text = errorText(t, new ApiError(400, code, 'raw server text'))
+      expect(text).toBe((ko.error as Record<string, unknown>)[code] ?? ko.common.error)
+    },
+  )
 })

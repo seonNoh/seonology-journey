@@ -9,6 +9,7 @@ export default function MockMap({
   markers,
   lines = [],
   selectedId,
+  focusId,
   onMarkerClick,
   className = '',
   ariaLabel,
@@ -32,7 +33,8 @@ export default function MockMap({
       data-ready="true"
       data-marker-count={markers.length}
       data-line-count={lines.length}
-      className={`relative overflow-hidden bg-gray-05 ${className}`}
+      data-focus-id={focusId}
+      className={`relative overflow-hidden bg-bg-weak ${className}`}
     >
       <svg
         className="absolute inset-0 h-full w-full"
@@ -62,6 +64,8 @@ export default function MockMap({
           style={{
             ...markerStyle(m, m.id === selectedId, COLOR_PRIMARY),
             position: 'absolute',
+            // 옮길 화면이 없으므로 고른 마커를 키워 보인다
+            ...(m.id === focusId ? { scale: '1.5', zIndex: 1 } : {}),
             left: `${sx(m.lng)}%`,
             top: `${sy(m.lat)}%`,
           }}

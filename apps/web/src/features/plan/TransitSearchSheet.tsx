@@ -138,11 +138,11 @@ export function TransitSearchSheet({ open, onClose, trip, days, defaultDayId }: 
         </div>
         {japan ? (
           <div className="flex flex-col items-start gap-2" data-testid="transit-japan">
-            <p className="text-sub text-gray-80">{t('transit.japanGoogleMaps')}</p>
+            <p className="text-sub text-muted">{t('transit.japanGoogleMaps')}</p>
             {origin && dest ? (
               <GoogleTransitLink origin={origin} destination={dest} testId="transit-google-maps" />
             ) : (
-              <p className="text-sub text-gray-80">{t('transit.needStations')}</p>
+              <p className="text-sub text-muted">{t('transit.needStations')}</p>
             )}
           </div>
         ) : null}
@@ -180,33 +180,29 @@ export function TransitSearchSheet({ open, onClose, trip, days, defaultDayId }: 
         {error ? (
           <p
             role="alert"
-            className="rounded-md border border-danger px-3 py-2 text-sub text-danger"
+            className="rounded-input border border-error px-3 py-2 text-sub text-error"
             data-testid="transit-error"
           >
             {error}
           </p>
         ) : null}
         {routes && routes.length === 0 ? (
-          <p className="text-sub text-gray-80">{t('common.noResults')}</p>
+          <p className="text-sub text-muted">{t('common.noResults')}</p>
         ) : null}
         <ul className="flex flex-col gap-3">
           {routes?.map((r, i) => (
-            <li
-              key={i}
-              className="rounded-card border border-line-soft p-4"
-              data-testid="route-result"
-            >
+            <li key={i} className="rounded-card border border-line p-4" data-testid="route-result">
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <Badge tone="primary">{r.provider}</Badge>
                 <span className="font-mono text-body font-medium">
                   {formatTime(r.start_at, tz)} → {formatTime(r.end_at, tz)}
                 </span>
                 {r.duration_min != null ? (
-                  <span className="text-sub text-gray-80">
+                  <span className="text-sub text-muted">
                     {t('transit.minutes', { count: r.duration_min })}
                   </span>
                 ) : null}
-                <span className="text-sub text-gray-80">
+                <span className="text-sub text-muted">
                   {t('transit.transfers', { count: r.transfer_count ?? 0 })}
                 </span>
                 {r.ic_card_fare != null ? (
@@ -215,12 +211,10 @@ export function TransitSearchSheet({ open, onClose, trip, days, defaultDayId }: 
                   </span>
                 ) : null}
               </div>
-              <ol className="mb-3 flex flex-col gap-1 text-sub text-gray-80">
+              <ol className="mb-3 flex flex-col gap-1 text-sub text-muted">
                 {r.segments.map((s, j) => (
                   <li key={j}>
-                    <span className="font-medium text-gray-100">
-                      {t(`card.enum.mode.${s.mode}`)}
-                    </span>
+                    <span className="font-medium text-text">{t(`card.enum.mode.${s.mode}`)}</span>
                     {s.line_name ? ` ${s.line_name}` : ''} {s.dep_station?.name ?? ''}
                     {s.dep_platform ? (
                       <span className="font-mono"> ({s.dep_platform})</span>

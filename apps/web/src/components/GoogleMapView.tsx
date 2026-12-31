@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { AdvancedMarker, APIProvider, ColorScheme, Map, useMap } from '@vis.gl/react-google-maps'
 import { useTranslation } from 'react-i18next'
 import { env } from '@/lib/env'
@@ -18,9 +18,13 @@ function Overlay({
   markers,
   lines,
   selectedId,
+  focusId,
   onMarkerClick,
-}: Pick<MapProps, 'markers' | 'selectedId' | 'onMarkerClick'> & { lines: MapLine[] }) {
+}: Pick<MapProps, 'markers' | 'selectedId' | 'focusId' | 'onMarkerClick'> & { lines: MapLine[] }) {
   const map = useMap()
+  const focus = focusId ? markers.find((m) => m.id === focusId) : undefined
+  const focused = useRef(false)
+  focused.current = focus !== undefined
 
   useEffect(() => {
     if (!map) return
@@ -36,6 +40,12 @@ function Overlay({
             strokeOpacity: 1,
           }),
       )
+    return () => polylines.forEach((p) => p.setMap(null))
+  }, [map, lines])
+
+  useEffect(() => {
+    // 고른 카드를 보는 동안에는 내 위치 등이 바뀌어도 전체가 보이도록 되돌리지 않는다
+    if (!map || focused.current) return
     const bounds = new google.maps.LatLngBounds()
     markers.forEach((m) => bounds.extend({ lat: m.lat, lng: m.lng }))
     lines.forEach((l) => l.coords.forEach(([lng, lat]) => bounds.extend({ lat, lng })))
@@ -50,8 +60,12 @@ function Overlay({
       map.setCenter(DEFAULT_MAP_CENTER)
       map.setZoom(DEFAULT_MAP_ZOOM)
     }
-    return () => polylines.forEach((p) => p.setMap(null))
   }, [map, markers, lines])
+
+  const [lat, lng] = [focus?.lat, focus?.lng]
+  useEffect(() => {
+    if (map && lat !== undefined && lng !== undefined) map.panTo({ lat, lng })
+  }, [map, focusId, lat, lng])
 
   return (
     <>
@@ -80,6 +94,7 @@ export default function GoogleMapView({
   markers,
   lines = [],
   selectedId,
+  focusId,
   onMarkerClick,
   className = '',
   ariaLabel,
@@ -112,6 +127,7 @@ export default function GoogleMapView({
             markers={markers}
             lines={lines}
             selectedId={selectedId}
+            focusId={focusId}
             onMarkerClick={onMarkerClick}
           />
         </Map>

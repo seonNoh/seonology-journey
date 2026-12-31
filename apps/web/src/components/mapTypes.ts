@@ -28,6 +28,8 @@ export interface MapProps {
   markers: MapMarker[]
   lines?: MapLine[]
   selectedId?: string | null
+  /** 이 마커가 가운데에 오도록 지도를 옮긴다. 값이 바뀔 때만 옮긴다 */
+  focusId?: string
   onMarkerClick?: (id: string) => void
   className?: string
   ariaLabel: string
@@ -46,8 +48,8 @@ export function markerStyle(m: MapMarker, selected: boolean, primary: string): C
     border: 0,
     padding: 0,
     cursor: 'pointer',
-    color: 'var(--color-on-primary)',
-    font: '500 11px/1 Inter Variable, system-ui, sans-serif',
+    color: 'var(--color-brand-on)',
+    font: '500 12px/1 var(--font-sans)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',

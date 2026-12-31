@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next'
-import { openOutline } from 'ionicons/icons'
 import { Icon } from '@/components/Icon'
 import { googleDirectionsUrl, type MapsPlace, type MapsTravelMode } from '@/lib/mapsUrl'
 
@@ -28,10 +27,10 @@ export function GoogleTransitLink({
       target="_blank"
       rel="noreferrer"
       data-testid={testId}
-      className={`inline-flex min-h-8 items-center gap-2 rounded-md bg-gray-05 px-3 text-sub font-medium text-gray-100 hover:bg-gray-10 ${className}`}
+      className={`inline-flex min-h-8 items-center gap-2 rounded-input bg-bg-weak px-3 text-sub font-medium text-text hover:bg-bg-soft ${className}`}
     >
       <span>{t('transit.openGoogleMaps')}</span>
-      <Icon src={openOutline} className="text-[18px]" />
+      <Icon name="external-link" size={16} />
     </a>
   )
 }

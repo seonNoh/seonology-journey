@@ -122,26 +122,26 @@ export function LodgingSearchSheet({ open, onClose, trip, days, defaultDayId }: 
         {error ? (
           <p
             role="alert"
-            className="rounded-md border border-danger px-3 py-2 text-sub text-danger"
+            className="rounded-input border border-error px-3 py-2 text-sub text-error"
           >
             {error}
           </p>
         ) : null}
         {items && items.length === 0 ? (
-          <p className="text-sub text-gray-80">{t('common.noResults')}</p>
+          <p className="text-sub text-muted">{t('common.noResults')}</p>
         ) : null}
         <ul className="flex flex-col gap-3">
           {items?.map((c) => (
             <li
               key={`${c.provider}:${c.id}`}
-              className="rounded-card border border-line-soft p-4"
+              className="rounded-card border border-line p-4"
               data-testid="lodging-result"
             >
               <p className="text-body font-medium">{c.name}</p>
-              <p className="text-sub text-gray-80">
+              <p className="text-sub text-muted">
                 {[c.name_local, c.address].filter(Boolean).join(' · ')}
               </p>
-              <p className="mb-2 font-mono text-caption text-gray-80">
+              <p className="mb-2 font-mono text-caption text-muted">
                 {[
                   c.details?.check_in_time && `IN ${c.details.check_in_time}`,
                   c.details?.check_out_time && `OUT ${c.details.check_out_time}`,

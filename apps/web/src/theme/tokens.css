@@ -1,131 +1,181 @@
 /*
- * Journey 디자인 토큰. 값은 설계서 8.2와 8.5에 적힌 uiresource 노드에서만 가져온다.
- * 근거 목록은 docs 보고서(W1)와 같은 순서로 주석에 식별자를 적는다.
+ * Journey 디자인 토큰. 안드로이드의 JourneyTheme과 이름과 값이 같다(문서 03 「디자인 값」).
+ * 화면 코드에는 색 값과 크기를 직접 쓰지 않는다.
+ * 주석의 리소스 식별자 앞에는 007-designbookmark/reference-component/ 가 붙는다.
+ * 색 조합의 대비(4.5:1 이상)는 contrast.test.ts 가 이 파일을 읽어 검사한다.
  */
-@theme {
-  /* 기본 색상 팔레트를 모두 지우고 근거가 있는 토큰만 남긴다. */
+@theme static {
   --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
 
-  /* hopper-com--deals spec/design-system cssVariables */
-  --color-white: #ffffff;
-  --color-gray-05: #f5f5f5; /* --color-gray-05, --color-surface-raised-resting */
-  --color-gray-10: #e7e7e7; /* --color-gray-10, --color-surface-raised-hover */
-  --color-gray-20: #d9d9d9; /* --color-surface-raised-active */
-  --color-gray-80: #383838; /* --color-gray-80 */
-  --color-gray-100: #111111; /* --color-gray-100, --color-surface-accent-resting */
-  --color-line: #e1e1e1; /* mobilekit $colorLine */
-  --color-line-soft: oklch(92.2% 0 0); /* hopper --border */
-  --color-caption: #a1a1a2; /* mobilekit $colorLight */
+  /* 색: appetite-ui--docs-colors-0d4fb420 */
+  --color-bg: #ffffff;
+  --color-bg-weak: #f4f5f5;
+  --color-bg-soft: #e9e9ea;
+  --color-bg-raised: #ffffff;
+  --color-text: #0e0e0f;
+  --color-text-sub: #48484a;
+  --color-icon-soft: #8e8e93; /* 아이콘과 눈금. 글자에는 쓰지 않는다 */
+  --color-line: #e9e9ea;
+  --color-brand: #155dfc;
+  --color-brand-weak: #eff6ff;
+  --color-error: #c10007;
+  --color-warning: #ff6900; /* 아이콘과 막대. 글자에는 쓰지 않는다 */
+  --color-success: #22c55e; /* 아이콘과 막대. 글자에는 쓰지 않는다 */
+  --color-success-text: #09361b;
+  --color-chart-1: #155dfc;
+  --color-chart-2: #7d52f4;
+  --color-chart-3: #22d3bb;
+  --color-chart-4: #fe9a00;
+  --color-chart-other: #d1d1d6;
 
-  --color-primary: #0e4799; /* --color-surface-primary-active */
-  --color-primary-tint: #e7f8ff; /* --color-surface-primary-tint-resting */
-  --color-ok: #085e22; /* --color-green-70 */
-  --color-ok-tint: #e4f6da; /* --color-green-05 */
-  --color-warn: #c45000; /* --color-orange-50 */
-  --color-warn-tint: #ffe9d5; /* --color-orange-05 */
-  --color-danger: #a7061d; /* --color-red-60 */
+  /*
+   * 대비를 맞추기 위해 brand에서 나눈 이름(2단계 지시자 결정).
+   * brand-text: 바탕 위의 파란 글자. brand-on: brand 바탕 위의 글자와 아이콘.
+   */
+  --color-brand-text: #1447e6;
+  --color-brand-on: #ffffff;
 
-  /* 주 색 버튼의 글자와 누름 색. 라이트 값은 기존 text-white, hover:bg-gray-100 과 같다. */
-  --color-on-primary: #ffffff;
-  --color-primary-hover: #111111; /* --color-surface-accent-resting */
+  /* text-caption(글자 크기)과 이름이 겹치던 색을 나눈 이름 */
+  --color-muted: var(--color-text-sub);
+  --color-line-strong: var(--color-icon-soft); /* 입력 칸과 꺼진 상태의 테두리 */
 
-  /* 사진 위 어두운 지면(라이트박스, 시트 뒤 가림막, 재생 표시). 두 모드에서 같은 값을 쓴다. */
-  --color-scrim: #111111; /* --color-surface-accent-resting */
-  --color-scrim-hover: #383838; /* --color-gray-80 */
+  /* 사진 위의 어두운 바탕. 두 모드에서 값이 같다 */
+  --color-scrim: #0e0e0f;
+  --color-scrim-hover: #2f2f31;
   --color-on-scrim: #ffffff;
 
-  /* 카테고리 점 색: 위 토큰과 mobilekit _theme-settings.scss 테마 색에서 고른다. */
+  /* 카테고리 점과 지도 마커. 문서 03에 값이 없어 이전 값을 유지한다 */
   --color-cat-schedule: #0e4799;
-  --color-cat-transit: #592bca; /* mobilekit $colorInfo */
+  --color-cat-transit: #592bca;
   --color-cat-lodging: #085e22;
-  --color-cat-dining: #744701; /* hopper --color-calendar-average */
-  --color-cat-visit: #6c7c94; /* mobilekit $colorSecondary */
+  --color-cat-dining: #744701;
+  --color-cat-visit: #6c7c94;
   --color-cat-etc: #a1a1a2;
 
-  --font-sans: 'Inter Variable', system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  /*
+   * 글꼴. 라틴과 숫자 Inter(appetite-ui--docs-typography-72230d2a),
+   * 한글 Pretendard(007-designbookmark/site/nos-workspace), 일본어 Noto Sans JP(001-inspo/site/nike-com)
+   */
+  --font-sans:
+    'Inter Variable', 'Pretendard Variable', 'Noto Sans JP Variable', system-ui, sans-serif;
+  --font-mono: var(--font-sans);
 
-  /* 데스크톱 타이포그래피: 8.2 */
-  --text-h3: 32px;
-  --text-h3--line-height: 1.25;
-  --text-h3--font-weight: 800;
-  --text-h2: 20px;
-  --text-h2--line-height: 1.4;
-  --text-h2--font-weight: 700;
-  --text-base16: 16px;
-  --text-base16--line-height: 1.5;
+  /* 글자 크기와 굵기: appetite-ui--docs-typography-72230d2a */
+  --text-display: 48px;
+  --text-display--line-height: 52px;
+  --text-display--font-weight: 600;
+  --text-title-lg: 30px;
+  --text-title-lg--line-height: 36px;
+  --text-title-lg--font-weight: 600;
+  --text-title: 20px;
+  --text-title--line-height: 28px;
+  --text-title--font-weight: 600;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-sub: 14px;
+  --text-sub--line-height: 20px;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption--font-weight: 500;
 
-  /* 모바일 타이포그래피: 8.2, mobilekit _theme-settings.scss */
-  --text-display: 34px;
-  --text-display--line-height: 1.3;
-  --text-card: 24px;
-  --text-card--line-height: 1.3;
-  --text-head: 17px;
-  --text-head--line-height: 1.6;
-  --text-body: 15px;
-  --text-body--line-height: 1.55rem;
-  --text-body--letter-spacing: -0.015rem;
-  --text-sub: 13px;
-  --text-sub--line-height: 1.4;
-  --text-caption: 11px;
-  --text-caption--line-height: 1.5;
+  /* 간격과 둥글기: appetite-ui--docs-dimensions-76c32de8 */
+  --spacing: 4px;
+  --radius-cell: 8px;
+  --radius-input: 12px;
+  --radius-button: 16px;
+  --radius-card: 24px;
+  --radius-sheet: 32px;
+  --radius-pill: 9999px;
 
-  /* 모서리 반경: 카드 12, 인셋 시트 16, 모달 24, 알약 50, 입력·버튼 8 */
-  --radius-md: 8px;
-  --radius-card: 12px;
-  --radius-sheet: 16px;
-  --radius-modal: 24px;
-  --radius-pill: 50px;
+  --animate-rise: rise var(--duration-change) ease-out;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
 
   --container-page: 1124px;
-  --spacing: 4px;
+  --breakpoint-sm: 640px;
   --breakpoint-lg: 1024px;
 }
 
-/*
- * 다크 모드. src/app/theme.ts 와 index.html 이 data-theme 을 붙인다.
- * 값은 Raycast spec/design-system cssVariables 에서 가져온다(식별자 001-inspo/site/raycast-com).
- * 옅은 면(-tint)은 반투명 15% 값을 --color-bg 위에 겹친 불투명 값이다.
- */
+/* 어두운 화면. src/app/theme.ts 와 index.html 이 data-theme 을 붙인다. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --color-white: #07080a; /* --color-bg */
-  --color-gray-05: #101111; /* --color-bg-100 */
-  --color-gray-10: #18191a; /* --color-bg-200 */
-  --color-gray-20: #313133; /* --color-bg-300 */
-  --color-gray-80: #c2c7ca; /* --color-fg-200 */
-  --color-gray-100: #f4f4f6; /* --color-fg */
-  --color-line: #242728; /* --color-border */
-  --color-line-soft: #242728; /* --color-border, 테두리 변수가 하나뿐이다 */
-  --color-caption: #78787c; /* --color-fg-300 */
+  /* 색: appetite-ui--docs-colors-0d4fb420 */
+  --color-bg: #0e0e0f;
+  --color-bg-weak: #242427;
+  --color-bg-soft: #2f2f31;
+  --color-bg-raised: #242427;
+  --color-text: #ffffff;
+  --color-text-sub: #c7c7cc;
+  --color-icon-soft: #aeaeb2;
+  --color-line: #2f2f31;
+  --color-brand: #2b7fff;
+  --color-brand-weak: #132150;
+  --color-error: #ffa2a2;
+  --color-warning: #f54900;
+  --color-success: #16a34a;
+  --color-success-text: #86efac;
 
-  --color-primary: #57c1ff; /* --color-blue */
-  --color-primary-tint: #13242f; /* --color-blue-transparent */
-  --color-on-primary: #18191a; /* --color-button-fg, 주 색 위 흰 글자는 대비 2.00 */
-  --color-primary-hover: #f4f4f6; /* --color-fg, 라이트처럼 글자색 면으로 바뀐다 */
-  --color-ok: #59d499; /* --color-green */
-  --color-ok-tint: #13271f; /* --color-green-transparent */
-  --color-warn: #ffc533; /* --color-yellow */
-  --color-warn-tint: #2c2410; /* --color-yellow-transparent */
-  --color-danger: #ff6161; /* --color-red */
+  --color-brand-text: #60a5fa;
+  --color-brand-on: #0e0e0f;
 
-  --color-cat-schedule: #57c1ff; /* --color-blue */
-  --color-cat-transit: #7170ff; /* Linear --color-accent (001-inspo/site/linear-app) */
-  --color-cat-lodging: #59d499; /* --color-green */
-  --color-cat-dining: #ffc533; /* --color-yellow */
-  /* --color-cat-visit 은 라이트 값(#6c7c94)이 다크 바탕에서도 대비 4.72 라 그대로 둔다 */
-  --color-cat-etc: #78787c; /* --color-fg-300 */
+  --color-cat-schedule: #57c1ff;
+  --color-cat-transit: #7170ff;
+  --color-cat-lodging: #59d499;
+  --color-cat-dining: #ffc533;
+  --color-cat-etc: #78787c;
+
+  /* 떠 있는 요소는 그림자 대신 bg-raised로 구분한다 */
+  --shadow-card: 0 0 #0000;
+  --shadow-float: 0 0 0 1px var(--color-line);
 }
 
 :root {
-  --page-pad: 16px;
-  --bar-h: 56px;
+  /* 그림자는 떠 있는 요소에만 쓴다: appetite-ui--docs-effects-1c62b010 */
+  --shadow-card: 0 1px 2px rgb(14 14 15 / 0.05);
+  --shadow-float: 0 8px 24px rgb(14 14 15 / 0.16);
+
+  /* 움직임: appetite-ui--docs-motion-9a58d1be */
+  --duration-press: 120ms;
+  --duration-change: 200ms;
+  --duration-screen: 320ms;
+
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --page-pad: 16px;
+  --bar-h: 56px; /* 위쪽 막대 */
+  --rail-w: 0px; /* 왼쪽 메뉴 */
+  /* 아래 막대 340x62: appetite-ui--docs-navigation-f0f3403f */
+  --nav-w: 340px;
+  --nav-h: 62px;
+  /* 화면 아래에 떠 있는 요소(기록 버튼, 알림 막대)가 비켜야 하는 높이 */
+  --float-bottom: calc(var(--nav-h) + 32px + var(--safe-bottom));
+}
+
+@media (min-width: 640px) {
+  :root {
+    --rail-w: 72px;
+    --float-bottom: calc(24px + var(--safe-bottom));
+  }
 }
 
 @media (min-width: 1024px) {
   :root {
-    --page-pad: 32px; /* --spacing-container-padding: 2rem */
+    --page-pad: 32px;
+    --rail-w: 88px;
+    --bar-h: 80px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-press: 0ms;
+    --duration-change: 0ms;
+    --duration-screen: 0ms;
   }
 }

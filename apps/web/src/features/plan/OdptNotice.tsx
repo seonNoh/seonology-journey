@@ -7,14 +7,14 @@ export function OdptNotice({ card }: { card: PlanCard }) {
   const { t } = useTranslation()
   return (
     <div
-      className="rounded-md border-l-2 border-warn bg-warn-tint px-3 py-2 text-caption text-gray-100"
+      className="rounded-input border-l-2 border-warning bg-bg-weak px-3 py-2 text-caption text-text"
       data-testid="odpt-notice"
     >
       <p>
         {t('odpt.source')} · {t('odpt.generatedAt')}{' '}
         <span className="font-mono">{formatDateTime(card.updated_at, card.timezone)}</span>
       </p>
-      <p className="mt-0.5 text-gray-80">{t('odpt.disclaimer')}</p>
+      <p className="mt-0.5 text-muted">{t('odpt.disclaimer')}</p>
     </div>
   )
 }

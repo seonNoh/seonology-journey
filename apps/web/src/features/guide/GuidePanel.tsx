@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { navigateOutline } from 'ionicons/icons'
 import { useCardVouchers, useHereContext, useTripMutations } from '@/api/hooks'
 import type { PlanCard, Trip } from '@/api/types'
 import { Badge, Button, Toggle } from '@/components/ui'
@@ -82,16 +81,16 @@ export function GuidePanel({ trip, cards, room, onPosition }: Props) {
   return (
     <section
       aria-label={t('guide.title')}
-      className="flex flex-col gap-3 rounded-card border border-line-soft bg-white p-4"
+      className="flex flex-col gap-3 rounded-card border border-line bg-bg-raised p-4"
       data-testid="guide-panel"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-head font-medium lg:text-h2">
-          <Icon src={navigateOutline} className="text-[22px] text-primary" />
+        <h2 className="flex items-center gap-2 text-title font-medium">
+          <Icon name="navigation" size={20} className="text-brand-text" />
           {t('guide.title')}
         </h2>
         <div className="flex items-center gap-2">
-          <span className="text-caption text-gray-80">{t('guide.share')}</span>
+          <span className="text-caption text-muted">{t('guide.share')}</span>
           <Toggle
             checked={deviceShare}
             onChange={toggleShare}
@@ -105,7 +104,7 @@ export function GuidePanel({ trip, cards, room, onPosition }: Props) {
         <div
           key={a.id}
           role="alert"
-          className="flex items-start justify-between gap-2 rounded-md bg-warn-tint px-3 py-2 text-sub text-gray-100"
+          className="flex items-start justify-between gap-2 rounded-input bg-bg-weak px-3 py-2 text-sub text-text"
           data-testid="guide-alert"
         >
           <span>
@@ -130,59 +129,62 @@ export function GuidePanel({ trip, cards, room, onPosition }: Props) {
       ))}
 
       {!ongoing ? (
-        <p className="text-sub text-gray-80" data-testid="guide-inactive">
+        <p className="text-sub text-muted" data-testid="guide-inactive">
           {t('guide.onlyOngoing')}
         </p>
       ) : error ? (
-        <p className="text-sub text-gray-80" data-testid="guide-geo-error">
+        <p className="text-sub text-muted" data-testid="guide-geo-error">
           {t(`guide.geo.${error}`)}
         </p>
       ) : !pos ? (
-        <p className="text-sub text-gray-80">{t('guide.locating')}</p>
+        <p className="text-sub text-muted">{t('guide.locating')}</p>
       ) : (
         <>
           {next ? (
-            <div className="rounded-md bg-primary-tint p-3" data-testid="guide-next">
-              <p className="text-caption font-medium text-primary">{t('guide.nextDeparture')}</p>
+            <div className="rounded-input bg-brand-weak p-3" data-testid="guide-next">
+              <p className="text-caption font-medium text-brand-text">{t('guide.nextDeparture')}</p>
               <p className="text-body font-medium">{next.card.title}</p>
               <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <span className="font-mono text-h2 text-primary" data-testid="guide-countdown">
+                <span
+                  className="font-mono text-title text-brand-text"
+                  data-testid="guide-countdown"
+                >
                   {leaveMs > 0 ? formatCountdown(leaveMs) : t('guide.leaveNow')}
                 </span>
-                <span className="text-sub text-gray-80">
+                <span className="text-sub text-muted">
                   {t('guide.leaveAt')}{' '}
                   <span className="font-mono">{formatTime(next.leave_at, next.card.timezone)}</span>
                 </span>
                 {platform ? (
-                  <span className="text-sub text-gray-80">
+                  <span className="text-sub text-muted">
                     {t('guide.platform')}{' '}
-                    <span className="font-mono font-medium text-gray-100">{platform}</span>
+                    <span className="font-mono font-medium text-text">{platform}</span>
                   </span>
                 ) : null}
               </div>
             </div>
           ) : (
-            <p className="text-sub text-gray-80">{t('guide.noNext')}</p>
+            <p className="text-sub text-muted">{t('guide.noNext')}</p>
           )}
 
           <div>
-            <p className="mb-1 text-sub font-medium text-gray-80">{t('guide.nearby')}</p>
+            <p className="mb-1 text-sub font-medium text-muted">{t('guide.nearby')}</p>
             {here.data?.nearby_cards.length ? (
               <ul className="flex flex-col gap-1" data-testid="guide-nearby">
                 {here.data.nearby_cards.map((n) => (
                   <li
                     key={n.card.id}
-                    className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sub"
+                    className="flex items-center justify-between gap-2 rounded-input border border-line px-3 py-2 text-sub"
                   >
                     <span className="truncate font-medium">{n.card.title}</span>
-                    <span className="font-mono text-caption text-gray-80">
+                    <span className="font-mono text-caption text-muted">
                       {formatDistance(n.distance_m)}
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sub text-gray-80">{t('guide.noNearby')}</p>
+              <p className="text-sub text-muted">{t('guide.noNearby')}</p>
             )}
           </div>
         </>
@@ -190,7 +192,7 @@ export function GuidePanel({ trip, cards, room, onPosition }: Props) {
 
       {briefingCard ? (
         <div className="flex flex-col gap-2 border-t border-line pt-3" data-testid="guide-briefing">
-          <p className="text-sub font-medium text-gray-80">{t('guide.briefing')}</p>
+          <p className="text-sub font-medium text-muted">{t('guide.briefing')}</p>
           <p className="text-body font-medium">
             {briefingCard.place_name_local ?? briefingCard.place_name ?? briefingCard.title}
           </p>
@@ -215,7 +217,7 @@ export function GuidePanel({ trip, cards, room, onPosition }: Props) {
                 href={v.original_url ?? v.thumb_lg_url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-8 items-center rounded-md bg-gray-05 px-3 text-sub font-medium hover:bg-gray-10"
+                className="inline-flex min-h-8 items-center rounded-input bg-bg-weak px-3 text-sub font-medium hover:bg-bg-soft"
               >
                 {t('voucher.original')}
               </a>
@@ -231,13 +233,13 @@ export function GuidePanel({ trip, cards, room, onPosition }: Props) {
         >
           <Badge tone={room.partner.online ? 'ok' : 'neutral'}>{room.partner.username}</Badge>
           {partnerLoc ? (
-            <span className="font-mono text-caption text-gray-80">
+            <span className="font-mono text-caption text-muted">
               {partnerLoc.lat.toFixed(4)}, {partnerLoc.lng.toFixed(4)} ·{' '}
               {formatTime(partnerLoc.recorded_at, trip.timezone)}
               {typeof partnerLoc.battery_pct === 'number' ? ` · ${partnerLoc.battery_pct}%` : ''}
             </span>
           ) : (
-            <span className="text-caption text-gray-80">{t('guide.partnerNoLocation')}</span>
+            <span className="text-caption text-muted">{t('guide.partnerNoLocation')}</span>
           )}
         </p>
       ) : null}

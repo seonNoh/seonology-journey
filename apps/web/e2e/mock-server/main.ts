@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
-import { apiStats, handleApi, imageSize, resetApi, VAPID_PUBLIC_KEY } from './api'
+import { apiStats, handleApi, resetApi, VAPID_PUBLIC_KEY } from './api'
+import { expireCursors, recordChange, resetChanges } from './changes'
+import { imageSize } from './image'
 import { control, handleOidc, oidcStats, resetOidc } from './oidc'
 import { PALETTES, scenePng, sha256Hex } from './png'
 import { Spec } from './spec'
@@ -78,6 +80,7 @@ const server = createServer(async (req, res) => {
       seed()
       resetOidc()
       resetApi()
+      resetChanges()
       resetWs()
       return send(res, 200, { ok: true })
     }
@@ -133,6 +136,7 @@ const server = createServer(async (req, res) => {
       c.version += 1
       c.updated_by = 'kkogu'
       c.updated_at = nowIso()
+      recordChange('plan_card', c.id)
       cardChanged(c.trip_id, 'updated', c, 'kkogu')
       return send(res, 200, c)
     }
@@ -143,6 +147,10 @@ const server = createServer(async (req, res) => {
       c.version += 1
       return send(res, 200, { version: c.version })
     }
+
+    // 모든 동기화 커서를 만료시킨다. 다음 /sync/changes는 410 CURSOR_EXPIRED이다
+    if (url.pathname === '/__mock/sync-expire' && req.method === 'POST')
+      return send(res, 200, { seq: expireCursors() })
 
     if (url.pathname === '/__mock/ws-close' && req.method === 'POST') {
       const b = JSON.parse((await readBody(req)).toString('utf8') || '{}')

@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { searchOutline } from 'ionicons/icons'
 import {
   useCards,
   useHighlights,
@@ -16,14 +15,19 @@ import { Icon } from '@/components/Icon'
 import { HeaderPortal } from '@/components/HeaderSlots'
 import { LazyMap, type MapMarker } from '@/components/LazyMap'
 import { PresenceDots } from '@/components/PresenceDots'
+import { Chip } from '@/components/Chip'
 import { useUpload } from '@/features/media/UploadProvider'
 import { Lightbox } from '@/features/media/Lightbox'
 import { PhotoGrid } from '@/features/media/PhotoGrid'
+import { useDeletedIds } from '@/features/trips/deferredDelete'
+import { TripNav } from '@/features/trips/TripNav'
 import { monthDay, weekdayShort } from '@/lib/format'
 import { COLOR_PRIMARY } from '@/lib/cardMeta'
 
 type Axis = 'day' | 'place' | 'theme' | 'best'
 const AXES: Axis[] = ['day', 'place', 'theme', 'best']
+type MediaType = 'photo' | 'video'
+const TYPES: MediaType[] = ['photo', 'video']
 /** 설계서 6.6 AI 테마: 음식·풍경·인물·숙소 */
 const THEMES: { key: string; scene: Scene }[] = [
   { key: 'food', scene: 'food' },
@@ -52,12 +56,14 @@ function groupBy(
   return [...map.keys()].sort(order).map((k) => ({ key: k, title: titleOf(k), items: map.get(k)! }))
 }
 
+/** 사진. `/gallery`는 모든 여행, `/trips/:tripId/gallery`는 그 여행의 사진과 동영상이다 */
 export function GalleryPage() {
   const { t, i18n } = useTranslation()
   const { tripId } = useParams()
   const [sp, setSp] = useSearchParams()
   const axis = (AXES.includes(sp.get('axis') as Axis) ? sp.get('axis') : 'day') as Axis
   const theme = sp.get('theme') ?? 'all'
+  const type = TYPES.find((x) => x === sp.get('type'))
   const favoriteOnly = sp.get('fav') === '1'
   const committedQ = sp.get('q') ?? ''
   const [q, setQ] = useState(committedQ)
@@ -72,26 +78,28 @@ export function GalleryPage() {
   const tz = trip.data?.trip.timezone ?? 'Asia/Tokyo'
 
   const filters = useMemo<MediaFilters>(() => {
-    // 사진과 동영상을 함께 보인다. 예약 바우처는 아래에서 걸러낸다
-    const f: MediaFilters = { tripId }
+    // 종류를 고르지 않으면 사진과 동영상을 함께 보인다. 예약 바우처는 아래에서 걸러낸다
+    const f: MediaFilters = { tripId, mediaType: type }
     if (committedQ) f.q = committedQ
     if (axis === 'theme' && theme !== 'all') f.scene = THEMES.find((x) => x.key === theme)?.scene
-    if (axis === 'best') {
-      f.collapseBursts = true
-      if (favoriteOnly) f.favorite = true
-    }
+    if (axis === 'best') f.collapseBursts = true
+    if (favoriteOnly) f.favorite = true
     return f
-  }, [tripId, committedQ, axis, theme, favoriteOnly])
+  }, [tripId, type, committedQ, axis, theme, favoriteOnly])
 
+  const deleted = useDeletedIds()
   const media = useMediaInfinite(filters)
   const items = useMemo(
-    () => media.data?.pages.flatMap((p) => p.items).filter((m) => m.media_type !== 'voucher') ?? [],
-    [media.data],
+    () =>
+      media.data?.pages
+        .flatMap((p) => p.items)
+        .filter((m) => m.media_type !== 'voucher' && !deleted.has(m.id)) ?? [],
+    [media.data, deleted],
   )
   const highlightsQ = useHighlights(axis === 'best' ? tripId : undefined)
   const highlights = useMemo(
-    () => (highlightsQ.data ?? []).filter((m) => m.media_type !== 'voucher'),
-    [highlightsQ.data],
+    () => (highlightsQ.data ?? []).filter((m) => m.media_type !== 'voucher' && !deleted.has(m.id)),
+    [highlightsQ.data, deleted],
   )
   const showHighlights = axis === 'best' && !committedQ && highlights.length > 0
 
@@ -161,15 +169,16 @@ export function GalleryPage() {
 
   return (
     <div className="mx-auto max-w-page px-4 lg:px-8">
-      <HeaderPortal slot="title">{trip.data?.trip.title ?? t('nav.gallery')}</HeaderPortal>
+      <HeaderPortal slot="title">{trip.data?.trip.title ?? t('nav.photos')}</HeaderPortal>
       <HeaderPortal slot="right">
         <PresenceDots />
       </HeaderPortal>
 
-      <div className="pt-6 lg:pt-9">
-        <h1 className="mb-4 hidden text-h3 lg:block" data-testid="gallery-title">
-          {trip.data?.trip.title ?? t('nav.gallery')}
-        </h1>
+      <h1 className="hidden truncate pb-4 pt-8 text-title-lg lg:block" data-testid="gallery-title">
+        {trip.data?.trip.title ?? t('nav.photos')}
+      </h1>
+      {tripId ? <TripNav tripId={tripId} className="-mx-4 lg:mx-0" /> : null}
+      <div className="pt-4">
         <div className="flex flex-col gap-3 border-b border-line pb-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="scroll-x flex gap-1" role="tablist" aria-label={t('gallery.axes')}>
             {AXES.map((a) => (
@@ -206,9 +215,33 @@ export function GalleryPage() {
               aria-label={t('common.search')}
               data-testid="gallery-search-run"
             >
-              <Icon src={searchOutline} className="text-[22px]" />
+              <Icon name="search" size={20} />
             </Button>
           </form>
+        </div>
+
+        <div className="scroll-x flex gap-2 pt-2" role="group" aria-label={t('gallery.type.label')}>
+          <Chip selected={!type} onClick={() => setParam('type', null)} data-testid="type-all">
+            {t('gallery.type.all')}
+          </Chip>
+          {TYPES.map((x) => (
+            <Chip
+              key={x}
+              selected={type === x}
+              onClick={() => setParam('type', x)}
+              data-testid={`type-${x}`}
+            >
+              {t(`gallery.type.${x}`)}
+            </Chip>
+          ))}
+          <Chip
+            selected={favoriteOnly}
+            icon="heart"
+            onClick={() => setParam('fav', favoriteOnly ? null : '1')}
+            data-testid="fav-only"
+          >
+            {t('gallery.favoriteOnly')}
+          </Chip>
         </div>
 
         {axis === 'theme' ? (
@@ -228,35 +261,22 @@ export function GalleryPage() {
             ))}
           </div>
         ) : null}
-        {axis === 'best' ? (
-          <div className="flex gap-1 py-3">
-            <Pill
-              active={favoriteOnly}
-              onClick={() => setParam('fav', favoriteOnly ? null : '1')}
-              data-testid="fav-only"
-            >
-              {t('gallery.favoriteOnly')}
-            </Pill>
-          </div>
-        ) : null}
 
         {axis === 'place' && placeMarkers.length > 0 ? (
           <LazyMap
             markers={placeMarkers}
-            className="my-4 h-[240px] w-full overflow-hidden rounded-card border border-line-soft"
+            className="my-4 h-[240px] w-full overflow-hidden rounded-card border border-line"
             ariaLabel={t('map.label')}
             fallbackText={t('map.unavailable')}
           />
         ) : null}
       </div>
 
-      <div className="py-6 lg:py-9">
+      <div className="py-4">
         {showHighlights ? (
-          <section className="mb-9" data-testid="highlights">
-            <h2 className="border-t border-line pt-4 text-body lg:text-base16">
-              {t('gallery.highlights')}
-            </h2>
-            <p className="mt-1 mb-6 text-sub text-gray-80">{t('gallery.highlightsHint')}</p>
+          <section className="mb-6" data-testid="highlights">
+            <h2 className="text-title">{t('gallery.highlights')}</h2>
+            <p className="mb-3 text-sub text-muted">{t('gallery.highlightsHint')}</p>
             <PhotoGrid
               items={highlights}
               tz={tz}
@@ -271,11 +291,11 @@ export function GalleryPage() {
           </section>
         ) : null}
         {media.isLoading ? (
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-busy>
-            <Skeleton className="h-48" />
-            <Skeleton className="h-48" />
-            <Skeleton className="h-48" />
-            <Skeleton className="h-48" />
+          <div className="grid grid-cols-3 gap-0.5 sm:grid-cols-4 lg:grid-cols-6" aria-busy>
+            <Skeleton className="aspect-square" />
+            <Skeleton className="aspect-square" />
+            <Skeleton className="aspect-square" />
+            <Skeleton className="aspect-square" />
           </div>
         ) : media.error ? (
           <ErrorNotice
@@ -288,7 +308,7 @@ export function GalleryPage() {
             title={committedQ ? t('gallery.noResults') : t('gallery.empty')}
             body={committedQ ? undefined : t('gallery.emptyBody')}
             action={
-              tripId && !committedQ ? (
+              !committedQ ? (
                 <Button variant="primary" onClick={openPicker}>
                   {t('upload.button')}
                 </Button>
@@ -296,14 +316,10 @@ export function GalleryPage() {
             }
           />
         ) : (
-          <div className="flex flex-col gap-9">
+          <div className="flex flex-col gap-6">
             {groups.map((g) => (
               <section key={g.key} data-testid="photo-group">
-                {g.title ? (
-                  <h2 className="mb-6 border-t border-line pt-4 text-body lg:text-base16">
-                    {g.title}
-                  </h2>
-                ) : null}
+                {g.title ? <h2 className="mb-2 text-body font-semibold">{g.title}</h2> : null}
                 <PhotoGrid
                   items={g.items}
                   tz={tz}

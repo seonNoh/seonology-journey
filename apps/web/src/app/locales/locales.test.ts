@@ -1,8 +1,10 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ja } from './ja'
 import { ko } from './ko'
+import { first } from './ko/first'
+import { LABELS } from '@/components/labels'
 
 function flatten(o: Record<string, unknown>, prefix = ''): string[] {
   return Object.entries(o).flatMap(([k, v]) =>
@@ -36,6 +38,64 @@ describe('locales', () => {
     for (const l of [ko, ja]) for (const k of flatten(l)) expect(get(l, k), k).toMatch(/\S/)
   })
 
+  it('일본어 문구에 한글이 없다. 언어 이름 「한국어」만 예외이다', () => {
+    const hangul = flatten(ja).filter((k) =>
+      /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/.test(String(get(ja, k))),
+    )
+    expect(hangul).toEqual(['settings.languages.ko'])
+    expect(ja.settings.languages.ko).toBe('한국어')
+  })
+
+  it('첫 화면에 함께 들어가는 코드는 첫 화면 문구만 쓴다', () => {
+    // App.tsx에서 정적으로 이어지는 파일을 따라간다. import()로 받는 화면은 문구를 모두 받은 뒤에 그린다
+    const seen = new Set<string>()
+    const visit = (file: string) => {
+      if (seen.has(file)) return
+      seen.add(file)
+      const text = readFileSync(file, 'utf8')
+      for (const [, spec] of text.matchAll(
+        /^(?:import|export)\s(?!type\b)[^'"]*?from '([@.][^']+)'/gm,
+      )) {
+        const base = spec.startsWith('@/') ? join(SRC, spec.slice(2)) : resolve(file, '..', spec)
+        const found = [`${base}.ts`, `${base}.tsx`].find((p) => existsSync(p))
+        if (found) visit(found)
+      }
+    }
+    visit(join(SRC, 'App.tsx'))
+    expect([...seen].some((f) => f.endsWith('TodayPage.tsx'))).toBe(true)
+    for (const later of ['SettingsPage.tsx', 'UploadTripSheet.tsx', 'upload.ts', 'moreIcons.ts'])
+      expect(
+        [...seen].filter((f) => f.endsWith(`/${later}`)),
+        later,
+      ).toEqual([])
+    const missing: string[] = []
+    for (const file of seen)
+      for (const m of readFileSync(file, 'utf8').matchAll(
+        /\b(?:t|label)\(\s*[`']([a-zA-Z0-9_.]+)/g,
+      ))
+        if (get(first, m[1].replace(/\.$/, '')) === undefined)
+          missing.push(`${file.replace(SRC, '')}: ${m[1]}`)
+    expect(missing).toEqual([])
+  })
+
+  it('영역 파일끼리 같은 묶음을 정의하지 않는다', () => {
+    for (const lang of ['ko', 'ja']) {
+      const dir = join(import.meta.dirname, lang)
+      const files = readdirSync(dir).filter((n) => !['index.ts', 'first.ts', 'rest.ts'].includes(n))
+      const groups = files.flatMap((n) =>
+        [...readFileSync(join(dir, n), 'utf8').matchAll(/^ {2}(\w+): \{$/gm)].map((m) => m[1]),
+      )
+      expect(new Set(groups).size, lang).toBe(groups.length)
+      // 조합 파일에 빠진 영역이 있으면 개수가 달라진다
+      expect(groups.sort(), lang).toEqual(Object.keys(lang === 'ko' ? ko : ja).sort())
+    }
+  })
+
+  it('공통 부품의 기본 문구와 같다', () => {
+    for (const [k, v] of Object.entries(LABELS.ko)) expect(get(ko, k), k).toBe(v)
+    for (const [k, v] of Object.entries(LABELS.ja)) expect(get(ja, k), k).toBe(v)
+  })
+
   it('보간 변수가 두 언어에서 같다', () => {
     const vars = (s: string) => [...s.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).sort()
     for (const k of flatten(ko))
@@ -46,7 +106,8 @@ describe('locales', () => {
     const missing: string[] = []
     for (const file of walk(SRC)) {
       const text = readFileSync(file, 'utf8')
-      for (const m of text.matchAll(/\bt\(\s*'([a-zA-Z0-9_.]+)'/g))
+      // 부품의 기본 문구를 쓰는 label('…')도 함께 본다
+      for (const m of text.matchAll(/\b(?:t|label)\(\s*'([a-zA-Z0-9_.]+)'/g))
         if (get(ko, m[1]!) === undefined) missing.push(`${file.replace(SRC, '')}: ${m[1]}`)
     }
     expect(missing).toEqual([])
@@ -82,8 +143,21 @@ describe('locales', () => {
       'gallery.axis': ['day', 'place', 'theme', 'best'],
       'gallery.theme': ['all', 'food', 'scenery', 'portrait', 'lodging'],
       'guide.geo': ['denied', 'unavailable', 'unsupported'],
-      'upload.state': ['queued', 'hash', 'presign', 'put', 'confirm', 'done', 'duplicate', 'error'],
-      'error.conflict': ['card', 'trip', 'day', 'media', 'expense', 'checklist'],
+      'upload.state': [
+        'queued',
+        'hash',
+        'poster',
+        'presign',
+        'put',
+        'confirm',
+        'done',
+        'duplicate',
+        'error',
+      ],
+      'error.conflict': ['card', 'trip', 'day', 'media', 'expense', 'checklist', 'settings'],
+      'settings.notificationsKind': ['departure', 'nearby'],
+      'settings.themes': ['system', 'light', 'dark'],
+      'trip.tabs': ['label', 'plan', 'ledger', 'checklist', 'photos'],
       error: [
         'VERSION_CONFLICT',
         'UNAUTHORIZED',
@@ -93,6 +167,10 @@ describe('locales', () => {
         'PROVIDER_UNAVAILABLE',
         'RATE_LIMITED',
         'INTERNAL',
+        'NETWORK',
+        'CURSOR_EXPIRED',
+        'IDEMPOTENCY_MISMATCH',
+        'NOT_IMPLEMENTED',
       ],
     }
     const missing: string[] = []

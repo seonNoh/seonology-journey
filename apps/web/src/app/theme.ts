@@ -39,7 +39,7 @@ function apply() {
   const root = document.documentElement
   root.dataset.theme = scheme
   // 브라우저 주소창 색도 지면 색에 맞춘다
-  const surface = getComputedStyle(root).getPropertyValue('--color-white').trim()
+  const surface = getComputedStyle(root).getPropertyValue('--color-bg').trim()
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', surface || '#ffffff')
   listeners.forEach((l) => l())
 }

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { stubPushSubscription } from './push-helpers'
 import {
+  APP,
   expectContractClean,
   login,
   MOCK,
@@ -8,6 +9,7 @@ import {
   mockIds,
   mockStats,
   ongoingTripId,
+  openTrips,
   resetMock,
   shot,
 } from './helpers'
@@ -115,7 +117,7 @@ test('Web Push: 권한은 버튼을 눌렀을 때만 묻고, 등록·접속 연�
   context,
   request,
 }, info) => {
-  await context.grantPermissions(['notifications'], { origin: 'http://localhost:4173' })
+  await context.grantPermissions(['notifications'], { origin: APP })
   await stubPushSubscription(page)
   await login(page)
   const id = await ongoingTripId(request)
@@ -171,7 +173,7 @@ test('Web Push: 권한은 버튼을 눌렀을 때만 묻고, 등록·접속 연�
     const reg = await navigator.serviceWorker.getRegistration('/sw.js')
     return reg?.scope ?? null
   })
-  expect(sw).toBe('http://localhost:4173/')
+  expect(sw).toBe(`${APP}/`)
 
   // WebSocket 접속에 기기 ID를 싣는다(서버가 접속 중인 기기에는 푸시를 보내지 않는다)
   await page.goto(`/trips/${id}`)
@@ -292,6 +294,8 @@ test('Refresh Token 회전: 만료가 가까운 때 요청이 몰려도 갱신�
 }) => {
   await mockConfig(request, { accessTtlSec: 32 })
   await login(page, 'x509')
+  await openTrips(page)
+  await expect(page.getByTestId('trip-card').first()).toBeVisible()
   const base = (await mockStats(request)).oidc.grants.refresh_token
   await page.waitForTimeout(3000) // 유효 시간이 30초 아래로 내려간 뒤
   // 여정 화면은 여러 조회와 WebSocket 접속을 동시에 시작한다
@@ -307,6 +311,7 @@ test('Refresh Token 회전: 만료가 가까운 때 요청이 몰려도 갱신�
 
 test('새 여정: 기타 국가를 고르면 시간대를 직접 입력한다', async ({ page, request }) => {
   await login(page)
+  await openTrips(page)
   await page.getByTestId('new-trip').click()
   await page.getByTestId('t-title').fill('파리 여행')
   await page.getByTestId('t-start').fill('2027-05-01')

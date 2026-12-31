@@ -47,6 +47,18 @@ export type MediaUpdatedData = S['MediaUpdatedData']
 export type ContextAlertData = S['ContextAlertData']
 export type Username = S['Username']
 export type Coordinates = S['Coordinates']
+export type SyncEntity = S['SyncEntity']
+export type SyncChange = S['SyncChange']
+export type SyncPage = S['SyncPage']
+export type UserSettings = S['UserSettings']
+export type UserSettingsPatch = S['UserSettingsPatch']
+export type Notification = S['Notification']
+
+/** `/ws/v1/sync`가 보내는 신호. OpenAPI에 정의가 없어 서버(`sync_hub.go`)의 형식을 옮겼다 */
+export interface SyncWsMessage {
+  type: 'sync.changed'
+  data: { seq: number }
+}
 
 export type TransitDetails = S['TransitDetails']
 export type LodgingDetails = S['LodgingDetails']

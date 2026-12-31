@@ -56,8 +56,21 @@ export function useTripRoom(tripId: string | undefined): RoomState {
       }
     }
 
-    const connect = async (refresh = false) => {
-      const token = await getAccessToken(refresh)
+    const connectLater = (refresh = false) => {
+      const delay = Math.min(1000 * 2 ** attempt++, MAX_BACKOFF_MS)
+      timer = window.setTimeout(() => void connect(refresh), delay)
+    }
+
+    const connect = async (refresh = false): Promise<void> => {
+      let token: string | undefined
+      try {
+        token = await getAccessToken(refresh)
+      } catch {
+        // 네트워크 오류로 토큰을 갱신하지 못했다. 로그인은 유지되므로 나중에 다시 연결한다
+        if (!disposed) connectLater(refresh)
+        return
+      }
+      // 토큰이 없으면 로그아웃된 상태이다
       if (disposed || !token) return
       // 이 기기의 푸시 등록 ID를 알리면 서버가 접속 중인 기기에는 푸시를 보내지 않는다
       const deviceId = storedDeviceId()
@@ -86,8 +99,7 @@ export function useTripRoom(tripId: string | undefined): RoomState {
           void connect(true)
           return
         }
-        const delay = Math.min(1000 * 2 ** attempt++, MAX_BACKOFF_MS)
-        timer = window.setTimeout(connect, delay)
+        connectLater()
       }
       ws.onerror = () => ws.close()
     }

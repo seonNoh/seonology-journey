@@ -15,14 +15,14 @@ export function LazyMap(props: MapProps) {
   const className = props.className ?? ''
   if (env.mapProvider === 'mock')
     return (
-      <Suspense fallback={<div className={`bg-gray-05 ${className}`} aria-hidden />}>
+      <Suspense fallback={<div className={`bg-bg-weak ${className}`} aria-hidden />}>
         <MockMap {...props} />
       </Suspense>
     )
   if (!env.googleMapsApiKey)
     return (
       <div
-        className={`flex items-center justify-center bg-gray-05 p-6 text-center text-sub text-gray-80 ${className}`}
+        className={`flex items-center justify-center bg-bg-weak p-6 text-center text-sub text-muted ${className}`}
         role="img"
         aria-label={props.ariaLabel}
         data-testid="map-unavailable"
@@ -31,7 +31,7 @@ export function LazyMap(props: MapProps) {
       </div>
     )
   return (
-    <Suspense fallback={<div className={`bg-gray-05 ${className}`} aria-hidden />}>
+    <Suspense fallback={<div className={`bg-bg-weak ${className}`} aria-hidden />}>
       <GoogleMapView {...props} />
     </Suspense>
   )

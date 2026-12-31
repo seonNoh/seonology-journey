@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import {
@@ -16,7 +16,6 @@ import {
   type DragStartEvent,
   type Modifier,
 } from '@dnd-kit/core'
-import { add as addIcon, createOutline } from 'ionicons/icons'
 import { useCardMutations, useCards, useFailedJobs } from '@/api/hooks'
 import type { CardCategory, PlanCard } from '@/api/types'
 import { Badge, Button, EmptyState, ErrorNotice, Pill, Skeleton } from '@/components/ui'
@@ -24,8 +23,9 @@ import { Icon } from '@/components/Icon'
 import { HeaderPortal } from '@/components/HeaderSlots'
 import { PresenceDots } from '@/components/PresenceDots'
 import { useToast } from '@/components/Toast'
+import { TwoPane } from '@/components/TwoPane'
 import { useErrorReporter } from '@/hooks/useErrorReporter'
-import { useIsDesktop } from '@/hooks/useMediaQuery'
+import { useIsDesktop, useMediaQuery } from '@/hooks/useMediaQuery'
 import { filterCards, countByDay, nextSortOrder, type DaySelection } from '@/lib/planModel'
 import { formatPeriod } from '@/lib/format'
 import { useTripCtx } from '@/features/realtime/TripContext'
@@ -35,6 +35,7 @@ import { TripSheet } from '@/features/home/TripSheet'
 import { AddMenu, type AddChoice } from '@/features/plan/AddMenu'
 import { CardGhost } from '@/features/plan/CardTile'
 import { CardSheet } from '@/features/plan/CardSheet'
+import { CardViewPanel, CardViewSheet } from '@/features/plan/CardView'
 import { CategoryBar } from '@/features/plan/CategoryBar'
 import { CategoryBoard } from '@/features/plan/CategoryBoard'
 import { DayEditSheet } from '@/features/plan/DayEditSheet'
@@ -43,13 +44,15 @@ import { LodgingSearchSheet } from '@/features/plan/LodgingSearchSheet'
 import { PlanMap } from '@/features/plan/PlanMap'
 import { Timeline } from '@/features/plan/Timeline'
 import { TransitSearchSheet } from '@/features/plan/TransitSearchSheet'
+import { useDeletedIds } from '@/features/trips/deferredDelete'
+import { TripNav } from '@/features/trips/TripNav'
 
 type View = 'board' | 'timeline'
 
 type SheetState =
   | { kind: 'none' }
   | { kind: 'menu' }
-  | { kind: 'card'; card?: PlanCard; category?: CardCategory; dayId?: string }
+  | { kind: 'card'; card?: PlanCard; category?: CardCategory; dayId?: string; voucher?: boolean }
   | { kind: 'transit' }
   | { kind: 'lodging' }
   | { kind: 'trip' }
@@ -91,10 +94,16 @@ export function PlanPage() {
   const report = useErrorReporter()
   const { trip, days, tripId, room } = useTripCtx()
   const cardsQ = useCards(tripId)
-  const cards = useMemo(() => cardsQ.data ?? [], [cardsQ.data])
+  const deleted = useDeletedIds()
+  const cards = useMemo(
+    () => (cardsQ.data ?? []).filter((c) => !deleted.has(c.id)),
+    [cardsQ.data, deleted],
+  )
   const { reorder } = useCardMutations(tripId)
   const failedJobs = useFailedJobs(tripId)
   const isDesktop = useIsDesktop()
+  /** 목록과 지도를 함께 보이는 폭 */
+  const wide = useMediaQuery('(min-width: 640px)')
   const [sp, setSp] = useSearchParams()
   const day: DaySelection = sp.get('day') ?? 'all'
   const cat = (sp.get('cat') ?? 'all') as CardCategory | 'all'
@@ -102,6 +111,11 @@ export function PlanPage() {
   const [sheet, setSheet] = useState<SheetState>({ kind: 'none' })
   const [dragging, setDragging] = useState<PlanCard | null>(null)
   const [me, setMe] = useState<Position | null>(null)
+  const cardParam = sp.get('card')
+  /** 보고 있는 카드. 두 칸 화면에서는 주소의 `card`에도 남긴다 */
+  const [openId, setOpenId] = useState(cardParam)
+  /** 지도를 옮길 카드. 지도에서 고른 핀은 이미 보이므로 옮기지 않는다 */
+  const [focusId, setFocusId] = useState(cardParam ?? undefined)
   const close = () => setSheet({ kind: 'none' })
 
   const setParam = (k: string, v: string, def: string) =>
@@ -114,6 +128,34 @@ export function PlanPage() {
       },
       { replace: true },
     )
+
+  // 좁은 화면의 시트는 방문 기록을 쌓는다. 주소에 카드가 남아 있으면 뒤로 가기로 다시 열리므로 지운다.
+  // 접거나 펼쳐 폭이 바뀌어도 보고 있던 카드는 유지한다
+  useEffect(() => {
+    if (cardParam && cardParam !== openId) setOpenId(cardParam)
+    if (!wide && cardParam) setParam('card', '', '')
+    if (wide && !cardParam && openId) setParam('card', openId, '')
+  }, [cardParam, wide]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openCard = cards.find((c) => c.id === openId)
+  const viewCard = (card: PlanCard) => {
+    setOpenId(card.id)
+    if (wide) setParam('card', card.id, '')
+  }
+  const viewFromList = (card: PlanCard) => {
+    viewCard(card)
+    setFocusId(card.id)
+  }
+  const closeCard = () => {
+    setOpenId(null)
+    setFocusId(undefined)
+    if (wide) setParam('card', '', '')
+  }
+  const editCard = (card: PlanCard) => {
+    // 좁은 화면에서는 보기 시트를 닫고 수정 시트를 연다
+    if (!wide) setOpenId(null)
+    setSheet({ kind: 'card', card })
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -151,7 +193,7 @@ export function PlanPage() {
     }
   }
 
-  const openNew = (category: CardCategory) => {
+  const openNew = (category: CardCategory, voucher = false) => {
     const dayId =
       category === 'visit_candidate'
         ? ''
@@ -160,11 +202,11 @@ export function PlanPage() {
           : day === 'unassigned'
             ? ''
             : (days[0]?.id ?? '')
-    setSheet({ kind: 'card', category, dayId })
+    setSheet({ kind: 'card', category, dayId, voucher })
   }
 
   const choose = (c: AddChoice) => {
-    if (c.kind === 'card') openNew(c.category)
+    if (c.kind === 'card') openNew(c.category, c.voucher)
     else setSheet({ kind: c.kind === 'transit-search' ? 'transit' : 'lodging' })
   }
 
@@ -198,13 +240,14 @@ export function PlanPage() {
       }
     />
   ) : view === 'board' ? (
-    <CategoryBoard cards={visible} onOpen={(c) => setSheet({ kind: 'card', card: c })} />
+    <CategoryBoard cards={visible} onOpen={viewFromList} selectedId={openCard?.id} />
   ) : (
     <Timeline
       cards={visible}
       days={days}
       groupDays={day === 'all'}
-      onOpen={(c) => setSheet({ kind: 'card', card: c })}
+      onOpen={viewFromList}
+      selectedId={openCard?.id}
     />
   )
 
@@ -225,9 +268,9 @@ export function PlanPage() {
           onClick={() => setSheet({ kind: 'trip' })}
           aria-label={t('trip.edit')}
           data-testid="trip-edit-mobile"
-          className="flex h-10 w-10 items-center justify-center text-[24px] lg:hidden"
+          className="motion-press flex h-12 w-12 items-center justify-center rounded-pill active:bg-bg-weak lg:hidden"
         >
-          <Icon src={createOutline} />
+          <Icon name="square-pen" size={24} />
         </button>
       </HeaderPortal>
 
@@ -246,14 +289,14 @@ export function PlanPage() {
               >
                 {t(`trip.status.${trip.status}`)}
               </Badge>
-              <span className="font-mono text-sub text-gray-80">
+              <span className="font-mono text-sub text-muted">
                 {formatPeriod(trip.start_date, trip.end_date)}
               </span>
-              <span className="text-sub text-gray-80">
+              <span className="text-sub text-muted">
                 {[...trip.countries, ...trip.regions].join(' · ')}
               </span>
             </div>
-            <h1 className="truncate text-h3" data-testid="trip-title">
+            <h1 className="truncate text-title-lg" data-testid="trip-title">
               {trip.title}
             </h1>
           </div>
@@ -262,17 +305,20 @@ export function PlanPage() {
             onClick={() => setSheet({ kind: 'trip' })}
             data-testid="trip-edit"
           >
-            <Icon src={createOutline} className="text-[20px]" />
+            <Icon name="square-pen" size={20} />
             {t('trip.edit')}
           </Button>
         </div>
+      </div>
+      <div className="mx-auto max-w-page lg:px-8">
+        <TripNav tripId={tripId} />
       </div>
 
       {(failedJobs.data ?? []).length > 0 ? (
         <div className="mx-auto max-w-page px-4 pt-3 lg:px-8">
           <Link
             to={`/settings?trip=${tripId}#sec-jobs`}
-            className="block rounded-md border-l-2 border-warn bg-warn-tint px-3 py-2 text-caption text-gray-100"
+            className="block rounded-input border-l-2 border-warning bg-bg-weak px-3 py-2 text-caption text-text"
             data-testid="failed-jobs-banner"
           >
             {t('jobs.banner', { count: (failedJobs.data ?? []).length })}
@@ -280,7 +326,7 @@ export function PlanPage() {
         </div>
       ) : null}
 
-      <div className="sticky top-[calc(56px+env(safe-area-inset-top))] z-40 border-b border-line bg-white lg:static lg:border-b-0">
+      <div className="sticky top-[calc(var(--bar-h)+var(--safe-top))] z-40 border-b border-line bg-bg lg:static">
         <div className="mx-auto max-w-page px-4 lg:px-8">
           <DayStrip
             days={days}
@@ -293,82 +339,108 @@ export function PlanPage() {
         </div>
       </div>
 
-      <div className="mx-auto grid max-w-page gap-6 px-4 pt-4 pb-9 lg:grid-cols-[3fr_2fr] lg:px-8">
-        <div className="min-w-0" data-testid="plan-main">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-1" role="group" aria-label={t('plan.viewLabel')}>
-              <Pill
-                active={view === 'board'}
-                onClick={() => setParam('view', 'board', 'timeline')}
-                data-testid="view-board"
-              >
-                {t('plan.viewBoard')}
-              </Pill>
-              <Pill
-                active={view === 'timeline'}
-                onClick={() => setParam('view', 'timeline', 'timeline')}
-                data-testid="view-timeline"
-              >
-                {t('plan.viewTimeline')}
-              </Pill>
-            </div>
-            <Button
-              variant="primary"
-              onClick={() => setSheet({ kind: 'menu' })}
-              data-testid="add-card"
-            >
-              <Icon src={addIcon} className="text-[22px]" />
-              {t('plan.addCard')}
-            </Button>
-          </div>
-
-          {selectedDay ? (
-            <div
-              className="mb-4 flex items-start justify-between gap-3 rounded-card bg-gray-05 p-4"
-              data-testid="day-note"
-            >
-              <div className="min-w-0">
-                <p className="text-body font-medium">
-                  Day {selectedDay.day_number}
-                  {selectedDay.region_label ? ` · ${selectedDay.region_label}` : ''}
-                </p>
-                {selectedDay.daily_note ? (
-                  <p className="whitespace-pre-line text-sub text-gray-80">
-                    {selectedDay.daily_note}
-                  </p>
-                ) : (
-                  <p className="text-sub text-gray-80">{t('day.noNote')}</p>
-                )}
+      <TwoPane
+        className="mx-auto max-w-page lg:px-8"
+        left={
+          <div className="min-w-0 px-4 pb-9 pt-4 lg:pl-0" data-testid="plan-main">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex gap-1" role="group" aria-label={t('plan.viewLabel')}>
+                <Pill
+                  active={view === 'board'}
+                  onClick={() => setParam('view', 'board', 'timeline')}
+                  data-testid="view-board"
+                >
+                  {t('plan.viewBoard')}
+                </Pill>
+                <Pill
+                  active={view === 'timeline'}
+                  onClick={() => setParam('view', 'timeline', 'timeline')}
+                  data-testid="view-timeline"
+                >
+                  {t('plan.viewTimeline')}
+                </Pill>
               </div>
-              <Button size="sm" onClick={() => setSheet({ kind: 'day' })} data-testid="day-edit">
-                {t('common.edit')}
+              <Button
+                variant="primary"
+                onClick={() => setSheet({ kind: 'menu' })}
+                data-testid="add-card"
+              >
+                <Icon name="plus" size={20} />
+                {t('plan.addCard')}
               </Button>
             </div>
-          ) : null}
 
-          {list}
-        </div>
-
-        <aside className="hidden lg:block" aria-label={t('map.label')}>
-          <div className="sticky top-[96px] flex h-[calc(100dvh-120px)] flex-col gap-3">
-            {isDesktop && ongoing ? (
-              <GuidePanel trip={trip} cards={cards} room={room} onPosition={setMe} />
+            {selectedDay ? (
+              <div
+                className="mb-4 flex items-start justify-between gap-3 rounded-card bg-bg-weak p-4"
+                data-testid="day-note"
+              >
+                <div className="min-w-0">
+                  <p className="text-body font-medium">
+                    Day {selectedDay.day_number}
+                    {selectedDay.region_label ? ` · ${selectedDay.region_label}` : ''}
+                  </p>
+                  {selectedDay.daily_note ? (
+                    <p className="whitespace-pre-line text-sub text-muted">
+                      {selectedDay.daily_note}
+                    </p>
+                  ) : (
+                    <p className="text-sub text-muted">{t('day.noNote')}</p>
+                  )}
+                </div>
+                <Button size="sm" onClick={() => setSheet({ kind: 'day' })} data-testid="day-edit">
+                  {t('common.edit')}
+                </Button>
+              </div>
             ) : null}
-            {isDesktop ? (
+
+            {list}
+          </div>
+        }
+        right={
+          wide ? (
+            <aside
+              aria-label={t('map.label')}
+              className="sticky top-[calc(var(--bar-h)+var(--safe-top)+122px)] flex h-[calc(100dvh-var(--bar-h)-var(--safe-top)-122px)] flex-col gap-3 p-4 lg:top-[calc(var(--bar-h)+var(--safe-top))] lg:h-[calc(100dvh-var(--bar-h)-var(--safe-top))] lg:pr-0"
+            >
+              {ongoing ? (
+                // 카드를 보는 동안에는 가리기만 한다. 위치 공유가 끊기지 않아야 한다
+                <div
+                  className={
+                    openCard ? 'hidden' : 'max-h-[60%] shrink-0 overflow-auto rounded-card'
+                  }
+                >
+                  <GuidePanel trip={trip} cards={cards} room={room} onPosition={setMe} />
+                </div>
+              ) : null}
+              {openCard ? (
+                <div className="flex max-h-[60%] shrink-0 flex-col">
+                  <CardViewPanel
+                    card={openCard}
+                    days={days}
+                    onClose={closeCard}
+                    onEdit={editCard}
+                  />
+                </div>
+              ) : null}
               <PlanMap
                 cards={visible}
                 partner={room.partner}
                 me={me}
+                selectedId={openCard?.id}
+                focusId={focusId}
                 onOpenCard={(id) => {
                   const c = cards.find((x) => x.id === id)
-                  if (c) setSheet({ kind: 'card', card: c })
+                  if (!c) return
+                  setFocusId(undefined)
+                  viewCard(c)
                 }}
-                className="min-h-[240px] flex-1 overflow-hidden rounded-card border border-line-soft"
+                className="min-h-0 flex-1 overflow-hidden rounded-card border border-line"
               />
-            ) : null}
-          </div>
-        </aside>
-      </div>
+            </aside>
+          ) : null
+        }
+      />
 
       <DragOverlay modifiers={[ghostToPointer]}>
         {dragging ? <CardGhost card={dragging} /> : null}
@@ -381,6 +453,15 @@ export function PlanPage() {
           choose(c)
         }}
       />
+      {!wide && openCard && sheet.kind === 'none' ? (
+        <CardViewSheet
+          key={openCard.id}
+          card={openCard}
+          days={days}
+          onClose={closeCard}
+          onEdit={editCard}
+        />
+      ) : null}
       <CardSheet
         key={sheet.kind === 'card' ? (sheet.card?.id ?? 'new') : 'closed'}
         open={sheet.kind === 'card'}
@@ -390,6 +471,7 @@ export function PlanPage() {
         card={sheet.kind === 'card' ? sheet.card : null}
         newCategory={sheet.kind === 'card' ? sheet.category : undefined}
         newDayId={sheet.kind === 'card' ? sheet.dayId : undefined}
+        voucher={sheet.kind === 'card' && sheet.voucher}
       />
       <TransitSearchSheet
         open={sheet.kind === 'transit'}

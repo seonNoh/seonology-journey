@@ -5,14 +5,19 @@ import type { Expense } from '@/api/types'
 import { Button, EmptyState, Field, Input, Select, Spinner } from '@/components/ui'
 import { useErrorReporter } from '@/hooks/useErrorReporter'
 import { useToast } from '@/components/Toast'
-import { formatDateTime, formatMoney, zonedLocalToIso } from '@/lib/format'
+import { formatDateTime, zonedLocalToIso } from '@/lib/format'
+import { useDeferredDelete, useDeletedIds } from './deferredDelete'
+import { useAmountText } from '@/app/amounts'
 
 const CATEGORIES = ['meal', 'transport', 'lodging', 'shopping', 'etc'] as const
 const METHODS = ['card', 'cash', 'ic'] as const
 
-/** 지출 요약(JPY/KRW 합계)과 지출 추가·삭제 */
+/** 여행 지출: JPY와 KRW 합계, 지출 추가와 삭제. 삭제는 5초 안에 되돌릴 수 있다 */
 export function ExpenseSection({ tripId, tz }: { tripId: string; tz: string }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
+  const amountText = useAmountText()
+  const deleteLater = useDeferredDelete()
+  const deleted = useDeletedIds()
   const { notify } = useToast()
   const report = useErrorReporter()
   const q = useExpenses(tripId)
@@ -27,7 +32,6 @@ export function ExpenseSection({ tripId, tz }: { tripId: string; tz: string }) {
     spent: '',
   })
   const [error, setError] = useState<string | null>(null)
-  const [confirmId, setConfirmId] = useState<string | null>(null)
 
   const submit = async () => {
     const amount = Number(f.amount)
@@ -51,15 +55,21 @@ export function ExpenseSection({ tripId, tz }: { tripId: string; tz: string }) {
     }
   }
 
-  const items: Expense[] = q.data?.items ?? []
+  const all: Expense[] = q.data?.items ?? []
+  const items = all.filter((x) => !deleted.has(x.id))
+  /** 서버 합계에서 삭제를 기다리는 지출을 뺀다 */
+  const total = (c: 'JPY' | 'KRW') =>
+    all
+      .filter((x) => deleted.has(x.id) && x.currency === c)
+      .reduce((sum, x) => sum - x.amount, q.data?.totals[c] ?? 0)
   return (
     <section
       aria-labelledby="sec-expense"
-      className="flex flex-col gap-4 border-t border-line pt-6"
+      className="flex flex-col gap-4"
       data-testid="expense-section"
     >
       <div className="flex items-center justify-between">
-        <h2 id="sec-expense" className="text-head font-medium lg:text-h2">
+        <h2 id="sec-expense" className="text-title font-medium">
           {t('expense.title')}
         </h2>
         <Button
@@ -74,18 +84,16 @@ export function ExpenseSection({ tripId, tz }: { tripId: string; tz: string }) {
 
       <dl className="grid grid-cols-2 gap-3" data-testid="expense-totals">
         {(['JPY', 'KRW'] as const).map((c) => (
-          <div key={c} className="rounded-card bg-gray-05 p-4">
-            <dt className="text-sub text-gray-80">{c}</dt>
-            <dd className="font-mono text-card font-bold lg:text-h2">
-              {formatMoney(q.data?.totals[c] ?? 0, c, i18n.language)}
-            </dd>
+          <div key={c} className="rounded-card bg-bg-weak p-4">
+            <dt className="text-sub text-muted">{c}</dt>
+            <dd className="font-mono text-title">{amountText(total(c), c)}</dd>
           </div>
         ))}
       </dl>
 
       {adding ? (
         <form
-          className="flex flex-col gap-3 rounded-card border border-line-soft p-4"
+          className="flex flex-col gap-3 rounded-card border border-line p-4"
           onSubmit={(e) => {
             e.preventDefault()
             void submit()
@@ -160,7 +168,7 @@ export function ExpenseSection({ tripId, tz }: { tripId: string; tz: string }) {
             />
           </Field>
           {error ? (
-            <p role="alert" className="text-sub text-danger">
+            <p role="alert" className="text-sub text-error">
               {error}
             </p>
           ) : null}
@@ -180,38 +188,31 @@ export function ExpenseSection({ tripId, tz }: { tripId: string; tz: string }) {
             <li key={x.id} className="flex items-center justify-between gap-3 py-3">
               <div className="min-w-0">
                 <p className="truncate text-body font-medium">{x.merchant_name}</p>
-                <p className="text-caption text-gray-80">
+                <p className="text-caption text-muted">
                   {t(`expense.cat.${x.category}`, { defaultValue: x.category })} ·{' '}
                   {t(`expense.methods.${x.payment_method}`, { defaultValue: x.payment_method })} ·{' '}
                   <span className="font-mono">{formatDateTime(x.spent_at, tz)}</span>
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <span className="font-mono text-body">
-                  {formatMoney(x.amount, x.currency, i18n.language)}
+                <span className="whitespace-nowrap text-body tabular-nums">
+                  {amountText(x.amount, x.currency)}
                 </span>
-                {confirmId === x.id ? (
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    onClick={() =>
-                      remove.mutate(x.id, {
-                        onSuccess: () => setConfirmId(null),
-                        onError: (e) => report(e, 'expense'),
-                      })
-                    }
-                  >
-                    {t('card.deleteConfirm')}
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    onClick={() => setConfirmId(x.id)}
-                    aria-label={`${t('common.delete')} ${x.merchant_name}`}
-                  >
-                    {t('common.delete')}
-                  </Button>
-                )}
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    deleteLater({
+                      kind: 'expense',
+                      id: x.id,
+                      message: t('expense.deleted'),
+                      commit: remove.mutateAsync,
+                    })
+                  }
+                  aria-label={`${t('common.delete')} ${x.merchant_name}`}
+                  data-testid="expense-delete"
+                >
+                  {t('common.delete')}
+                </Button>
               </div>
             </li>
           ))}

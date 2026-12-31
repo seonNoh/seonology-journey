@@ -11,17 +11,17 @@ type Variant = 'primary' | 'outline' | 'subtle' | 'danger' | 'ghost'
 type Size = 'lg' | 'md' | 'sm'
 
 const variantClass: Record<Variant, string> = {
-  primary: 'bg-primary text-on-primary hover:bg-primary-hover',
-  outline: 'border border-primary text-primary bg-white hover:bg-primary-tint',
-  subtle: 'bg-gray-05 text-gray-100 hover:bg-gray-10 active:bg-gray-20',
-  danger: 'border border-danger text-danger bg-white hover:bg-gray-05',
-  ghost: 'text-gray-100 hover:bg-gray-05',
+  primary: 'bg-brand text-brand-on hover:bg-brand-text',
+  outline: 'border border-brand-text text-brand-text bg-bg-raised hover:bg-brand-weak',
+  subtle: 'bg-bg-weak text-text hover:bg-bg-soft',
+  danger: 'border border-error text-error bg-bg-raised hover:bg-bg-weak',
+  ghost: 'text-text hover:bg-bg-weak',
 }
 
 const sizeClass: Record<Size, string> = {
-  lg: 'min-h-[50px] px-4 text-body lg:text-base16',
-  md: 'min-h-10 px-4 text-body lg:text-base16',
-  sm: 'min-h-8 px-3 text-sub',
+  lg: 'min-h-14 px-6 text-body',
+  md: 'min-h-12 px-4 text-body',
+  sm: 'hit-48 min-h-9 px-3 text-sub',
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -38,7 +38,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     <button
       ref={ref}
       type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap ${variantClass[variant]} ${sizeClass[size]} ${block ? 'w-full' : ''} ${className}`}
+      className={`motion-press inline-flex items-center justify-center gap-2 rounded-button font-semibold whitespace-nowrap ${variantClass[variant]} ${sizeClass[size]} ${block ? 'w-full' : ''} ${className}`}
       {...rest}
     />
   )
@@ -48,7 +48,7 @@ interface PillProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   active?: boolean
 }
 
-/** 50px 알약. 활성은 1px 딥블루 외곽선과 글자색(Hopper 상단 선택기) */
+/** 알약 선택 버튼. 고르면 글자색 바탕으로 바뀐다 */
 export const Pill = forwardRef<HTMLButtonElement, PillProps>(function Pill(
   { active, className = '', type = 'button', ...rest },
   ref,
@@ -58,10 +58,8 @@ export const Pill = forwardRef<HTMLButtonElement, PillProps>(function Pill(
       ref={ref}
       type={type}
       aria-pressed={active}
-      className={`inline-flex min-h-10 items-center gap-2 rounded-pill border px-4 text-body font-medium whitespace-nowrap lg:text-base16 ${
-        active
-          ? 'border-primary text-primary bg-white'
-          : 'border-transparent text-gray-100 hover:bg-gray-05'
+      className={`hit-48 motion-press inline-flex min-h-10 items-center gap-2 rounded-pill border px-4 text-sub font-medium whitespace-nowrap ${
+        active ? 'border-text bg-text text-bg' : 'border-line bg-bg text-text hover:bg-bg-weak'
       } ${className}`}
       {...rest}
     />
@@ -70,11 +68,12 @@ export const Pill = forwardRef<HTMLButtonElement, PillProps>(function Pill(
 
 type Tone = 'neutral' | 'primary' | 'ok' | 'warn' | 'danger'
 const toneClass: Record<Tone, string> = {
-  neutral: 'bg-gray-05 text-gray-80',
-  primary: 'bg-primary-tint text-primary',
-  ok: 'bg-ok-tint text-ok',
-  warn: 'bg-warn-tint text-warn',
-  danger: 'bg-white text-danger border border-danger',
+  neutral: 'bg-bg-weak text-text-sub',
+  primary: 'bg-brand-weak text-brand-text',
+  ok: 'bg-bg-weak text-success-text',
+  // 주황은 글자 대비가 모자라 점에만 쓴다
+  warn: "bg-bg-weak text-text before:mr-1.5 before:h-2 before:w-2 before:rounded-full before:bg-warning before:content-['']",
+  danger: 'border border-error bg-bg-raised text-error',
 }
 
 export function Badge({
@@ -88,7 +87,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center rounded-pill px-2 text-caption font-medium leading-5 ${toneClass[tone]} ${className}`}
+      className={`inline-flex items-center min-h-6 rounded-pill px-2 text-caption ${toneClass[tone]} ${className}`}
     >
       {children}
     </span>
@@ -96,7 +95,7 @@ export function Badge({
 }
 
 const controlBase =
-  'w-full min-h-[50px] rounded-md border border-line bg-white px-4 text-body text-gray-100 placeholder:text-caption lg:text-base16 focus-visible:border-primary'
+  'w-full min-h-12 rounded-input border border-line-strong bg-bg px-4 text-body text-text placeholder:text-muted focus-visible:border-brand-text'
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   function Input({ className = '', ...rest }, ref) {
@@ -130,11 +129,11 @@ export function Field({
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={htmlFor} className="text-sub font-medium text-gray-80">
+      <label htmlFor={htmlFor} className="text-sub font-medium text-text-sub">
         {label}
       </label>
       {children}
-      {hint ? <p className="text-caption text-gray-80">{hint}</p> : null}
+      {hint ? <p className="text-caption text-muted">{hint}</p> : null}
     </div>
   )
 }
@@ -162,12 +161,14 @@ export function Toggle({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`inline-flex min-h-8 items-center gap-2 rounded-pill border px-3 text-sub font-medium ${
-        checked ? 'border-primary bg-primary-tint text-primary' : 'border-line text-gray-80'
+      className={`hit-48 motion-press inline-flex min-h-9 items-center gap-2 rounded-pill border px-3 text-sub font-medium ${
+        checked
+          ? 'border-brand-text bg-brand-weak text-brand-text'
+          : 'border-line-strong text-text-sub'
       }`}
     >
       <span
-        className={`h-3 w-3 rounded-full ${checked ? 'bg-primary' : 'border border-caption bg-white'}`}
+        className={`h-3 w-3 rounded-full ${checked ? 'bg-brand-text' : 'border border-line-strong bg-bg'}`}
       />
       {checked ? 'ON' : 'OFF'}
     </button>
@@ -176,14 +177,14 @@ export function Toggle({
 
 export function Spinner({ label }: { label: string }) {
   return (
-    <div role="status" className="flex items-center justify-center py-12 text-sub text-gray-80">
+    <div role="status" className="flex items-center justify-center py-12 text-sub text-muted">
       {label}
     </div>
   )
 }
 
 export function Skeleton({ className = '' }: { className?: string }) {
-  return <div aria-hidden className={`rounded-card bg-gray-05 ${className}`} />
+  return <div aria-hidden className={`rounded-input bg-bg-weak ${className}`} />
 }
 
 export function EmptyState({
@@ -197,8 +198,8 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-start gap-2 border-t border-line py-9">
-      <p className="text-head font-medium lg:text-h2">{title}</p>
-      {body ? <p className="text-sub text-gray-80 lg:text-body">{body}</p> : null}
+      <p className="text-title">{title}</p>
+      {body ? <p className="text-body text-muted">{body}</p> : null}
       {action}
     </div>
   )
@@ -216,7 +217,7 @@ export function ErrorNotice({
   return (
     <div
       role="alert"
-      className="flex items-center justify-between gap-4 rounded-card border border-danger px-4 py-3 text-sub text-danger"
+      className="flex items-center justify-between gap-4 rounded-button border border-error px-4 py-3 text-sub text-error"
     >
       <span>{text}</span>
       {onRetry ? (

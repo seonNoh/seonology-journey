@@ -8,9 +8,11 @@ import { CardTile } from './CardTile'
 export function CategoryBoard({
   cards,
   onOpen,
+  selectedId,
 }: {
   cards: PlanCard[]
   onOpen: (c: PlanCard) => void
+  selectedId?: string | null
 }) {
   const { t } = useTranslation()
   return (
@@ -23,18 +25,18 @@ export function CategoryBoard({
         >
           <h2
             id={`board-${g.category}`}
-            className="mb-3 flex items-center gap-2 border-t border-line pt-4 text-head font-medium lg:text-h2"
+            className="mb-3 flex items-center gap-2 border-t border-line pt-4 text-title font-medium"
           >
             <span
               aria-hidden
-              className={`h-3 w-3 rounded-full ${CATEGORY_DOT_CLASS[g.category]}`}
+              className={`h-3 w-3 rounded-pill ${CATEGORY_DOT_CLASS[g.category]}`}
             />
             {t(`category.full.${g.category}`)}
-            <span className="font-mono text-sub font-normal text-gray-80">{g.cards.length}</span>
+            <span className="font-mono text-sub font-normal text-muted">{g.cards.length}</span>
           </h2>
-          <div className="grid gap-3 xl:grid-cols-2">
+          <div className="grid gap-3">
             {g.cards.map((c) => (
-              <CardTile key={c.id} card={c} onOpen={onOpen} />
+              <CardTile key={c.id} card={c} onOpen={onOpen} selected={c.id === selectedId} />
             ))}
           </div>
         </section>

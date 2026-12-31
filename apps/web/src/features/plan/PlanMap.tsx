@@ -11,11 +11,23 @@ interface Props {
   partner?: PartnerPresence | null
   me?: Position | null
   onOpenCard?: (id: string) => void
+  /** 강조할 카드 */
+  selectedId?: string | null
+  /** 목록에서 고른 카드. 지도를 이 카드의 핀으로 옮긴다 */
+  focusId?: string
   className?: string
 }
 
 /** 경로 폴리라인과 카드 마커를 그리는 지도 */
-export function PlanMap({ cards, partner, me, onOpenCard, className = '' }: Props) {
+export function PlanMap({
+  cards,
+  partner,
+  me,
+  onOpenCard,
+  selectedId,
+  focusId,
+  className = '',
+}: Props) {
   const { t } = useTranslation()
   const markers = useMemo<MapMarker[]>(() => {
     const list: MapMarker[] = cards
@@ -61,6 +73,8 @@ export function PlanMap({ cards, partner, me, onOpenCard, className = '' }: Prop
     <LazyMap
       markers={markers}
       lines={lines}
+      selectedId={selectedId}
+      focusId={focusId}
       className={className}
       ariaLabel={t('map.label')}
       fallbackText={t('map.unavailable')}

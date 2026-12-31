@@ -22,7 +22,10 @@ export const nowIso = (): string => new Date().toISOString()
 export const CORS: Record<string, string> = {
   'Access-Control-Allow-Credentials': 'true',
   'Access-Control-Allow-Methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization,Content-Type,Accept',
+  // 운영 인그레스의 `api-cors`와 같은 목록이다. Accept는 keycloak-js의 토큰 요청에 쓴다
+  'Access-Control-Allow-Headers':
+    'Accept,Accept-Language,Authorization,Content-Type,Idempotency-Key,If-None-Match,X-Request-Id',
+  'Access-Control-Expose-Headers': 'ETag,X-Request-Id',
   'Access-Control-Max-Age': '600',
 }
 

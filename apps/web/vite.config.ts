@@ -28,7 +28,9 @@ function requireMapIdInBuild(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), requireMapIdInBuild()],
   resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
   },
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
@@ -42,16 +44,19 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
-    chunkSizeWarningLimit: 1100,
+    // 소스맵은 이미지에 넣지 않는다
+    sourcemap: false,
+    chunkSizeWarningLimit: 140,
     rolldownOptions: {
       output: {
         codeSplitting: {
+          // 우선순위가 없으면 maps가 의존하는 React까지 가져가 모든 화면이 maps를 받는다
           groups: [
-            { name: 'maps', test: /node_modules\/@vis\.gl/ },
+            { name: 'maps', test: /node_modules\/@vis\.gl/, priority: 1 },
             {
               name: 'react-vendor',
               test: /node_modules\/(react|react-dom|react-router|scheduler)\//,
+              priority: 2,
             },
           ],
         },

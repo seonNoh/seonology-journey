@@ -1,6 +1,6 @@
-import { Link, Outlet, useParams } from 'react-router'
+import { Outlet, useNavigate, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { useTrip } from '@/api/hooks'
+import { useTrip } from '@/api/trips'
 import { ApiError } from '@/api/client'
 import { Button, ErrorNotice, Spinner } from '@/components/ui'
 import { TripContext } from '@/features/realtime/TripContext'
@@ -10,6 +10,7 @@ import { useTripRoom } from '@/features/realtime/useTripRoom'
 export function TripLayout() {
   const { tripId } = useParams()
   const { t } = useTranslation()
+  const nav = useNavigate()
   const q = useTrip(tripId)
   const room = useTripRoom(tripId)
 
@@ -17,10 +18,10 @@ export function TripLayout() {
   if (q.error instanceof ApiError && q.error.status === 404)
     return (
       <div className="mx-auto max-w-page px-4 py-12 lg:px-8">
-        <h1 className="mb-4 text-card font-bold lg:text-h3">{t('trip.notFound')}</h1>
-        <Link to="/">
-          <Button variant="outline">{t('nav.home')}</Button>
-        </Link>
+        <h1 className="mb-4 text-title-lg">{t('trip.notFound')}</h1>
+        <Button variant="outline" onClick={() => nav('/trips', { replace: true })}>
+          {t('today.goTrips')}
+        </Button>
       </div>
     )
   if (q.error || !q.data)

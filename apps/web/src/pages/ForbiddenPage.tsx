@@ -8,15 +8,15 @@ export function ForbiddenPage() {
   const auth = useAuth()
   return (
     <main className="mx-auto flex min-h-dvh max-w-[440px] flex-col justify-center gap-4 px-4">
-      <h1 className="text-card font-bold lg:text-h3">{t('forbidden.title')}</h1>
-      <p className="text-body text-gray-80">{t('forbidden.body')}</p>
+      <h1 className="text-title-lg">{t('forbidden.title')}</h1>
+      <p className="text-body text-muted">{t('forbidden.body')}</p>
       <Button
         variant="outline"
         size="lg"
         onClick={() => void auth.logout()}
         data-testid="forbidden-logout"
       >
-        {t('settings.logout')}
+        {t('forbidden.logout')}
       </Button>
     </main>
   )

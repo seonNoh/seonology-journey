@@ -20,7 +20,7 @@ export function CategoryBar({ selected, onSelect, cards }: Props) {
       {CATEGORIES.map((c) => (
         <Pill key={c} active={selected === c} onClick={() => onSelect(c)} data-testid={`cat-${c}`}>
           {t(`category.short.${c}`)}
-          <span className="font-mono text-caption text-gray-80">{count(c)}</span>
+          <span className="text-caption tabular-nums">{count(c)}</span>
         </Pill>
       ))}
     </div>

@@ -1,4 +1,4 @@
-import { api, ApiError, unwrap } from '@/api/client'
+import { api, unwrap } from '@/api/client'
 import type { MediaItem } from '@/api/types'
 import { sha256Hex } from '@/lib/sha256'
 import { makePoster, PosterError, type Poster } from './poster'
@@ -15,6 +15,17 @@ export function mediaTypeOf(file: File): 'photo' | 'video' {
   return file.type.startsWith('video/') ? 'video' : 'photo'
 }
 
+/** 올리기 실패. `reason`은 `upload`의 문구 키이다 */
+export class UploadError extends Error {
+  readonly reason: 'networkError' | 'storageError' | 'serverError'
+
+  constructor(reason: UploadError['reason']) {
+    super(reason)
+    this.name = 'UploadError'
+    this.reason = reason
+  }
+}
+
 async function putObject(
   upload: { upload_url: string; headers: Record<string, string> },
   body: Blob,
@@ -22,10 +33,10 @@ async function putObject(
   let put: Response
   try {
     put = await fetch(upload.upload_url, { method: 'PUT', headers: upload.headers, body })
-  } catch (e) {
-    throw new ApiError(0, 'NETWORK', e instanceof Error ? e.message : 'upload failed')
+  } catch {
+    throw new UploadError('networkError')
   }
-  if (!put.ok) throw new ApiError(put.status, 'PROVIDER_UNAVAILABLE', `storage PUT ${put.status}`)
+  if (!put.ok) throw new UploadError('storageError')
 }
 
 /**
@@ -73,8 +84,7 @@ export async function uploadMediaFile(
   const { upload } = presigned
   onStage?.('put')
   if (poster) {
-    if (!upload.poster_upload)
-      throw new ApiError(0, 'INTERNAL', 'presign 응답에 poster_upload가 없습니다.')
+    if (!upload.poster_upload) throw new UploadError('serverError')
     await putObject(upload.poster_upload, poster.blob)
   }
   await putObject(upload, file)

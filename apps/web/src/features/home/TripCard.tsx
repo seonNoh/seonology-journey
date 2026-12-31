@@ -21,7 +21,7 @@ export function TripCard({ trip, cover }: { trip: Trip; cover?: MediaItem }) {
     <Link
       to={`/trips/${trip.id}`}
       data-testid="trip-card"
-      className="group flex flex-col overflow-hidden rounded-card border border-line-soft bg-white hover:bg-gray-05"
+      className="group flex flex-col overflow-hidden rounded-card border border-line bg-bg-raised hover:bg-bg-weak"
     >
       {cover?.thumb_lg_url || cover?.thumb_sm_url ? (
         <img
@@ -32,10 +32,10 @@ export function TripCard({ trip, cover }: { trip: Trip; cover?: MediaItem }) {
         />
       ) : (
         <div
-          className="flex aspect-[16/10] w-full items-end bg-gray-05 p-4 group-hover:bg-gray-10"
+          className="flex aspect-[16/10] w-full items-end bg-bg-weak p-4 group-hover:bg-bg-soft"
           aria-hidden
         >
-          <span className="text-sub text-gray-80">
+          <span className="text-sub text-muted">
             {trip.countries.map((c) => t(`country.${c}`, { defaultValue: c })).join(' · ')}
           </span>
         </div>
@@ -43,12 +43,12 @@ export function TripCard({ trip, cover }: { trip: Trip; cover?: MediaItem }) {
       <div className="flex flex-col gap-1 p-4">
         <div className="flex items-center gap-2">
           <Badge tone={tone[trip.status]}>{t(`trip.status.${trip.status}`)}</Badge>
-          <span className="font-mono text-sub text-gray-80">
+          <span className="font-mono text-sub text-muted">
             {formatPeriod(trip.start_date, trip.end_date)}
           </span>
         </div>
-        <h3 className="text-head font-medium lg:text-h2">{trip.title}</h3>
-        <p className="text-sub text-gray-80">
+        <h3 className="text-title font-medium">{trip.title}</h3>
+        <p className="text-sub text-muted">
           {[
             ...trip.countries.map((c) => t(`country.${c}`, { defaultValue: c })),
             ...trip.regions,

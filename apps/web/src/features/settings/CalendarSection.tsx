@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useCalendarMutations, useGoogleCalendars, useMe } from '@/api/hooks'
+import { useMe } from '@/api/settings'
+import { useCalendarMutations, useGoogleCalendars } from '@/api/trips'
 import type { CardCategory } from '@/api/types'
 import { Button, Field, Input, Select, Toggle } from '@/components/ui'
 import { useToast } from '@/components/Toast'
@@ -35,13 +36,13 @@ function AlarmDefaults() {
   return (
     <div className="flex flex-col gap-3" data-testid="alarm-defaults">
       <h3 className="text-body font-medium">{t('calendar.alarmDefaults')}</h3>
-      <p className="text-sub text-gray-80">{t('calendar.alarmHint')}</p>
+      <p className="text-sub text-muted">{t('calendar.alarmHint')}</p>
       <div className="grid grid-cols-2 gap-3">
         {ALARM_CATEGORIES.map((c) => (
           <Field key={c} label={t(`category.full.${c}`)} htmlFor={`alarm-${c}`}>
             <Input
               id={`alarm-${c}`}
-              className="font-mono"
+              className="tabular-nums"
               value={vals[c]}
               onChange={(e) => setVals({ ...vals, [c]: e.target.value })}
             />
@@ -49,7 +50,7 @@ function AlarmDefaults() {
         ))}
       </div>
       {err ? (
-        <p role="alert" className="text-sub text-danger">
+        <p role="alert" className="text-sub text-error">
           {t('card.error.alarm')}
         </p>
       ) : null}
@@ -88,17 +89,17 @@ export function CalendarSection({ tripId }: { tripId: string | undefined }) {
       className="flex flex-col gap-4 border-t border-line pt-6"
       data-testid="calendar-section"
     >
-      <h2 id="sec-calendar" className="text-head font-medium lg:text-h2">
+      <h2 id="sec-calendar" className="text-title">
         {t('calendar.title')}
       </h2>
       {msg ? (
-        <p role="alert" className="text-sub text-danger">
+        <p role="alert" className="text-sub text-error">
           {msg}
         </p>
       ) : null}
       {!conn ? (
         <div className="flex flex-col items-start gap-2">
-          <p className="text-body text-gray-80">{t('calendar.notConnected')}</p>
+          <p className="text-body text-muted">{t('calendar.notConnected')}</p>
           <Button
             variant="primary"
             onClick={connectNow}
@@ -114,7 +115,7 @@ export function CalendarSection({ tripId }: { tripId: string | undefined }) {
         <div className="flex flex-col gap-4">
           <p className="text-body">
             {t('calendar.account')}{' '}
-            <span className="font-mono font-medium">{conn.google_email}</span>
+            <span className="tabular-nums font-medium">{conn.google_email}</span>
           </p>
           <Field label={t('calendar.target')} htmlFor="calendar-target">
             <Select
@@ -138,7 +139,7 @@ export function CalendarSection({ tripId }: { tripId: string | undefined }) {
                 <option value={conn.target_calendar_id}>{conn.target_calendar_id}</option>
               ) : null}
             </Select>
-            <p className="mt-2 text-caption text-gray-80" data-testid="calendar-retarget-note">
+            <p className="mt-2 text-caption text-muted" data-testid="calendar-retarget-note">
               {t('calendar.retargetNote')}
             </p>
           </Field>
@@ -201,7 +202,7 @@ export function CalendarSection({ tripId }: { tripId: string | undefined }) {
             )}
           </div>
           {confirmOff ? (
-            <p role="alert" className="text-sub text-danger" data-testid="calendar-disconnect-note">
+            <p role="alert" className="text-sub text-error" data-testid="calendar-disconnect-note">
               {t('calendar.disconnectNote')}
             </p>
           ) : null}

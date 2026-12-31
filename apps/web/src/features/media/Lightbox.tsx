@@ -1,18 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import {
-  chevronBack,
-  chevronForward,
-  close as closeIcon,
-  heart,
-  heartOutline,
-  openOutline,
-  trashOutline,
-} from 'ionicons/icons'
 import { useMediaMutations } from '@/api/hooks'
 import type { MediaItem } from '@/api/types'
 import { Icon } from '@/components/Icon'
-import { useToast } from '@/components/Toast'
+import { useModalLayer } from '@/components/modalLayer'
+import { useDeferredDelete } from '@/features/trips/deferredDelete'
 import { useErrorReporter } from '@/hooks/useErrorReporter'
 import { formatDateTime } from '@/lib/format'
 
@@ -25,28 +18,27 @@ interface Props {
   tz: string
 }
 
-/** 라이트박스: #111 지면(Hopper `--color-surface-accent-resting`)에 흰 글자 */
+/**
+ * 크게 보기. 뒤로 가기와 Escape로 닫고 좌우 화살표로 넘긴다.
+ * 삭제하면 목록에서 바로 빠지고 5초 안에 되돌릴 수 있다. `items`는 삭제를 기다리는 사진을 뺀 목록이다.
+ */
 export function Lightbox({ items, index, onIndex, onClose, cardTitle, tz }: Props) {
   const { t } = useTranslation()
-  const { notify } = useToast()
   const report = useErrorReporter()
   const { patch, remove } = useMediaMutations()
+  const deleteLater = useDeferredDelete()
+  const ref = useRef<HTMLDivElement>(null)
   const m = items[index]
+  useModalLayer(!!m, ref, onClose, '[data-testid="lightbox-close"]')
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
       if (e.key === 'ArrowLeft' && index > 0) onIndex(index - 1)
       if (e.key === 'ArrowRight' && index < items.length - 1) onIndex(index + 1)
     }
     document.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
-    }
-  }, [index, items.length, onClose, onIndex])
+    return () => document.removeEventListener('keydown', onKey)
+  }, [index, items.length, onIndex])
 
   if (!m) return null
 
@@ -60,22 +52,23 @@ export function Lightbox({ items, index, onIndex, onClose, cardTitle, tz }: Prop
       report(e, 'media')
     }
   }
-  const del = async () => {
-    if (!window.confirm(t('gallery.deleteConfirm'))) return
-    try {
-      await remove.mutateAsync(m.id)
-      notify(t('gallery.deleted'), 'ok')
-      if (items.length <= 1) onClose()
-      else onIndex(Math.max(0, index - 1))
-    } catch (e) {
-      report(e, 'media')
-    }
+  const del = () => {
+    // 지운 자리에는 다음 사진이 온다. 마지막 사진이면 앞 사진으로 옮긴다
+    if (items.length <= 1) onClose()
+    else if (index === items.length - 1) onIndex(index - 1)
+    deleteLater({
+      kind: 'media',
+      id: m.id,
+      message: t('gallery.deleted'),
+      commit: remove.mutateAsync,
+    })
   }
 
   const btn =
-    'flex h-12 w-12 items-center justify-center rounded-full text-[26px] text-on-scrim hover:bg-scrim-hover'
-  return (
+    'flex h-12 w-12 items-center justify-center rounded-pill text-on-scrim hover:bg-scrim-hover'
+  return createPortal(
     <div
+      ref={ref}
       role="dialog"
       aria-modal="true"
       aria-label={t('gallery.lightbox')}
@@ -95,7 +88,7 @@ export function Lightbox({ items, index, onIndex, onClose, cardTitle, tz }: Prop
             className={btn}
             data-testid="lightbox-favorite"
           >
-            <Icon src={m.is_favorite ? heart : heartOutline} />
+            <Icon name={m.is_favorite ? 'heart-filled' : 'heart'} size={24} />
           </button>
           {m.original_url ? (
             <a
@@ -105,11 +98,17 @@ export function Lightbox({ items, index, onIndex, onClose, cardTitle, tz }: Prop
               aria-label={t('gallery.original')}
               className={btn}
             >
-              <Icon src={openOutline} />
+              <Icon name="external-link" size={24} />
             </a>
           ) : null}
-          <button type="button" onClick={del} aria-label={t('common.delete')} className={btn}>
-            <Icon src={trashOutline} />
+          <button
+            type="button"
+            onClick={del}
+            aria-label={t('common.delete')}
+            className={btn}
+            data-testid="lightbox-delete"
+          >
+            <Icon name="trash-2" size={24} />
           </button>
           <button
             type="button"
@@ -118,7 +117,7 @@ export function Lightbox({ items, index, onIndex, onClose, cardTitle, tz }: Prop
             className={btn}
             data-testid="lightbox-close"
           >
-            <Icon src={closeIcon} />
+            <Icon name="x" size={24} />
           </button>
         </div>
       </div>
@@ -128,9 +127,9 @@ export function Lightbox({ items, index, onIndex, onClose, cardTitle, tz }: Prop
           onClick={() => onIndex(index - 1)}
           disabled={index === 0}
           aria-label={t('gallery.prev')}
-          className={`${btn} absolute left-2 z-10`}
+          className={`${btn} absolute left-2 z-10 bg-scrim`}
         >
-          <Icon src={chevronBack} />
+          <Icon name="chevron-left" size={24} />
         </button>
         {m.media_type === 'video' ? (
           // 목록에서 누른 동작으로 열리므로 바로 재생한다. 막히면 기본 재생 버튼으로 시작한다
@@ -158,24 +157,25 @@ export function Lightbox({ items, index, onIndex, onClose, cardTitle, tz }: Prop
           onClick={() => onIndex(index + 1)}
           disabled={index >= items.length - 1}
           aria-label={t('gallery.next')}
-          className={`${btn} absolute right-2 z-10`}
+          className={`${btn} absolute right-2 z-10 bg-scrim`}
         >
-          <Icon src={chevronForward} />
+          <Icon name="chevron-right" size={24} />
         </button>
       </div>
       <div className="px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))] lg:px-8">
-        <p className="font-mono text-sub text-gray-10">
+        <p className="text-sub tabular-nums text-on-scrim">
           {formatDateTime(m.taken_at ?? m.created_at, m.taken_tz ?? tz)}
           {m.place_label ? ` · ${m.place_label}` : ''}
         </p>
         {cardTitle(m) ? <p className="text-body font-medium">{cardTitle(m)}</p> : null}
-        {m.ai_caption ? <p className="text-sub text-gray-10">{m.ai_caption}</p> : null}
+        {m.ai_caption ? <p className="text-sub text-on-scrim">{m.ai_caption}</p> : null}
         {m.ai_tags.length > 0 ? (
-          <p className="mt-1 text-caption text-gray-20">
+          <p className="mt-1 text-caption text-on-scrim">
             {m.ai_tags.map((x) => `#${x}`).join(' ')}
           </p>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { useCalendarMutations } from '@/api/hooks'
+import { useCalendarMutations } from '@/api/trips'
 import { Button, ErrorNotice, Spinner } from '@/components/ui'
 import { useToast } from '@/components/Toast'
 import { errorText } from '@/hooks/useErrorReporter'
@@ -41,9 +41,13 @@ export function CalendarCallbackPage() {
       {error ? (
         <div className="flex flex-col gap-4">
           <ErrorNotice text={error} />
-          <Link to="/settings">
-            <Button variant="outline">{t('calendar.backToSettings')}</Button>
-          </Link>
+          <Button
+            variant="outline"
+            className="self-start"
+            onClick={() => nav('/settings', { replace: true })}
+          >
+            {t('calendar.backToSettings')}
+          </Button>
         </div>
       ) : (
         <Spinner label={t('calendar.connecting')} />

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatAmount,
   formatCountdown,
   formatDistance,
+  formatLongDate,
   formatPeriod,
   isoToZonedLocal,
   isValidTimeZone,
+  todayIn,
   zonedLocalToIso,
 } from './format'
 import { googleDirectionsUrl, mapsTravelMode } from './mapsUrl'
@@ -33,6 +36,29 @@ describe('format', () => {
     expect(formatPeriod('2026-12-03', '2026-12-03')).toBe('2026.12.03')
     expect(formatDistance(85)).toMatch(/85\s?m/)
     expect(formatCountdown(3_725_000)).toBe('01:02:05')
+  })
+
+  it('금액은 언어별 통화 이름을 붙이고 다른 통화는 코드를 붙인다', () => {
+    expect(formatAmount(3482, 'JPY', 'ko')).toBe('3,482엔')
+    expect(formatAmount(3482, 'JPY', 'ja')).toBe('3,482円')
+    expect(formatAmount(48000, 'KRW', 'ko-KR')).toBe('48,000원')
+    expect(formatAmount(48000, 'KRW', 'ja-JP')).toBe('48,000ウォン')
+    expect(formatAmount(12.5, 'USD', 'ko')).toBe('12.50 USD')
+    expect(formatAmount(-1500, 'JPY', 'ko')).toBe('-1,500엔')
+    expect(formatAmount(1, '??', 'ko')).toBe('1.00 ??')
+  })
+
+  it('날짜는 요일을 붙이고 올해가 아니면 연도를 붙인다', () => {
+    expect(formatLongDate('2026-12-29', 'ko', '2026-12-31')).toBe('12월 29일 화요일')
+    expect(formatLongDate('2026-12-29', 'ja', '2026-12-31')).toBe('12月29日(火)')
+    expect(formatLongDate('2027-01-02', 'ko', '2026-12-31')).toBe('2027년 1월 2일 토요일')
+    expect(formatLongDate('2027-01-02', 'ja', '2026-12-31')).toBe('2027年1月2日(土)')
+  })
+
+  it('오늘은 지정한 시간대로 정한다', () => {
+    const now = new Date('2026-12-31T16:00:00Z')
+    expect(todayIn('Asia/Tokyo', now)).toBe('2027-01-01')
+    expect(todayIn('UTC', now)).toBe('2026-12-31')
   })
 })
 

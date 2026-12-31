@@ -1,0 +1,61 @@
+import type * as ko from '../ko/trips'
+
+export const trips: typeof ko.trips = {
+  home: {
+    tabs: '表示切り替え',
+    tabCurrent: '進行中・予定の旅程',
+    tabArchive: 'ギャラリーアーカイブ',
+    archiveLabel: 'アーカイブ',
+    newTrip: '新しい旅程',
+    emptyCurrent: '進行中・予定の旅程がありません',
+    emptyCurrentBody: '新しい旅程を作って、予定とカードをまとめましょう。',
+    emptyArchive: 'アーカイブは空です',
+    emptyArchiveBody: '写真をアップロードすると旅程ごとにここへ貯まります。',
+  },
+  trip: {
+    newTitle: '新しい旅程',
+    editTitle: '旅程の編集',
+    edit: '旅程を編集',
+    create: '作成',
+    created: '旅程を作成しました。',
+    saved: '旅程を保存しました。',
+    notFound: '旅程が見つかりません',
+    cardCount: 'カード {{count}} 枚',
+    status: {
+      planning: '予定',
+      ongoing: '進行中',
+      completed: '終了',
+    },
+    field: {
+      title: '旅程名',
+      start: '出発日',
+      end: '帰国日',
+      countries: '国',
+      regions: '地域',
+      regionsHint: 'カンマで区切ります',
+      timezone: 'タイムゾーン',
+      timezoneHint: 'IANA タイムゾーン名(例: Europe/Paris)',
+      status: '状態',
+      budgetJpy: '予算 (JPY)',
+      budgetKrw: '予算 (KRW)',
+    },
+    error: {
+      title: '旅程名を入力してください。',
+      dates: '帰国日は出発日より前にできません。',
+      timezone: 'タイムゾーン名が正しくありません。例: Europe/Paris',
+    },
+    tabs: {
+      label: '旅行メニュー',
+      plan: '日程',
+      ledger: '支出',
+      checklist: '持ち物',
+      photos: '写真',
+    },
+    delete: '旅行を削除',
+    deleteTitle: 'この旅行を削除しますか？',
+    deleteBody:
+      '日程、支出、持ち物、写真も表示されなくなります。30日以内なら設定のゴミ箱から復元できます。',
+    deleted: '旅行を削除しました。',
+    restored: '旅行を復元しました。',
+  },
+}

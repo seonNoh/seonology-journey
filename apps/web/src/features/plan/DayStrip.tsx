@@ -24,8 +24,8 @@ function Chip({ id, active, onSelect, droppable, children, testId }: ChipProps) 
       aria-pressed={active}
       onClick={onSelect}
       className={`flex min-h-[56px] shrink-0 flex-col items-center justify-center rounded-pill border px-4 text-center ${
-        active ? 'border-primary text-primary' : 'border-line text-gray-100 hover:bg-gray-05'
-      } ${isOver ? 'bg-primary-tint' : 'bg-white'}`}
+        active ? 'border-brand-text text-brand-text' : 'border-line text-text hover:bg-bg-weak'
+      } ${isOver ? 'bg-brand-weak' : 'bg-bg-raised'}`}
     >
       {children}
     </button>

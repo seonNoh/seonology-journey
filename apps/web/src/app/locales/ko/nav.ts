@@ -1,0 +1,36 @@
+export const nav = {
+  nav: {
+    main: '주 메뉴',
+    home: '홈',
+    plan: '플랜',
+    guide: '주변 지도',
+    gallery: '갤러리',
+    settings: '설정·연동',
+    camera: '촬영',
+    today: '오늘',
+    trips: '여행',
+    photos: '사진',
+    preferences: '설정',
+    places: '장소',
+    ledger: '가계부',
+    household: '가계 현황',
+    skip: '본문으로 건너뛰기',
+    profile: '프로필',
+  },
+  capture: {
+    open: '기록하기',
+    camera: '사진 찍기',
+    photos: '사진 올리기',
+  },
+  sync: {
+    pending: '전송 대기',
+    sending: '전송 중',
+    attention: '확인 필요',
+  },
+  discard: {
+    title: '저장하지 않고 닫을까요?',
+    message: '입력한 내용이 사라집니다.',
+    confirm: '저장 안 하고 닫기',
+    cancel: '계속 입력',
+  },
+}

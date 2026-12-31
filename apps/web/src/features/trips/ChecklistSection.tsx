@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useChecklistMutations, useChecklists } from '@/api/hooks'
 import type { ChecklistGroup } from '@/api/types'
-import { checkmark } from 'ionicons/icons'
 import { Icon } from '@/components/Icon'
 import { Button, EmptyState, Input, Pill, Spinner } from '@/components/ui'
 import { useErrorReporter } from '@/hooks/useErrorReporter'
+import { useDeferredDelete, useDeletedIds } from './deferredDelete'
 
 const GROUPS: ChecklistGroup[] = ['packing', 'booking', 'todo', 'shopping']
 
-/** 준비물·예약 체크리스트 */
+/** 준비물, 예약, 할 일, 쇼핑 목록. 삭제는 5초 안에 되돌릴 수 있다 */
 export function ChecklistSection({ tripId }: { tripId: string }) {
   const { t } = useTranslation()
   const report = useErrorReporter()
@@ -17,7 +17,10 @@ export function ChecklistSection({ tripId }: { tripId: string }) {
   const { create, patch, remove } = useChecklistMutations(tripId)
   const [group, setGroup] = useState<ChecklistGroup>('packing')
   const [title, setTitle] = useState('')
-  const items = (q.data ?? [])
+  const deleteLater = useDeferredDelete()
+  const deleted = useDeletedIds()
+  const all = (q.data ?? []).filter((c) => !deleted.has(c.id))
+  const items = all
     .filter((c) => c.group_name === group)
     .sort((a, b) => a.sort_order - b.sort_order)
 
@@ -34,10 +37,10 @@ export function ChecklistSection({ tripId }: { tripId: string }) {
   return (
     <section
       aria-labelledby="sec-check"
-      className="flex flex-col gap-4 border-t border-line pt-6"
+      className="flex flex-col gap-4"
       data-testid="checklist-section"
     >
-      <h2 id="sec-check" className="text-head font-medium lg:text-h2">
+      <h2 id="sec-check" className="text-title font-medium">
         {t('checklist.title')}
       </h2>
       <div className="scroll-x flex gap-1" role="tablist">
@@ -51,8 +54,8 @@ export function ChecklistSection({ tripId }: { tripId: string }) {
             data-testid={`check-group-${g}`}
           >
             {t(`checklist.group.${g}`)}
-            <span className="font-mono text-caption text-gray-80">
-              {(q.data ?? []).filter((c) => c.group_name === g).length}
+            <span className="text-caption tabular-nums">
+              {all.filter((c) => c.group_name === g).length}
             </span>
           </Pill>
         ))}
@@ -97,16 +100,24 @@ export function ChecklistSection({ tripId }: { tripId: string }) {
               >
                 <span
                   aria-hidden
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[12px] ${c.is_checked ? 'border-primary bg-primary text-on-primary' : 'border-caption bg-white'}`}
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-cell border ${c.is_checked ? 'border-brand-text bg-brand-text text-brand-on' : 'border-line-strong bg-bg'}`}
                 >
-                  {c.is_checked ? <Icon src={checkmark} strokeWidth={48} /> : null}
+                  {c.is_checked ? <Icon name="check" size={16} /> : null}
                 </span>
-                <span className={c.is_checked ? 'text-gray-80 line-through' : ''}>{c.title}</span>
+                <span className={c.is_checked ? 'text-muted line-through' : ''}>{c.title}</span>
               </button>
               <Button
                 size="sm"
-                onClick={() => remove.mutate(c.id, { onError: (e) => report(e, 'checklist') })}
+                onClick={() =>
+                  deleteLater({
+                    kind: 'checklist',
+                    id: c.id,
+                    message: t('checklist.deleted'),
+                    commit: remove.mutateAsync,
+                  })
+                }
                 aria-label={`${t('common.delete')} ${c.title}`}
+                data-testid="check-delete"
               >
                 {t('common.delete')}
               </Button>

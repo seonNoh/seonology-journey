@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useTripMutations } from '@/api/hooks'
 import type { Trip, TripCreateRequest } from '@/api/types'
 import { Button, Field, Input, Pill, Select } from '@/components/ui'
 import { isValidTimeZone } from '@/lib/format'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Sheet } from '@/components/Sheet'
 import { useToast } from '@/components/Toast'
+import { forgetDeletedTrip, rememberDeletedTrip } from '@/app/deletedTrips'
+import { useServerForm } from '@/features/trips/useServerForm'
 import { errorText, useErrorReporter } from '@/hooks/useErrorReporter'
 
 interface Props {
@@ -63,23 +66,24 @@ function initial(trip?: Trip): FormState {
       }
 }
 
-/** 새 여정 만들기·여정 수정. 일차는 시작~종료일로 서버가 만든다 */
+/** 새 여행 만들기, 수정, 삭제. 일차는 시작일부터 종료일까지 서버가 만든다 */
 export function TripSheet({ open, onClose, trip }: Props) {
   const { t } = useTranslation()
   const nav = useNavigate()
   const { notify } = useToast()
   const report = useErrorReporter()
-  const { create, patch } = useTripMutations()
-  const [f, setF] = useState<FormState>(() => initial(trip))
+  const { create, patch, remove, restore } = useTripMutations()
+  const { form: f, setForm: setF, dirty } = useServerForm(open, initial(trip))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
 
-  useEffect(() => {
-    if (open) {
-      setF(initial(trip))
-      setError(null)
-    }
-  }, [open, trip])
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    setError(null)
+    setConfirming(false)
+  }
 
   const toggleCountry = (c: string) =>
     setF((s) => {
@@ -129,13 +133,53 @@ export function TripSheet({ open, onClose, trip }: Props) {
     }
   }
 
+  const undoDelete = async (id: string) => {
+    try {
+      await restore.mutateAsync(id)
+      forgetDeletedTrip(id)
+      notify(t('trip.restored'), 'ok')
+    } catch (e) {
+      report(e, 'trip')
+    }
+  }
+
+  const doDelete = async () => {
+    if (!trip) return
+    setConfirming(false)
+    setBusy(true)
+    try {
+      await remove.mutateAsync(trip.id)
+      rememberDeletedTrip(trip)
+      onClose()
+      nav('/trips')
+      notify(t('trip.deleted'), 'ok', {
+        action: { label: t('common.undo'), onAction: () => void undoDelete(trip.id) },
+      })
+    } catch (e) {
+      report(e, 'trip')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <Sheet
       open={open}
       onClose={onClose}
+      dirty={dirty}
       title={trip ? t('trip.editTitle') : t('trip.newTitle')}
       footer={
         <>
+          {trip ? (
+            <Button
+              variant="danger"
+              onClick={() => setConfirming(true)}
+              disabled={busy}
+              data-testid="trip-delete"
+            >
+              {t('common.delete')}
+            </Button>
+          ) : null}
           <span className="flex-1" />
           <Button onClick={onClose}>{t('common.cancel')}</Button>
           <Button variant="primary" onClick={submit} disabled={busy} data-testid="trip-save">
@@ -155,7 +199,7 @@ export function TripSheet({ open, onClose, trip }: Props) {
         {error ? (
           <p
             role="alert"
-            className="rounded-md border border-danger px-3 py-2 text-sub text-danger"
+            className="rounded-input border border-error px-3 py-2 text-sub text-error"
             data-testid="trip-error"
           >
             {error}
@@ -287,6 +331,16 @@ export function TripSheet({ open, onClose, trip }: Props) {
           </Field>
         </div>
       </form>
+      <ConfirmDialog
+        open={confirming}
+        tone="danger"
+        title={t('trip.deleteTitle')}
+        message={t('trip.deleteBody')}
+        confirmLabel={t('trip.delete')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => void doDelete()}
+      />
     </Sheet>
   )
 }

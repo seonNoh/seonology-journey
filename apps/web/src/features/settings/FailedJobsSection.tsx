@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useFailedJobs, useRetryJob } from '@/api/hooks'
+import { useFailedJobs, useRetryJob } from '@/api/trips'
 import type { FailedJob } from '@/api/types'
 import { Button, ErrorNotice, Spinner } from '@/components/ui'
 import { useToast } from '@/components/Toast'
@@ -46,10 +46,10 @@ export function FailedJobsSection({ tripId, tz }: { tripId: string; tz: string }
       className="flex flex-col gap-3 border-t border-line pt-6"
       data-testid="failed-jobs-section"
     >
-      <h2 id="sec-jobs-title" className="text-head font-medium lg:text-h2">
+      <h2 id="sec-jobs-title" className="text-title">
         {t('jobs.title')}
       </h2>
-      <p className="text-body text-gray-80">{t('jobs.body')}</p>
+      <p className="text-body text-muted">{t('jobs.body')}</p>
       {q.isLoading ? (
         <Spinner label={t('common.loading')} />
       ) : q.error ? (
@@ -59,7 +59,7 @@ export function FailedJobsSection({ tripId, tz }: { tripId: string; tz: string }
           retryLabel={t('common.retry')}
         />
       ) : jobs.length === 0 ? (
-        <p className="text-sub text-gray-80" data-testid="failed-jobs-empty">
+        <p className="text-sub text-muted" data-testid="failed-jobs-empty">
           {t('jobs.empty')}
         </p>
       ) : (
@@ -67,15 +67,15 @@ export function FailedJobsSection({ tripId, tz }: { tripId: string; tz: string }
           {jobs.map((j) => (
             <li
               key={j.id}
-              className="flex flex-wrap items-start justify-between gap-3 rounded-card border border-line-soft p-3"
+              className="flex flex-wrap items-start justify-between gap-3 rounded-card border border-line p-3"
               data-testid="failed-job"
             >
               <div className="min-w-0 flex-1">
                 <p className="text-body font-medium">{jobTypeLabel(t, j.jobType)}</p>
-                <p className="text-sub text-danger" data-testid="failed-job-reason">
+                <p className="text-sub text-error" data-testid="failed-job-reason">
                   {t(`jobs.reason.${j.reason}`)}
                 </p>
-                <p className="font-mono text-caption text-gray-80">
+                <p className="text-caption tabular-nums text-muted">
                   {t('jobs.attempts', { count: j.attempts })} · {formatDateTime(j.updatedAt, tz)}
                 </p>
               </div>

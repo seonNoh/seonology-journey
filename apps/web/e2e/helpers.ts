@@ -8,7 +8,8 @@ import {
   type TestInfo,
 } from '@playwright/test'
 
-export const MOCK = 'http://localhost:4010'
+export const MOCK = `http://localhost:${process.env.E2E_API_PORT ?? 4010}`
+export const APP = `http://localhost:${process.env.E2E_APP_PORT ?? 4173}`
 
 const SHOT_DIR = process.env.W1_SHOTS_DIR ?? resolve(import.meta.dirname, '../test-results/shots')
 mkdirSync(SHOT_DIR, { recursive: true })
@@ -60,6 +61,7 @@ export interface MockStats {
     validationFailures: string[]
     calendarConnectBodies: Record<string, unknown>[]
     unauthorized: number
+    idempotency: { keyed: number; replayed: number; mismatched: number }
   }
   ws: {
     log: { deviceId: string | null; tokenId: string; at: number }[]
@@ -70,6 +72,15 @@ export interface MockStats {
     locationsReceived: number
     invalidOutgoing: string[]
     invalidIncoming: string[]
+    /** `/ws/v1/sync`의 기록. 위의 값은 여행 방의 기록이다 */
+    sync: {
+      connections: number
+      log: { deviceId: string | null; tokenId: string; at: number }[]
+      closes: { code: number; at: number }[]
+      subprotocols: string[][]
+      signals: number[]
+      rejected: number
+    }
   }
   uploads: {
     mediaId: string
@@ -111,13 +122,31 @@ export async function ongoingTripId(request: APIRequestContext): Promise<string>
   return ids.trips.find((t) => t.status === 'ongoing')!.id
 }
 
-/** 로그인 화면에서 지정 방식으로 로그인하고 홈이 뜰 때까지 기다린다 */
+/** 로그인 화면에서 지정 방식으로 로그인하고 오늘 화면이 뜰 때까지 기다린다 */
 export async function login(page: Page, method: 'x509' | 'password' = 'x509'): Promise<void> {
   await page.goto('/')
   await expect(page.getByTestId('login-title')).toBeVisible()
   await page.getByTestId(method === 'x509' ? 'login-cert' : 'login-password').click()
   await expect(page.getByTestId('wordmark')).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByTestId('today-page')).toBeVisible()
+}
+
+/** 메뉴로 여행 목록을 연다 */
+export async function openTrips(page: Page): Promise<void> {
+  await page
+    .getByRole('navigation', { name: '주 메뉴' })
+    .getByRole('link', { name: '여행', exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/trips$/)
+}
+
+/** 카드를 눌러 보기를 연 뒤 수정 양식을 연다 */
+export async function editCard(page: Page, title: string): Promise<void> {
+  await page.getByRole('button', { name: `카드 열기: ${title}` }).click()
+  await expect(page.getByTestId('card-view')).toBeVisible()
+  await page.getByTestId('card-edit').click()
+  await expect(page.getByTestId('card-form')).toBeVisible()
 }
 
 /**

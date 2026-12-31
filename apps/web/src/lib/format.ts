@@ -114,3 +114,45 @@ export function isValidTimeZone(tz: string): boolean {
     return false
   }
 }
+
+/**
+ * 화면에 보이는 금액: `3,482엔`과 `3,482円`, `48,000원`과 `48,000ウォン`, 그 밖의 통화는 `12.50 USD`.
+ * 소수 자리는 통화의 기준 단위를 따른다.
+ */
+export function formatAmount(amount: number, currency: string, locale: string): string {
+  const ja = locale.startsWith('ja')
+  let digits = 2
+  try {
+    digits =
+      new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions()
+        .maximumFractionDigits ?? 2
+  } catch {
+    /* 모르는 통화 코드는 소수 둘째 자리까지 쓴다 */
+  }
+  const n = new Intl.NumberFormat(ja ? 'ja-JP' : 'ko-KR', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(amount)
+  if (currency === 'JPY') return `${n}${ja ? '円' : '엔'}`
+  if (currency === 'KRW') return `${n}${ja ? 'ウォン' : '원'}`
+  return `${n} ${currency}`
+}
+
+/** `YYYY-MM-DD`. 지정 시간대의 오늘 */
+export function todayIn(tz?: string, now: Date = new Date()): string {
+  const p = parts(now, tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+  return `${p.y}-${pad(p.mo)}-${pad(p.d)}`
+}
+
+/** `12월 29일 화요일`과 `12月29日(火)`. 올해가 아니면 연도를 붙인다. date는 `YYYY-MM-DD` */
+export function formatLongDate(date: string, locale: string, today: string = todayIn()): string {
+  const [y, m, d] = date.split('-').map(Number)
+  const otherYear = date.slice(0, 4) !== today.slice(0, 4)
+  const weekday = new Intl.DateTimeFormat(locale.startsWith('ja') ? 'ja-JP' : 'ko-KR', {
+    weekday: locale.startsWith('ja') ? 'short' : 'long',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(y, m - 1, d)))
+  return locale.startsWith('ja')
+    ? `${otherYear ? `${y}年` : ''}${m}月${d}日(${weekday})`
+    : `${otherYear ? `${y}년 ` : ''}${m}월 ${d}일 ${weekday}`
+}

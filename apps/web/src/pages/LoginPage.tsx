@@ -1,21 +1,30 @@
-import { useEffect, useState } from 'react'
-import { Navigate } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/app/AuthContext'
 import { Button } from '@/components/ui'
-import type { LoginMethod } from '@/api/auth'
+import { takeReturnPath, type LoginMethod } from '@/api/auth'
 
-/** 설계서 8.3 로그인: 흰 지면 단일 컬럼, `인증서로 로그인`(주)과 `비밀번호로 로그인`(외곽선) */
+/** 설계서 8.3 로그인: 한 칸, `인증서로 로그인`(주)과 `비밀번호로 로그인`(외곽선) */
 export function LoginPage() {
   const { t } = useTranslation()
   const auth = useAuth()
+  const nav = useNavigate()
+  const left = useRef(false)
   const [busy, setBusy] = useState<LoginMethod | null>(null)
 
   useEffect(() => {
     document.title = 'Journey'
   }, [])
 
-  if (auth.status === 'authed') return <Navigate to="/" replace />
+  // 이미 로그인했으면 가려던 주소로 보낸다. 적어 둔 주소는 한 번만 꺼낼 수 있다
+  const authed = auth.status === 'authed'
+  useEffect(() => {
+    if (!authed || left.current) return
+    left.current = true
+    nav(takeReturnPath() ?? '/', { replace: true })
+  }, [authed, nav])
+  if (authed) return null
 
   const go = (m: LoginMethod) => {
     setBusy(m)
@@ -25,7 +34,7 @@ export function LoginPage() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col justify-between px-4 pt-[calc(48px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] lg:justify-center lg:gap-12 lg:py-12">
       <div className="flex flex-col items-center text-center">
-        <h1 className="text-display font-extrabold lg:text-h3" data-testid="login-title">
+        <h1 className="text-title-lg" data-testid="login-title">
           Journey
         </h1>
       </div>

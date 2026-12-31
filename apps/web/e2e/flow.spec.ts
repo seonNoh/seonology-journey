@@ -4,6 +4,7 @@ import {
   expectContractClean,
   login,
   mockStats,
+  openTrips,
   resetMock,
   scenePng,
   shot,
@@ -33,6 +34,7 @@ test('로그인부터 갤러리까지 한 흐름', async ({ page, request }, inf
   await login(page, 'x509')
 
   // 여정 생성
+  await openTrips(page)
   await page.getByTestId('new-trip').click()
   await page.getByTestId('t-title').fill('e2e 시험 여정')
   await page.getByTestId('t-start').fill(isoDate(30))
@@ -51,23 +53,28 @@ test('로그인부터 갤러리까지 한 흐름', async ({ page, request }, inf
   })
   await addCard(page, 'transit', async (p) => {
     await p.getByTestId('f-title').fill('시험 교통')
+    await p.getByTestId('card-more').click()
     await p.getByTestId('d-mode').selectOption('rail')
     await p.getByTestId('d-dep_station').fill('신주쿠')
   })
   await addCard(page, 'lodging', async (p) => {
     await p.getByTestId('f-title').fill('시험 숙소')
+    await p.getByTestId('card-more').click()
     await p.getByTestId('d-nights').fill('2')
   })
   await addCard(page, 'dining', async (p) => {
     await p.getByTestId('f-title').fill('시험 식사')
+    await p.getByTestId('card-more').click()
     await p.getByTestId('d-meal_slot').selectOption('dinner')
   })
   await addCard(page, 'visit_candidate', async (p) => {
     await p.getByTestId('f-title').fill('시험 방문예정')
+    await p.getByTestId('card-more').click()
     await p.getByTestId('d-priority').selectOption('must')
   })
   await addCard(page, 'etc', async (p) => {
     await p.getByTestId('f-title').fill('시험 기타')
+    await p.getByTestId('card-more').click()
     await p.getByTestId('d-sub_type').selectOption('memo')
   })
   await expect(page.getByTestId('card-tile')).toHaveCount(6)
@@ -109,12 +116,9 @@ test('로그인부터 갤러리까지 한 흐름', async ({ page, request }, inf
   await expect(page.getByTestId('upload-tray')).toContainText('이미 있음')
   expect((await mockStats(request)).uploads).toHaveLength(1)
 
-  // 갤러리 확인
-  await page
-    .getByRole('navigation', { name: '주 메뉴' })
-    .getByRole('link', { name: '갤러리' })
-    .click()
-  await expect(page).toHaveURL(/\/gallery$/)
+  // 이 여행의 사진 확인
+  await page.getByTestId('trip-nav-gallery').click()
+  await expect(page).toHaveURL(/\/trips\/[0-9a-f-]+\/gallery$/)
   await expect(page.getByTestId('photo-item')).toHaveCount(1)
   await expect(page.getByTestId('photo-item').locator('img')).toHaveAttribute('src', /\/files\/up-/)
   await expect
@@ -129,5 +133,42 @@ test('로그인부터 갤러리까지 한 흐름', async ({ page, request }, inf
   await expect(page.getByText('AI 분석 중')).toHaveCount(0, { timeout: 8000 })
   await shot(page, info, 'flow-6-gallery')
 
+  // 「사진」 메뉴는 모든 여행의 사진을 보인다
+  await page
+    .getByRole('navigation', { name: '주 메뉴' })
+    .getByRole('link', { name: '사진' })
+    .click()
+  await expect(page).toHaveURL(/\/gallery$/)
+  await expect.poll(() => page.getByTestId('photo-item').count()).toBeGreaterThan(1)
+
+  await expectContractClean(request)
+})
+
+test('기록 버튼: 여행 밖에서는 올릴 여행을 고르고, 여행 안에서는 바로 파일을 고른다', async ({
+  page,
+  request,
+}, info) => {
+  await login(page, 'x509')
+  await openTrips(page)
+  // 넓은 화면에는 기록 버튼 대신 위쪽 올리기 버튼이 있다
+  const desktop = info.project.name === 'desktop'
+  const start = async () => {
+    if (desktop) return page.getByTestId('header-upload').click()
+    await page.getByTestId('capture-fab').click()
+    await page.getByTestId('camera-button').click()
+  }
+  await start()
+  await expect(page.getByTestId('upload-trip')).toBeVisible()
+  await shot(page, info, 'capture-choose-trip')
+  const outside = page.waitForEvent('filechooser')
+  await page.getByTestId('upload-choose').click()
+  expect((await outside).isMultiple()).toBe(desktop)
+  await expect(page.getByTestId('upload-trip')).toBeHidden()
+
+  await page.getByTestId('trip-card').first().click()
+  await expect(page.getByTestId('day-all')).toBeVisible()
+  const inside = page.waitForEvent('filechooser')
+  await start()
+  expect((await inside).isMultiple()).toBe(desktop)
   await expectContractClean(request)
 })

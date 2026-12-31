@@ -1,0 +1,25 @@
+export const errors = {
+  error: {
+    VERSION_CONFLICT: '다른 기기에서 먼저 수정되었습니다.',
+    UNAUTHORIZED: '로그인이 만료되었습니다. 다시 로그인해 주세요.',
+    FORBIDDEN: '권한이 없습니다.',
+    NOT_FOUND: '찾을 수 없습니다.',
+    VALIDATION_FAILED: '입력값을 확인해 주세요.',
+    PROVIDER_UNAVAILABLE: '외부 서비스에 연결할 수 없습니다.',
+    RATE_LIMITED: '요청 한도를 넘었습니다. 잠시 뒤 다시 시도해 주세요.',
+    INTERNAL: '서버에 문제가 생겼습니다.',
+    NETWORK: '서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.',
+    CURSOR_EXPIRED: '오래 연결되지 않아 최신 내용을 다시 불러옵니다.',
+    IDEMPOTENCY_MISMATCH: '이미 보낸 요청과 내용이 다릅니다. 다시 저장해 주세요.',
+    NOT_IMPLEMENTED: '아직 쓸 수 없는 기능입니다.',
+    conflict: {
+      card: '다른 기기에서 먼저 수정된 카드입니다.',
+      trip: '다른 기기에서 먼저 수정된 여정입니다.',
+      day: '다른 기기에서 먼저 수정된 일차입니다.',
+      media: '다른 기기에서 먼저 수정된 사진입니다.',
+      expense: '다른 기기에서 먼저 수정된 지출입니다.',
+      checklist: '다른 기기에서 먼저 수정된 체크리스트입니다.',
+      settings: '다른 기기에서 먼저 수정된 설정입니다.',
+    },
+  },
+}

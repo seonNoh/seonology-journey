@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login, ongoingTripId, resetMock } from './helpers'
+import { APP, login, ongoingTripId, resetMock } from './helpers'
 import { stubPushSubscription } from './push-helpers'
 
 /**
@@ -8,7 +8,7 @@ import { stubPushSubscription } from './push-helpers'
  */
 test('서비스 워커: 푸시를 받으면 알림을 표시한다', async ({ page, context, request }) => {
   await resetMock(request)
-  await context.grantPermissions(['notifications'], { origin: 'http://localhost:4173' })
+  await context.grantPermissions(['notifications'], { origin: APP })
   await stubPushSubscription(page)
   await login(page)
   await page.goto('/settings')
@@ -16,7 +16,7 @@ test('서비스 워커: 푸시를 받으면 알림을 표시한다', async ({ pa
   await cdp.send('ServiceWorker.enable')
   let registrationId = ''
   cdp.on('ServiceWorker.workerRegistrationUpdated', (ev) => {
-    const r = ev.registrations.find((x) => x.scopeURL === 'http://localhost:4173/')
+    const r = ev.registrations.find((x) => x.scopeURL === `${APP}/`)
     if (r) registrationId = r.registrationId
   })
   await page.getByTestId('push-enable').click()
@@ -25,7 +25,7 @@ test('서비스 워커: 푸시를 받으면 알림을 표시한다', async ({ pa
   const id = await ongoingTripId(request)
   const data = { type: 'context.alert', tripId: id, cardId: 'card-1' }
   await cdp.send('ServiceWorker.deliverPushMessage', {
-    origin: 'http://localhost:4173',
+    origin: APP,
     registrationId,
     data: JSON.stringify({ title: '출발 25분 전', body: '노조미 15호 · 도쿄역', data }),
   })

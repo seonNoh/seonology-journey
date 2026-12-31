@@ -19,9 +19,9 @@ export const CATEGORY_HEX: Record<CardCategory, string> = {
   etc: 'var(--color-cat-etc)',
 }
 
-export const COLOR_PRIMARY = 'var(--color-primary)'
+export const COLOR_PRIMARY = 'var(--color-brand-text)'
 /** 동행자 위치 마커 색(본문 글자색) */
-export const COLOR_PARTNER = 'var(--color-gray-100)'
+export const COLOR_PARTNER = 'var(--color-text)'
 
 /**
  * var(--x) 를 지금 모드의 실제 색 값으로 바꾼다. 지도 선처럼 CSS 를 거치지 않고

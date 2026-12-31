@@ -37,6 +37,17 @@ export interface UploadLogEntry {
   height?: number
 }
 
+/** 휴지통에 있는 여행과 함께 숨겨진 하위 자료 */
+export interface TrashedTrip {
+  trip: Rec
+  deletedAt: number
+  days: Map<string, Rec>
+  cards: Map<string, Rec>
+  media: Map<string, MediaRecord>
+  expenses: Map<string, Rec>
+  checklists: Map<string, Rec>
+}
+
 export const store = {
   trips: new Map<string, Rec>(),
   days: new Map<string, Rec>(),
@@ -54,12 +65,76 @@ export const store = {
   /** 여정별 하이라이트 사진 ID(선별 순서) */
   highlights: new Map<string, string[]>(),
   pushDevices: new Map<string, Rec>(),
+  /** 사용자별 설정. 저장한 적이 없으면 기본값이다 */
+  settings: new Map<string, Rec>(),
+  trash: new Map<string, TrashedTrip>(),
   uploadLog: [] as UploadLogEntry[],
   /** 서버 공개 주소. 이벤트에 싣는 사진 주소를 절대 주소로 만든다 */
   origin: '',
 }
 
 const TZ_JP = 'Asia/Tokyo'
+
+export const subOf = (user: string): string => `mock-sub-${user}`
+
+export function settingsOf(user: string): Rec {
+  return (
+    store.settings.get(user) ?? {
+      locale: 'ko',
+      theme: 'system',
+      hide_amounts: false,
+      ledger_lock: false,
+      quiet_from: null,
+      quiet_to: null,
+      notify: {},
+      capture_packages: [],
+      nearby_enabled: false,
+      track_mode: 'off',
+      version: 1,
+    }
+  )
+}
+
+/** 여행에 속한 행을 옮긴다. 서버는 휴지통으로 옮기거나 되돌릴 때 하위 자료의 버전을 올린다 */
+function move<T extends object>(from: Map<string, T>, to: Map<string, T>, tripId: string): void {
+  for (const [id, value] of [...from]) {
+    const row: Rec = 'item' in value ? (value.item as Rec) : value
+    if (row.trip_id !== tripId) continue
+    row.version += 1
+    from.delete(id)
+    to.set(id, value)
+  }
+}
+
+const TRIP_TABLES = ['days', 'cards', 'media', 'expenses', 'checklists'] as const
+
+export function trashTrip(tripId: string): void {
+  const trip = store.trips.get(tripId)!
+  const t: TrashedTrip = {
+    trip,
+    deletedAt: Date.now(),
+    days: new Map(),
+    cards: new Map(),
+    media: new Map(),
+    expenses: new Map(),
+    checklists: new Map(),
+  }
+  for (const k of TRIP_TABLES)
+    move<Rec>(store[k] as Map<string, Rec>, t[k] as Map<string, Rec>, tripId)
+  trip.version += 1
+  store.trips.delete(tripId)
+  store.trash.set(tripId, t)
+}
+
+export function restoreTrip(tripId: string): void {
+  const t = store.trash.get(tripId)!
+  for (const k of TRIP_TABLES)
+    move<Rec>(new Map(t[k] as Map<string, Rec>), store[k] as Map<string, Rec>, tripId)
+  t.trip.version += 1
+  t.trip.updated_at = nowIso()
+  store.trips.set(tripId, t.trip)
+  store.trash.delete(tripId)
+}
 
 export function dateInTz(d: Date, tz: string): string {
   const p = new Intl.DateTimeFormat('en-CA', {
@@ -208,6 +283,8 @@ export function seed(): void {
   store.retriedJobs = []
   store.highlights.clear()
   store.pushDevices.clear()
+  store.settings.clear()
+  store.trash.clear()
 
   const now = new Date()
   const today = dateInTz(now, TZ_JP)

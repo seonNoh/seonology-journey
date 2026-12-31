@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test'
-import { expectContractClean, login, mockConfig, mockStats, resetMock, shot } from './helpers'
+import {
+  expectContractClean,
+  login,
+  mockConfig,
+  mockStats,
+  openTrips,
+  resetMock,
+  shot,
+} from './helpers'
 
 test.beforeEach(async ({ request }) => {
   await resetMock(request)
@@ -49,6 +57,15 @@ test('비밀번호 로그인: IdP 힌트 없이 Keycloak 기본 로그인으로 
   expect(s.oidc.authRequests[0]!.codeChallengeMethod).toBe('S256')
 })
 
+test('로그인하면 가려던 주소로 쿼리와 해시까지 돌아간다', async ({ page, request }) => {
+  await page.goto('/calendar?month=2026-12#x')
+  await expect(page).toHaveURL(/\/login$/)
+  await page.getByTestId('login-cert').click()
+  await expect(page).toHaveURL(/\/calendar\?month=2026-12#x$/)
+  await expect(page.getByTestId('calendar-title')).toHaveText('2026년 12월')
+  await expectContractClean(request)
+})
+
 test('허용되지 않은 계정은 접근 권한 없음 화면을 본다', async ({ page, request }, info) => {
   await mockConfig(request, { loginUser: 'intruder' })
   await page.goto('/')
@@ -67,6 +84,7 @@ test('Access Token 만료 전에 Refresh Token으로 갱신하고 매번 회전�
   // 유효 시간 32초: 30초 전부터 갱신 대상이라 2초 뒤의 호출은 갱신을 거친다
   await mockConfig(request, { accessTtlSec: 32 })
   await login(page, 'x509')
+  await openTrips(page)
   const card = page.getByTestId('trip-card')
   // 갱신은 API를 부를 때 일어난다. 새 화면을 열어 요청을 만들고, 그때마다 회전한 토큰을 쓴다
   for (let i = 0; i < 3; i++) {

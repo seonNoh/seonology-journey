@@ -1,0 +1,26 @@
+export const guide = {
+  guide: {
+    title: '현장 가이드',
+    onlyOngoing: '진행 중인 여정에서만 쓸 수 있습니다.',
+    locating: '현재 위치를 찾는 중',
+    briefing: '숙소 브리핑',
+    nextDeparture: '다음 출발',
+    noNext: '남은 이동이 없습니다',
+    leaveAt: '출발',
+    leaveNow: '지금 출발',
+    platform: '승강장',
+    nearby: '주변 방문예정',
+    noNearby: '반경 안에 방문예정 장소가 없습니다',
+    showAddress: '현지어 주소 크게 보기',
+    share: '위치 공유',
+    me: '내 위치',
+    partnerNoLocation: '상대방 위치가 아직 공유되지 않았습니다.',
+    alertDeparture: '{{title}} 출발 {{time}}',
+    alertNearby: '{{title}}까지 {{distance}}',
+    geo: {
+      denied: '위치 권한이 꺼져 있습니다. 브라우저 설정에서 허용해 주세요.',
+      unavailable: '현재 위치를 가져오지 못했습니다.',
+      unsupported: '이 기기는 위치 기능을 지원하지 않습니다.',
+    },
+  },
+}

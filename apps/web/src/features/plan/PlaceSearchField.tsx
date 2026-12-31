@@ -58,15 +58,15 @@ export function PlaceSearchField({ country, onPick }: Props) {
         </Button>
       </div>
       {error ? (
-        <p role="alert" className="text-sub text-danger">
+        <p role="alert" className="text-sub text-error">
           {error}
         </p>
       ) : null}
       {items && items.length === 0 ? (
-        <p className="text-sub text-gray-80">{t('common.noResults')}</p>
+        <p className="text-sub text-muted">{t('common.noResults')}</p>
       ) : null}
       {items?.length ? (
-        <ul className="overflow-hidden rounded-md border border-line">
+        <ul className="overflow-hidden rounded-input border border-line">
           {items.map((p) => (
             <li key={`${p.provider}:${p.id}`} className="border-b border-line last:border-b-0">
               <button
@@ -77,10 +77,10 @@ export function PlaceSearchField({ country, onPick }: Props) {
                   setItems(null)
                   setQ('')
                 }}
-                className="block w-full px-4 py-2 text-left hover:bg-gray-05"
+                className="block w-full px-4 py-2 text-left hover:bg-bg-weak"
               >
                 <span className="block text-body font-medium">{p.name}</span>
-                <span className="block text-sub text-gray-80">
+                <span className="block text-sub text-muted">
                   {[p.name_local, p.address].filter(Boolean).join(' · ')}
                 </span>
               </button>

@@ -1,14 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import {
-  bedOutline,
-  bookmarkOutline,
-  calendarOutline,
-  documentTextOutline,
-  ellipsisVertical,
-  restaurantOutline,
-  searchOutline as searchIcon,
-  trainOutline,
-} from 'ionicons/icons'
+import type { IconName } from '@/components/Icon'
 import type { CardCategory } from '@/api/types'
 import { ActionItem, Sheet } from '@/components/Sheet'
 
@@ -28,58 +19,58 @@ export function AddMenu({
   onChoose: (c: AddChoice) => void
 }) {
   const { t } = useTranslation()
-  const items: { key: string; icon: string; label: string; choice: AddChoice }[] = [
+  const items: { key: string; icon: IconName; label: string; choice: AddChoice }[] = [
     {
       key: 'schedule',
-      icon: calendarOutline,
+      icon: 'calendar',
       label: t('add.schedule'),
       choice: { kind: 'card', category: 'schedule' },
     },
     {
       key: 'transit',
-      icon: trainOutline,
+      icon: 'train-front',
       label: t('add.transit'),
       choice: { kind: 'card', category: 'transit' },
     },
     {
       key: 'transit-search',
-      icon: searchIcon,
+      icon: 'search',
       label: t('add.transitSearch'),
       choice: { kind: 'transit-search' },
     },
     {
       key: 'lodging',
-      icon: bedOutline,
+      icon: 'bed',
       label: t('add.lodging'),
       choice: { kind: 'card', category: 'lodging' },
     },
     {
       key: 'lodging-search',
-      icon: searchIcon,
+      icon: 'search',
       label: t('add.lodgingSearch'),
       choice: { kind: 'lodging-search' },
     },
     {
       key: 'dining',
-      icon: restaurantOutline,
+      icon: 'utensils',
       label: t('add.dining'),
       choice: { kind: 'card', category: 'dining' },
     },
     {
       key: 'visit_candidate',
-      icon: bookmarkOutline,
+      icon: 'bookmark',
       label: t('add.visit'),
       choice: { kind: 'card', category: 'visit_candidate' },
     },
     {
       key: 'etc',
-      icon: ellipsisVertical,
+      icon: 'ellipsis-vertical',
       label: t('add.etc'),
       choice: { kind: 'card', category: 'etc' },
     },
     {
       key: 'voucher',
-      icon: documentTextOutline,
+      icon: 'file-text',
       label: t('add.voucher'),
       choice: { kind: 'card', category: 'schedule', voucher: true },
     },

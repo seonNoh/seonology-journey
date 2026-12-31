@@ -63,7 +63,7 @@ export function StationField({ id, label, country, value, onChange }: Props) {
         />
         {items.length > 0 && !value ? (
           <ul
-            className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-md border border-line bg-white"
+            className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-input border border-line bg-bg-raised"
             role="listbox"
           >
             {items.map((s) => (
@@ -71,7 +71,7 @@ export function StationField({ id, label, country, value, onChange }: Props) {
                 <button
                   type="button"
                   data-testid="station-option"
-                  className="block w-full px-4 py-2 text-left hover:bg-gray-05"
+                  className="block w-full px-4 py-2 text-left hover:bg-bg-weak"
                   onClick={() => {
                     onChange(s)
                     setQ(s.name)
@@ -80,7 +80,7 @@ export function StationField({ id, label, country, value, onChange }: Props) {
                 >
                   <span className="text-body font-medium">{s.name}</span>
                   {s.name_local ? (
-                    <span className="ml-2 text-sub text-gray-80">{s.name_local}</span>
+                    <span className="ml-2 text-sub text-muted">{s.name_local}</span>
                   ) : null}
                 </button>
               </li>

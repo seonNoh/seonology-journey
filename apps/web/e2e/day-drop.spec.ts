@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { dragToDay, expectContractClean, login, resetMock } from './helpers'
+import { dragToDay, expectContractClean, login, openTrips, resetMock } from './helpers'
 
 /**
  * 좁은 화면에서 카드를 일차 칸에 끌어 놓기. 일자 스트립이 가로로 넘치고 화면 위에 고정되는 배치라
@@ -17,6 +17,7 @@ const isoDate = (offsetDays: number) =>
 /** 4일짜리 여정에 후보 카드를 넣고 `미배정 후보`를 연다. 스트립은 오른쪽 끝까지 밀린다 */
 async function openPool(page: Page, cards: number) {
   await login(page, 'x509')
+  await openTrips(page)
   await page.getByTestId('new-trip').click()
   await page.getByTestId('t-title').fill('끌어 놓기 시험')
   await page.getByTestId('t-start').fill(isoDate(30))

@@ -6,12 +6,12 @@ function Dot({ name, online }: { name: string; online: boolean }) {
   const { t } = useTranslation()
   return (
     <span
-      className="inline-flex items-center gap-1.5 text-caption font-medium text-gray-80 lg:text-sub"
+      className="inline-flex items-center gap-1.5 text-caption text-text-sub"
       data-testid={`presence-${name}`}
     >
       <span
         aria-hidden
-        className={`h-2.5 w-2.5 rounded-full ${online ? 'bg-ok' : 'border border-caption bg-white'}`}
+        className={`h-2.5 w-2.5 rounded-full ${online ? 'bg-success' : 'border border-line-strong bg-bg'}`}
       />
       <span>{name}</span>
       <span className="sr-only">{online ? t('presence.online') : t('presence.offline')}</span>

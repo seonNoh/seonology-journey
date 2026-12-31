@@ -1,6 +1,6 @@
+import { useCallback, useEffect, useRef } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import { useTranslation } from 'react-i18next'
-import { reorderThreeOutline } from 'ionicons/icons'
 import type {
   DiningDetails,
   LodgingDetails,
@@ -17,7 +17,7 @@ import { mapsTravelMode } from '@/lib/mapsUrl'
 import { GoogleTransitLink } from './GoogleTransitLink'
 import { OdptNotice } from './OdptNotice'
 
-const statusTone = {
+export const STATUS_TONE = {
   candidate: 'neutral',
   planned: 'primary',
   confirmed: 'ok',
@@ -79,7 +79,7 @@ export function CardMeta({ card }: { card: PlanCard }) {
   return (
     <>
       {lines.filter(Boolean).map((l, i) => (
-        <p key={i} className="truncate text-sub text-gray-80">
+        <p key={i} className="truncate text-sub text-muted">
           {l}
         </p>
       ))}
@@ -92,15 +92,35 @@ interface CardTileProps {
   onOpen: (card: PlanCard) => void
   draggable?: boolean
   showTime?: boolean
+  /** 보고 있는 카드. 지도의 핀과 함께 강조한다 */
+  selected?: boolean
 }
 
-export function CardTile({ card, onOpen, draggable = true, showTime = true }: CardTileProps) {
+export function CardTile({
+  card,
+  onOpen,
+  draggable = true,
+  showTime = true,
+  selected = false,
+}: CardTileProps) {
   const { t } = useTranslation()
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: card.id,
     data: { card },
     disabled: !draggable,
   })
+  const el = useRef<HTMLElement>(null)
+  const setRef = useCallback(
+    (node: HTMLElement | null) => {
+      el.current = node
+      setNodeRef(node)
+    },
+    [setNodeRef],
+  )
+  // 지도의 핀이나 주소로 고른 카드가 목록에서 보이게 한다
+  useEffect(() => {
+    if (selected) el.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [selected])
   const odpt = isOdptCard(card)
   const transit = card.category === 'transit' ? (card.details as TransitDetails) : undefined
   const delay = transit?.delay_status
@@ -112,35 +132,35 @@ export function CardTile({ card, onOpen, draggable = true, showTime = true }: Ca
 
   return (
     <article
-      ref={setNodeRef}
+      ref={setRef}
+      data-selected={selected || undefined}
       data-testid="card-tile"
       data-category={card.category}
-      className={`relative rounded-card border border-line-soft bg-white ${isDragging ? 'opacity-40' : ''}`}
+      className={`relative scroll-mb-6 scroll-mt-[calc(var(--bar-h)+var(--safe-top)+136px)] rounded-card border bg-bg-raised ${selected ? 'border-brand-text ring-1 ring-brand-text' : 'border-line'} ${isDragging ? 'opacity-40' : ''}`}
     >
       <button
         type="button"
         onClick={() => onOpen(card)}
-        className="block w-full rounded-card p-4 pr-12 text-left hover:bg-gray-05"
+        className="block w-full rounded-card p-4 pr-12 text-left hover:bg-bg-weak"
+        aria-current={selected || undefined}
         aria-label={`${t('card.open')}: ${card.title}`}
       >
         <div className="mb-1 flex flex-wrap items-center gap-2">
           <span
             aria-hidden
-            className={`h-2.5 w-2.5 rounded-full ${CATEGORY_DOT_CLASS[card.category]}`}
+            className={`h-2.5 w-2.5 rounded-pill ${CATEGORY_DOT_CLASS[card.category]}`}
           />
-          <span className="text-caption font-medium text-gray-80">
+          <span className="text-caption font-medium text-muted">
             {t(`category.full.${card.category}`)}
           </span>
-          <Badge tone={statusTone[card.status]}>{t(`card.enum.status.${card.status}`)}</Badge>
+          <Badge tone={STATUS_TONE[card.status]}>{t(`card.enum.status.${card.status}`)}</Badge>
           {delay ? <Badge tone="warn">{delay}</Badge> : null}
         </div>
-        <h3 className="text-head font-medium leading-snug text-gray-100 lg:text-base16 lg:font-bold">
-          {card.title}
-        </h3>
-        {time ? <p className="font-mono text-sub text-gray-80">{time}</p> : null}
+        <h3 className="text-title font-medium leading-snug text-text">{card.title}</h3>
+        {time ? <p className="font-mono text-sub text-muted">{time}</p> : null}
         <CardMeta card={card} />
         {card.booking_ref ? (
-          <p className="mt-1 text-caption text-gray-80">
+          <p className="mt-1 text-caption text-muted">
             {t('card.field.booking_ref')} <span className="font-mono">{card.booking_ref}</span>
           </p>
         ) : null}
@@ -167,9 +187,9 @@ export function CardTile({ card, onOpen, draggable = true, showTime = true }: Ca
           {...listeners}
           aria-label={t('card.drag')}
           data-testid="card-drag-handle"
-          className="absolute right-1 top-1 flex h-10 w-10 touch-none items-center justify-center rounded-md text-[22px] text-gray-80 hover:bg-gray-10"
+          className="absolute right-1 top-1 flex h-12 w-12 touch-none items-center justify-center rounded-input text-[22px] text-muted hover:bg-bg-soft"
         >
-          <Icon src={reorderThreeOutline} />
+          <Icon name="grip-vertical" size={24} />
         </button>
       ) : null}
     </article>
@@ -179,10 +199,10 @@ export function CardTile({ card, onOpen, draggable = true, showTime = true }: Ca
 /** 끌고 있는 동안 커서를 따라가는 카드의 겉모습 */
 export function CardGhost({ card }: { card: PlanCard }) {
   return (
-    <div className="w-[260px] rounded-card border border-primary bg-white p-4 text-body font-medium">
+    <div className="w-[260px] rounded-card border border-brand-text bg-bg-raised p-4 text-body font-medium">
       <span
         aria-hidden
-        className={`mr-2 inline-block h-2.5 w-2.5 rounded-full ${CATEGORY_DOT_CLASS[card.category]}`}
+        className={`mr-2 inline-block h-2.5 w-2.5 rounded-pill ${CATEGORY_DOT_CLASS[card.category]}`}
       />
       {card.title}
     </div>
