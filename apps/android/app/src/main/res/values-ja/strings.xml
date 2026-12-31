@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_target_label">Journeyにアップロード</string>
+    <string name="share_sign_in_first">先にJourneyにログインしてください</string>
+    <string name="login_certificate">証明書でログイン</string>
+    <string name="login_password">パスワードでログイン</string>
+    <string name="login_no_browser">ログインに使用できるブラウザがありません</string>
+    <string name="login_connect_failed">ログインサーバーに接続できませんでした</string>
+    <string name="login_not_finished">ログインを完了できませんでした</string>
+</resources>

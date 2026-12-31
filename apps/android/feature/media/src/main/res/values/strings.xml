@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_scope_current">진행·예정</string>
+    <string name="gallery_scope_archive">아카이브</string>
+    <string name="gallery_axis_day">일자·동선</string>
+    <string name="gallery_axis_place">도시·장소</string>
+    <string name="gallery_axis_theme">AI 테마</string>
+    <string name="gallery_axis_best">베스트 컷</string>
+    <string name="gallery_best_burst">연사 대표</string>
+    <string name="gallery_best_favorite">즐겨찾기</string>
+    <string name="gallery_best_highlight">하이라이트</string>
+
+    <string name="scene_all">전체</string>
+    <string name="scene_food">음식</string>
+    <string name="scene_scenery">풍경</string>
+    <string name="scene_portrait">인물</string>
+    <string name="scene_architecture">건축</string>
+    <string name="scene_transit">교통</string>
+    <string name="scene_lodging">숙소</string>
+    <string name="scene_night">야경</string>
+
+    <string name="section_day">%1$d일차 · %2$s</string>
+    <string name="section_no_day">날짜 미지정</string>
+    <string name="section_no_place">장소 미지정</string>
+    <string name="section_no_scene">분류 전</string>
+    <string name="section_highlights">하이라이트 %1$d장</string>
+    <string name="section_with_trip">%1$s · %2$s</string>
+
+    <string name="gallery_search_hint">사진 내용으로 찾기</string>
+    <string name="gallery_search_clear">지우기</string>
+    <string name="gallery_search_offline">서버에서 찾지 못해 휴대폰에 저장된 설명으로 찾았습니다</string>
+    <string name="gallery_loading">사진을 불러오는 중</string>
+    <string name="gallery_empty">사진이 없습니다</string>
+    <string name="gallery_empty_search">찾는 사진이 없습니다</string>
+    <string name="gallery_empty_favorite">즐겨찾기한 사진이 없습니다</string>
+    <string name="gallery_empty_highlight">아직 고른 하이라이트가 없습니다</string>
+    <string name="gallery_highlight_failed">하이라이트를 불러오지 못했습니다</string>
+    <string name="gallery_retry">다시 시도</string>
+    <string name="gallery_add">사진 올리기</string>
+
+    <string name="upload_waiting">올리기 대기 %1$d건</string>
+    <string name="upload_failed">올리기 실패 %1$d건</string>
+
+    <string name="media_photo">사진</string>
+    <string name="media_video">동영상</string>
+    <string name="media_play">동영상 재생</string>
+    <string name="media_favorite_add">즐겨찾기에 추가</string>
+    <string name="media_favorite_remove">즐겨찾기에서 빼기</string>
+    <string name="media_deleted">사진을 삭제했습니다</string>
+    <string name="media_video_deleted">동영상을 삭제했습니다</string>
+    <string name="media_video_no_url">동영상 주소를 받지 못했습니다</string>
+    <string name="media_video_no_app">동영상을 재생할 앱이 없습니다</string>
+    <string name="media_zoom_in">확대</string>
+    <string name="media_zoom_out">원래 크기로</string>
+
+    <string name="camera_title">즉시 촬영</string>
+    <string name="camera_permission">카메라 권한이 필요합니다</string>
+    <string name="camera_permission_detail">권한을 허용하지 않아도 다른 앱의 공유로 사진을 올릴 수 있습니다</string>
+    <string name="camera_permission_allow">권한 허용</string>
+    <string name="camera_permission_settings">설정 열기</string>
+    <string name="camera_no_trip">먼저 여행을 만들어 주세요</string>
+    <string name="camera_shutter">촬영</string>
+    <string name="camera_open_failed">카메라를 열지 못했습니다</string>
+    <string name="camera_capture_failed">촬영하지 못했습니다</string>
+    <string name="camera_captured">%1$d장을 찍어 올립니다</string>
+</resources>

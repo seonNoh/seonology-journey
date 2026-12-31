@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_today">今日</string>
+    <string name="nav_trips">旅行</string>
+    <string name="nav_photos">写真</string>
+    <string name="nav_places">場所</string>
+    <string name="nav_ledger">家計簿</string>
+    <string name="nav_household">家計の状況</string>
+    <string name="nav_settings">設定</string>
+    <string name="spent_this_month">今月の支出</string>
+    <string name="waiting_to_send">送信待ち %1$d件</string>
+
+    <string name="capture_open">記録する</string>
+    <string name="capture_camera">写真を撮る</string>
+    <string name="capture_photos">写真をアップロード</string>
+
+    <string name="sync_pending">送信待ち</string>
+    <string name="sync_sending">送信中</string>
+    <string name="sync_attention">要確認</string>
+    <string name="offline">インターネットに接続されていません</string>
+    <string name="offline_waiting">接続後に送信します · %1$d件</string>
+
+    <string name="amount_hidden">金額は非表示</string>
+    <string name="amount_about">約%1$s</string>
+
+    <string name="discard_title">保存せずに閉じますか？</string>
+    <string name="discard_message">入力した内容は失われます。</string>
+    <string name="discard_confirm">保存せずに閉じる</string>
+    <string name="discard_cancel">入力を続ける</string>
+
+    <string name="action_add">追加</string>
+    <string name="action_back">戻る</string>
+    <string name="action_cancel">キャンセル</string>
+    <string name="action_close">閉じる</string>
+    <string name="action_confirm">OK</string>
+    <string name="action_delete">削除</string>
+    <string name="action_edit">編集</string>
+    <string name="action_more">その他</string>
+    <string name="action_resend">再送信</string>
+    <string name="action_save">保存</string>
+    <string name="action_undo">元に戻す</string>
+</resources>

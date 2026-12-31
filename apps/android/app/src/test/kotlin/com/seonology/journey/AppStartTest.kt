@@ -1,0 +1,143 @@
+package com.seonology.journey
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.test.core.app.ActivityScenario
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.seonology.journey.core.database.DriverModule
+import com.seonology.journey.core.database.JourneyDatabase
+import com.seonology.journey.core.database.OutboxEntry
+import com.seonology.journey.core.notify.NotificationTarget
+import com.seonology.journey.core.testing.Devices
+import dagger.hilt.android.testing.BindValue
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import dagger.hilt.android.testing.UninstallModules
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import javax.inject.Inject
+
+/**
+ * 실제 Hilt 구성으로 앱을 연다. SQLite만 JVM에서 도는 것으로 바꾼다.
+ * 네트워크는 열리지 않는 프록시로 막아 운영 서버에 요청하지 않는다.
+ */
+@HiltAndroidTest
+@UninstallModules(DriverModule::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = HiltTestApplication::class, qualifiers = Devices.FOLDED)
+class AppStartTest {
+    @get:Rule(order = 0)
+    val hilt = HiltAndroidRule(this)
+
+    @get:Rule(order = 1)
+    val compose = createEmptyComposeRule()
+
+    @BindValue
+    @JvmField
+    val driver: SQLiteDriver = AndroidSQLiteDriver()
+
+    @Inject
+    lateinit var runtime: AppRuntime
+
+    @Inject
+    lateinit var steps: SessionStepsImpl
+
+    @Inject
+    lateinit var db: JourneyDatabase
+
+    private val context: Context = RuntimeEnvironment.getApplication()
+    private val proxies = listOf("http.proxyHost" to "127.0.0.1", "http.proxyPort" to "9", "https.proxyHost" to "127.0.0.1", "https.proxyPort" to "9")
+
+    @Before
+    fun prepare() {
+        proxies.forEach { (name, value) -> System.setProperty(name, value) }
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+    }
+
+    @After
+    fun restore() = proxies.forEach { (name, _) -> System.clearProperty(name) }
+
+    /** 읽을 수 없는 로그인 상태를 넣으면 자료는 그대로 보여 주고 다시 로그인을 요청한다. */
+    private fun expiredLogin() {
+        val _ = context.getSharedPreferences("journey_auth", Context.MODE_PRIVATE).edit().putString("auth_state", "AAAA").commit()
+    }
+
+    private fun open(intent: Intent = Intent(context, MainActivity::class.java)): ActivityScenario<MainActivity> {
+        hilt.inject()
+        runtime.start()
+        return ActivityScenario.launch(intent)
+    }
+
+    private fun waitFor(text: String) = compose.waitUntil(20_000) { compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    fun `로그인하지 않았으면 로그인 화면만 보인다`() {
+        open().use {
+            compose.onNodeWithTag("login-certificate").assertIsDisplayed()
+            compose.onNodeWithTag("login-password").assertIsDisplayed()
+            compose.onNodeWithTag("nav-bar").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `로그인이 만료돼도 메뉴 네 개를 모두 열 수 있다`() {
+        expiredLogin()
+        open().use {
+            waitFor("다시 로그인이 필요합니다")
+            for ((tab, shown) in listOf("여행" to "새 여행", "사진" to "사진", "설정" to "로그아웃", "오늘" to "다음 일정")) {
+                compose.onNode(hasText(tab) and hasClickAction() and isTab).performClick()
+                waitFor(shown)
+                compose.onNode(hasText(tab) and isTab).assertIsSelected()
+            }
+        }
+    }
+
+    @Test
+    fun `알림을 누르면 여행을 열고 뒤로 가면 여행 목록이 나온다`() {
+        expiredLogin()
+        val intent = Intent(context, MainActivity::class.java)
+            .putExtra(NotificationTarget.EXTRA_TAB, NotificationTarget.TAB_SCHEDULE).putExtra(NotificationTarget.EXTRA_TRIP, "missing")
+        open(intent).use { activity ->
+            waitFor("여행을 찾을 수 없습니다")
+            activity.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            waitFor("새 여행")
+        }
+    }
+
+    @Test
+    fun `로그아웃하면 대기열과 파일을 모두 지운다`() = runBlocking {
+        hilt.inject()
+        db.outbox().save(OutboxEntry(opId = "1", entity = "trip", entityId = "a", method = "PATCH", path = "trips/a", createdAt = 1))
+        val files = listOf("uploads/a.jpg", "vouchers/b.pdf").map { File(context.filesDir, it).apply { parentFile!!.mkdirs(); writeText("x") } }
+        steps.clearForOtherPerson()
+        assertEquals(0, db.outbox().observeWaiting().first())
+        files.forEach { assertFalse(it.path, it.exists()) }
+    }
+
+    private companion object {
+        val isTab = androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab)
+    }
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_departure">출발 알림</string>
+    <string name="channel_nearby">주변 장소</string>
+    <string name="channel_push">여정 소식</string>
+    <string name="channel_upload">사진 전송</string>
+    <string name="channel_sharing">위치 공유 중</string>
+</resources>

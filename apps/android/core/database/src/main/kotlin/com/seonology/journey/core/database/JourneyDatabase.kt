@@ -1,0 +1,107 @@
+package com.seonology.journey.core.database
+
+import android.content.Context
+import androidx.room3.Database
+import androidx.room3.Room
+import androidx.room3.RoomDatabase
+import androidx.room3.withWriteTransaction
+import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.Dispatchers
+import javax.inject.Singleton
+
+@Database(
+    entities = [
+        OutboxEntry::class, SyncIndex::class, SyncState::class, IdAlias::class, TransactionRow::class, UploadItem::class,
+        TripRow::class, TripDayRow::class, PlanCardRow::class, ChecklistRow::class, ChecklistTemplateRow::class, MediaRow::class,
+        UserSettingsRow::class, NotificationRow::class,
+    ],
+    version = 1,
+)
+abstract class JourneyDatabase : RoomDatabase() {
+    abstract fun outbox(): OutboxDao
+    abstract fun sync(): SyncDao
+    abstract fun transactions(): TransactionDao
+    abstract fun uploads(): UploadDao
+    abstract fun trips(): TripDao
+    abstract fun tripDays(): TripDayDao
+    abstract fun planCards(): PlanCardDao
+    abstract fun checklists(): ChecklistDao
+    abstract fun checklistTemplates(): ChecklistTemplateDao
+    abstract fun media(): MediaDao
+    abstract fun userSettings(): UserSettingsDao
+    abstract fun notifications(): NotificationDao
+
+    /** 로그아웃할 때 모든 자료와 전송 대기열을 지운다. 열려 있는 DB의 파일은 지울 수 없어 내용을 비운다. */
+    suspend fun wipe() = clearAllTables()
+}
+
+/** 화면 자료와 전송 대기열을 한 번에 바꾸는 트랜잭션 */
+fun interface Transactor {
+    suspend fun run(block: suspend () -> Unit)
+}
+
+/** 앱에 SQLite를 함께 넣어 휴대폰마다 다른 버전을 쓰지 않는다. JVM 시험에서는 이 모듈만 바꾼다. */
+@Module
+@InstallIn(SingletonComponent::class)
+object DriverModule {
+    @Provides
+    fun driver(): SQLiteDriver = BundledSQLiteDriver()
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+    /** 1.15.1의 `journey.db`와 섞이지 않게 새 파일을 쓴다. 옛 파일에서는 전송 대기 사진만 옮긴다. */
+    @Provides
+    @Singleton
+    fun database(@ApplicationContext context: Context, driver: SQLiteDriver): JourneyDatabase =
+        Room.databaseBuilder<JourneyDatabase>(context, "journey-v2.db")
+            .setDriver(driver)
+            .setQueryCoroutineContext(Dispatchers.IO)
+            .build()
+
+    @Provides
+    fun transactor(db: JourneyDatabase) = Transactor { block -> db.withWriteTransaction { block() } }
+
+    @Provides
+    fun outbox(db: JourneyDatabase) = db.outbox()
+
+    @Provides
+    fun sync(db: JourneyDatabase) = db.sync()
+
+    @Provides
+    fun transactions(db: JourneyDatabase) = db.transactions()
+
+    @Provides
+    fun uploads(db: JourneyDatabase) = db.uploads()
+
+    @Provides
+    fun trips(db: JourneyDatabase) = db.trips()
+
+    @Provides
+    fun tripDays(db: JourneyDatabase) = db.tripDays()
+
+    @Provides
+    fun planCards(db: JourneyDatabase) = db.planCards()
+
+    @Provides
+    fun checklists(db: JourneyDatabase) = db.checklists()
+
+    @Provides
+    fun checklistTemplates(db: JourneyDatabase) = db.checklistTemplates()
+
+    @Provides
+    fun media(db: JourneyDatabase) = db.media()
+
+    @Provides
+    fun userSettings(db: JourneyDatabase) = db.userSettings()
+
+    @Provides
+    fun notifications(db: JourneyDatabase) = db.notifications()
+}

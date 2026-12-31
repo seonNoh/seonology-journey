@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="uploading">사진과 동영상을 올리는 중</string>
+    <string name="upload_channel">사진 전송</string>
+    <string name="share_no_trip">먼저 여행을 만들어 주세요</string>
+    <string name="share_empty">공유받은 사진이 없습니다</string>
+    <string name="share_unreadable">올릴 수 없는 파일입니다. JPEG, PNG, MP4, WebM, MOV만 올릴 수 있습니다</string>
+    <string name="share_added">%1$d개를 올립니다</string>
+    <string name="share_added_partly">%1$d개를 올립니다. %2$d개는 올릴 수 없는 파일입니다</string>
+</resources>

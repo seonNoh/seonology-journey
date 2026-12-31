@@ -1,0 +1,86 @@
+package com.seonology.journey
+
+import androidx.compose.runtime.mutableStateOf
+import com.seonology.journey.core.notify.NotificationTarget
+import com.seonology.journey.feature.media.CaptureKey
+import com.seonology.journey.feature.media.GalleryKey
+import com.seonology.journey.feature.settings.SettingsKey
+import com.seonology.journey.feature.today.TodayKey
+import com.seonology.journey.feature.trips.NearbyKey
+import com.seonology.journey.feature.trips.TripExpensesKey
+import com.seonology.journey.feature.trips.TripPlanKey
+import com.seonology.journey.feature.trips.TripsKey
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class AppNavigationTest {
+    private val nav = AppNavigation(mutableStateOf(AppTab.TODAY), AppTab.entries.associateWith { mutableListOf(it.root) })
+    private fun keys(tab: AppTab) = nav.stacks.getValue(tab).toList()
+
+    @Test
+    fun `2단계의 메뉴는 오늘, 여행, 사진, 설정 네 개이다`() =
+        assertEquals(listOf(TodayKey, TripsKey, GalleryKey(), SettingsKey), AppTab.entries.map { it.root })
+
+    @Test
+    fun `메뉴를 바꿨다가 돌아와도 보던 화면이 남고 다시 누르면 첫 화면으로 간다`() {
+        nav.select(AppTab.TRIPS)
+        nav.navigate(TripPlanKey("t"))
+        nav.select(AppTab.SETTINGS)
+        nav.select(AppTab.TRIPS)
+        assertEquals(TripPlanKey("t"), nav.top)
+        nav.select(AppTab.TRIPS)
+        assertEquals(TripsKey, nav.top)
+    }
+
+    @Test
+    fun `뒤로 가면 메뉴의 첫 화면을 거쳐 오늘로 돌아간다`() {
+        nav.select(AppTab.PHOTOS)
+        nav.navigate(GalleryKey("t"))
+        nav.back()
+        assertEquals(GalleryKey(), nav.top)
+        nav.back()
+        assertEquals(AppTab.TODAY, nav.tab)
+        nav.back()
+        assertEquals(TodayKey, nav.top)
+    }
+
+    @Test
+    fun `알림으로 연 일정은 여행 목록 위에 놓는다`() {
+        nav.navigate(CaptureKey())
+        nav.open(NotificationTarget(NotificationTarget.TAB_SCHEDULE, "t", "c"), null)
+        assertEquals(AppTab.TRIPS, nav.tab)
+        assertEquals(listOf(TripsKey, TripPlanKey("t", "c")), keys(AppTab.TRIPS))
+        assertEquals("촬영 화면은 닫는다", listOf(TodayKey), keys(AppTab.TODAY))
+    }
+
+    @Test
+    fun `근처 알림은 일정을 거쳐 여행 목록으로 돌아간다`() {
+        nav.select(AppTab.TRIPS)
+        nav.navigate(TripPlanKey("old"))
+        nav.navigate(TripExpensesKey("old"))
+        nav.open(NotificationTarget(NotificationTarget.TAB_NEARBY, "t", "c"), null)
+        assertEquals(listOf(TripsKey, TripPlanKey("t"), NearbyKey("t")), keys(AppTab.TRIPS))
+    }
+
+    @Test
+    fun `1_15_1이 만든 알림에는 여행이 없어 보고 있던 여행을 연다`() {
+        nav.open(NotificationTarget(NotificationTarget.TAB_NEARBY), "active")
+        assertEquals(NearbyKey("active"), nav.top)
+        nav.open(NotificationTarget(NotificationTarget.TAB_NEARBY), null)
+        assertEquals("여행이 없으면 목록을 연다", TripsKey, nav.top)
+        nav.open(NotificationTarget("gallery"), null)
+        assertEquals(GalleryKey(), nav.top)
+        nav.open(NotificationTarget("settings"), null)
+        assertEquals(SettingsKey, nav.top)
+    }
+
+    @Test
+    fun `사진은 화면이 가리키는 여행에 넣는다`() {
+        assertNull(nav.tripId)
+        nav.navigate(TripPlanKey("t"))
+        assertEquals("t", nav.tripId)
+        nav.navigate(GalleryKey("t2"))
+        assertEquals("t2", nav.tripId)
+    }
+}

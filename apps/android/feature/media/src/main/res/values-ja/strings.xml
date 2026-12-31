@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_scope_current">進行中・予定</string>
+    <string name="gallery_scope_archive">アーカイブ</string>
+    <string name="gallery_axis_day">日付・行程</string>
+    <string name="gallery_axis_place">都市・場所</string>
+    <string name="gallery_axis_theme">AIテーマ</string>
+    <string name="gallery_axis_best">ベストショット</string>
+    <string name="gallery_best_burst">連写の代表</string>
+    <string name="gallery_best_favorite">お気に入り</string>
+    <string name="gallery_best_highlight">ハイライト</string>
+
+    <string name="scene_all">すべて</string>
+    <string name="scene_food">料理</string>
+    <string name="scene_scenery">風景</string>
+    <string name="scene_portrait">人物</string>
+    <string name="scene_architecture">建築</string>
+    <string name="scene_transit">交通</string>
+    <string name="scene_lodging">宿泊先</string>
+    <string name="scene_night">夜景</string>
+
+    <string name="section_day">%1$d日目 · %2$s</string>
+    <string name="section_no_day">日付未設定</string>
+    <string name="section_no_place">場所未設定</string>
+    <string name="section_no_scene">分類前</string>
+    <string name="section_highlights">ハイライト %1$d枚</string>
+    <string name="section_with_trip">%1$s · %2$s</string>
+
+    <string name="gallery_search_hint">写真の内容で検索</string>
+    <string name="gallery_search_clear">クリア</string>
+    <string name="gallery_search_offline">サーバーで検索できなかったため、端末に保存された説明から検索しました</string>
+    <string name="gallery_loading">写真を読み込み中</string>
+    <string name="gallery_empty">写真がありません</string>
+    <string name="gallery_empty_search">該当する写真がありません</string>
+    <string name="gallery_empty_favorite">お気に入りの写真がありません</string>
+    <string name="gallery_empty_highlight">ハイライトはまだありません</string>
+    <string name="gallery_highlight_failed">ハイライトを読み込めませんでした</string>
+    <string name="gallery_retry">再試行</string>
+    <string name="gallery_add">写真をアップロード</string>
+
+    <string name="upload_waiting">アップロード待ち %1$d件</string>
+    <string name="upload_failed">アップロード失敗 %1$d件</string>
+
+    <string name="media_photo">写真</string>
+    <string name="media_video">動画</string>
+    <string name="media_play">動画を再生</string>
+    <string name="media_favorite_add">お気に入りに追加</string>
+    <string name="media_favorite_remove">お気に入りから外す</string>
+    <string name="media_deleted">写真を削除しました</string>
+    <string name="media_video_deleted">動画を削除しました</string>
+    <string name="media_video_no_url">動画のURLを取得できませんでした</string>
+    <string name="media_video_no_app">動画を再生できるアプリがありません</string>
+    <string name="media_zoom_in">拡大</string>
+    <string name="media_zoom_out">元のサイズに戻す</string>
+
+    <string name="camera_title">クイック撮影</string>
+    <string name="camera_permission">カメラの権限が必要です</string>
+    <string name="camera_permission_detail">許可しない場合も、ほかのアプリの共有から写真をアップロードできます</string>
+    <string name="camera_permission_allow">権限を許可</string>
+    <string name="camera_permission_settings">設定を開く</string>
+    <string name="camera_no_trip">先に旅行を作成してください</string>
+    <string name="camera_shutter">撮影</string>
+    <string name="camera_open_failed">カメラを開けませんでした</string>
+    <string name="camera_capture_failed">撮影できませんでした</string>
+    <string name="camera_captured">%1$d枚を撮影し、アップロードします</string>
+</resources>

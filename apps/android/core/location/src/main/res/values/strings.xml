@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="departure_leave_at">%1$s에 출발</string>
+    <string name="departure_transit_at">출발 %1$s</string>
+    <string name="departure_event_at">시작 %1$s</string>
+    <string name="departure_platform">승강장 %1$s</string>
+    <string name="nearby_title">근처: %1$s</string>
+    <string name="nearby_distance">%1$dm</string>
+    <string name="booking_ref">예약 번호 %1$s</string>
+    <string name="sharing_title">위치 공유 중</string>
+    <string name="sharing_text">상대에게 현재 위치를 보내고 있습니다</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="departure_leave_at">%1$sに出発</string>
+    <string name="departure_transit_at">発 %1$s</string>
+    <string name="departure_event_at">開始 %1$s</string>
+    <string name="departure_platform">のりば %1$s</string>
+    <string name="nearby_title">近く：%1$s</string>
+    <string name="nearby_distance">%1$dm</string>
+    <string name="booking_ref">予約番号 %1$s</string>
+    <string name="sharing_title">位置情報を共有中</string>
+    <string name="sharing_text">相手に現在地を送信しています</string>
+</resources>

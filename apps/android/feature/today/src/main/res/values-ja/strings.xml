@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_date_pattern">M月d日(E)</string>
+    <string name="today_date_pattern_year">yyyy年M月d日(E)</string>
+
+    <string name="today_reauth_title">再ログインが必要です</string>
+    <string name="today_reauth_message">保存済みの予定はそのまま確認できます。ログインすると、送信待ちの変更を続けて送信します。</string>
+    <string name="today_reauth_action">再ログイン</string>
+
+    <string name="today_next">次の予定</string>
+    <string name="today_next_empty">今後の予定はありません</string>
+    <string name="today_day_today">今日</string>
+    <string name="today_day_tomorrow">明日</string>
+
+    <string name="today_trips">今後の旅行</string>
+    <string name="today_trips_all">すべて見る</string>
+    <string name="today_trips_empty">今後の旅行はありません</string>
+    <string name="today_trips_empty_message">旅行を作成すると、出発までの日数を表示します。</string>
+    <string name="today_trips_create">旅行を作成</string>
+
+    <string name="today_until_departure">出発まで</string>
+    <string name="today_days">%1$d日</string>
+    <string name="today_days_left">あと%1$d日</string>
+    <string name="today_departure_day">今日出発</string>
+    <string name="today_trip_day">旅行%1$d日目</string>
+</resources>

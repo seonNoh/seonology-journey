@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">設定</string>
+    <string name="settings_saved">保存しました</string>
+    <string name="settings_failed">処理できませんでした。しばらくしてからもう一度お試しください</string>
+    <string name="settings_offline">インターネットに接続してからもう一度お試しください</string>
+    <string name="settings_retry">再試行</string>
+    <string name="settings_load_failed">読み込めませんでした</string>
+    <string name="settings_loading">読み込み中</string>
+
+    <string name="language_title">言語</string>
+
+    <string name="theme_title">表示モード</string>
+    <string name="theme_system">端末の設定</string>
+    <string name="theme_light">ライト</string>
+    <string name="theme_dark">ダーク</string>
+
+    <string name="amounts_title">金額を隠す</string>
+    <string name="amounts_hint">金額の代わりに•••••を表示します</string>
+
+    <string name="notify_title">通知</string>
+    <string name="notify_hint">端末が表示する通知にはすぐに反映されます。サーバーから届くプッシュ通知への反映は準備中です。</string>
+    <string name="notify_departure">出発時刻</string>
+    <string name="notify_nearby">予定した場所の近く</string>
+    <string name="notify_quiet">通知を控える時間</string>
+    <string name="notify_quiet_hint">周辺の場所の通知を表示しません。出発の通知は表示します。</string>
+    <string name="notify_quiet_from">開始</string>
+    <string name="notify_quiet_to">終了</string>
+    <string name="notify_quiet_same">開始と終了には別の時刻を指定してください</string>
+    <string name="notify_waiting">アカウントの設定を受信すると変更できます</string>
+    <string name="push_title">プッシュ通知</string>
+    <string name="push_registered">この端末で受信中</string>
+    <string name="push_waiting">登録待ち。インターネットに接続すると登録されます</string>
+    <string name="push_unsupported">プッシュ通知の設定がないアプリのため利用できません</string>
+    <string name="alarm_title">標準のアラーム</string>
+    <string name="alarm_defaults">飛行機 180分前、鉄道 60分前、宿のチェックイン 60分前、予定と食事 30分前</string>
+
+    <string name="permission_title">権限</string>
+    <string name="permission_notifications">通知</string>
+    <string name="permission_notifications_hint">出発時刻や近くの訪問予定の場所をお知らせします。許可しないと通知は表示されません。</string>
+    <string name="permission_camera">カメラ</string>
+    <string name="permission_camera_hint">アプリで写真を撮るときに使います。許可しなくてもギャラリーから選べます。</string>
+    <string name="permission_photos">写真と動画</string>
+    <string name="permission_photos_hint">撮影場所を含めて旅行の写真をアップロードします。許可しない場合は写真を選んで追加します。</string>
+    <string name="permission_photos_partial">一部だけ許可しています。選んだ写真しか表示されないか、撮影場所のない写真がアップロードされることがあります。</string>
+    <string name="permission_location">位置情報</string>
+    <string name="permission_location_hint">周辺の地図、出発時刻の計算、位置情報の共有に使います。</string>
+    <string name="permission_location_partial">おおよその位置情報だけを許可しています。出発時刻の計算と共有には正確な位置情報が必要です。</string>
+    <string name="permission_background">位置情報を常に許可</string>
+    <string name="permission_background_hint">アプリを閉じていても訪問予定の場所に近づくとお知らせします。許可しない場合はこの機能だけがオフになります。</string>
+    <string name="permission_background_first">先に位置情報の権限を許可してください。</string>
+    <string name="permission_background_dialog">次の画面で「常に許可」を選んでください。旅行中に訪問予定の場所への到着を確認するためだけに使い、移動の記録は保存しません。</string>
+    <string name="permission_allow">許可</string>
+    <string name="permission_continue">続ける</string>
+    <string name="permission_granted">許可済み</string>
+
+    <string name="trip_title">対象の旅行</string>
+    <string name="trip_hint">カレンダーの同期と失敗した処理に適用されます</string>
+    <string name="trip_change">変更</string>
+    <string name="trip_none">旅行がありません</string>
+
+    <string name="calendar_title">Google カレンダー</string>
+    <string name="calendar_not_connected">未接続</string>
+    <string name="calendar_not_connected_hint">接続はウェブの設定画面で行います</string>
+    <string name="calendar_connect">ウェブで接続</string>
+    <string name="calendar_sync">同期</string>
+    <string name="calendar_sync_hint">予定を対象のカレンダーに書き込みます</string>
+    <string name="calendar_target">対象のカレンダー</string>
+    <string name="calendar_target_mark">対象</string>
+    <string name="calendar_primary">メイン</string>
+    <string name="calendar_read_only">読み取り専用</string>
+    <string name="calendar_choose">選択</string>
+    <string name="calendar_sync_trip">この旅行をもう一度同期</string>
+    <string name="calendar_sync_run">実行</string>
+    <string name="calendar_sync_requested">同期をリクエストしました</string>
+
+    <string name="jobs_title">失敗した処理</string>
+    <string name="jobs_empty">失敗した処理はありません</string>
+    <string name="jobs_retried">再試行を受け付けました</string>
+    <string name="jobs_attempts">%1$d回試行</string>
+    <string name="job_media_exif">写真の撮影情報の読み取り</string>
+    <string name="job_media_analyze">写真のAI分析</string>
+    <string name="job_media_curate">ハイライトの選定</string>
+    <string name="job_media_delete">写真ファイルの削除</string>
+    <string name="job_calendar_card">カレンダー予定の同期</string>
+    <string name="job_calendar_move">カレンダー予定の移動</string>
+    <string name="job_calendar_switch">対象カレンダーの切り替え</string>
+    <string name="job_push">通知の送信</string>
+    <string name="job_other">その他の処理</string>
+    <string name="job_reason_provider">外部サービスに接続できませんでした</string>
+    <string name="job_reason_rate">外部サービスのリクエスト上限を超過</string>
+    <string name="job_reason_deadline">処理時間の超過</string>
+    <string name="job_reason_validation">入力値の誤り</string>
+    <string name="job_reason_lease">処理中の作業から応答なし</string>
+    <string name="job_reason_failed">処理に失敗</string>
+
+    <string name="trash_title">ゴミ箱</string>
+    <string name="trash_hint">この端末で一覧を受信したあとに削除された旅行だけを表示します。削除から30日を過ぎると復元できません。</string>
+    <string name="trash_empty">削除した旅行はありません</string>
+    <string name="trash_deleted_at">%1$s 削除</string>
+    <string name="trash_restore">復元</string>
+    <string name="trash_restore_named">%1$sを復元</string>
+    <string name="trash_restored">旅行を復元しました</string>
+    <string name="trash_gone">復元できる期間を過ぎたか、すでに消去された旅行です</string>
+
+    <string name="sync_title">同期</string>
+    <string name="sync_last">最後の同期</string>
+    <string name="sync_never">まだありません</string>
+    <string name="sync_now">今すぐ同期</string>
+    <string name="sync_running">同期中</string>
+    <string name="sync_done">同期しました</string>
+    <string name="sync_failed">サーバーに接続できませんでした。接続されたらもう一度同期します</string>
+    <string name="sync_login_expired">同期するにはもう一度ログインしてください</string>
+
+    <string name="about_title">アプリ情報</string>
+    <string name="about_version">バージョン</string>
+    <string name="about_licenses">オープンソースライセンス</string>
+
+    <string name="account_title">アカウント</string>
+    <string name="account_unknown">名前を取得できませんでした</string>
+    <string name="signout">ログアウト</string>
+    <string name="signout_title">ログアウトしますか？</string>
+    <string name="signout_message">この端末に保存された旅行と写真の一覧を削除します。サーバーのデータは残ります。</string>
+    <string name="signout_unsent_title">未送信の内容があります</string>
+    <string name="signout_unsent_changes">変更 %1$d件</string>
+    <string name="signout_unsent_uploads">写真と動画 %1$d件</string>
+    <string name="signout_unsent_message">破棄してログアウトすると、この内容は元に戻せません。</string>
+    <string name="signout_blocked">このうち%1$d件は確認が必要なため送信できません。</string>
+    <string name="signout_offline">サーバーに接続できず、送信できませんでした。</string>
+    <string name="signout_login_expired">ログインの有効期限が切れたため送信できません。もう一度ログインしてから送信してください。</string>
+    <string name="signout_send">送信してからログアウト</string>
+    <string name="signout_discard">破棄してログアウト</string>
+    <string name="signout_sending">送信中</string>
+    <string name="signout_sending_message">すべて送信したらログアウトします。動画はWi-Fiへの接続や充電を待つことがあります。</string>
+    <string name="signout_finishing">ログアウト中</string>
+</resources>

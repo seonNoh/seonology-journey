@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -16,15 +15,13 @@
 
     <application
         android:name=".JourneyApplication"
-        android:label="@string/app_name"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
-        android:theme="@style/Theme.Journey"
-        android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        tools:targetApi="31">
-
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.Journey">
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="${mapsApiKey}" />
@@ -32,20 +29,20 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Journey">
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <!-- 공유 인텐트로 받은 사진·동영상을 업로드 대기열에 넣는다. -->
+        <!-- 다른 앱에서 공유한 사진과 동영상을 대기열에 넣는다. 복사하는 동안 화면을 돌려도 처음부터 다시 하지 않는다. -->
         <activity
             android:name=".ShareReceiverActivity"
+            android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/share_target_label"
-            android:excludeFromRecents="true"
             android:theme="@style/Theme.Journey.Transparent">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -61,39 +58,6 @@
             </intent-filter>
         </activity>
 
-        <!-- AppAuth 리디렉트: App Links(https://journey.seonology.com/auth/mobile-callback)로만 받는다. -->
-        <activity
-            android:name="net.openid.appauth.RedirectUriReceiverActivity"
-            android:exported="true"
-            tools:node="replace">
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="https"
-                    android:host="journey.seonology.com"
-                    android:path="/auth/mobile-callback" />
-            </intent-filter>
-        </activity>
-
-        <receiver
-            android:name=".location.GeofenceReceiver"
-            android:exported="false" />
-
-        <service
-            android:name=".location.LocationShareService"
-            android:exported="false"
-            android:foregroundServiceType="location" />
-
-        <service
-            android:name=".push.JourneyMessagingService"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
-        </service>
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
@@ -102,6 +66,17 @@
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
+        </provider>
+        <!-- Hilt로 만든 Worker를 쓰기 위해 자동 초기화를 끈다. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
         </provider>
     </application>
 </manifest>

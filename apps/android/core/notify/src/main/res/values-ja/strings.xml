@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_departure">出発の通知</string>
+    <string name="channel_nearby">周辺の場所</string>
+    <string name="channel_push">旅行のお知らせ</string>
+    <string name="channel_upload">写真の送信</string>
+    <string name="channel_sharing">位置情報を共有中</string>
+</resources>

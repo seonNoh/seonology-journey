@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">설정</string>
+    <string name="settings_saved">저장했습니다</string>
+    <string name="settings_failed">처리하지 못했습니다. 잠시 뒤에 다시 시도해 주세요</string>
+    <string name="settings_offline">인터넷에 연결한 뒤 다시 시도해 주세요</string>
+    <string name="settings_retry">다시 시도</string>
+    <string name="settings_load_failed">불러오지 못했습니다</string>
+    <string name="settings_loading">불러오는 중</string>
+
+    <string name="language_title">언어</string>
+
+    <string name="theme_title">화면 모드</string>
+    <string name="theme_system">기기 설정</string>
+    <string name="theme_light">라이트</string>
+    <string name="theme_dark">다크</string>
+
+    <string name="amounts_title">금액 숨김</string>
+    <string name="amounts_hint">금액 자리에 •••••를 표시합니다</string>
+
+    <string name="notify_title">알림</string>
+    <string name="notify_hint">휴대폰이 만드는 알림에 바로 적용됩니다. 서버가 보내는 푸시에 적용하는 기능은 준비 중입니다.</string>
+    <string name="notify_departure">출발 시각</string>
+    <string name="notify_nearby">예정한 장소 근처</string>
+    <string name="notify_quiet">조용한 시간</string>
+    <string name="notify_quiet_hint">주변 장소 알림을 표시하지 않습니다. 출발 알림은 그대로 나옵니다.</string>
+    <string name="notify_quiet_from">시작</string>
+    <string name="notify_quiet_to">끝</string>
+    <string name="notify_quiet_same">시작과 끝을 서로 다른 시각으로 정해 주세요</string>
+    <string name="notify_waiting">계정의 설정을 받은 뒤에 바꿀 수 있습니다</string>
+    <string name="push_title">푸시</string>
+    <string name="push_registered">이 휴대폰에서 받는 중</string>
+    <string name="push_waiting">등록 대기 중. 인터넷에 연결하면 등록됩니다</string>
+    <string name="push_unsupported">푸시 설정이 없는 앱이라 받을 수 없음</string>
+    <string name="alarm_title">기본 알람</string>
+    <string name="alarm_defaults">항공 180분 전, 철도 60분 전, 숙소 체크인 60분 전, 일정과 식사 30분 전</string>
+
+    <string name="permission_title">권한</string>
+    <string name="permission_notifications">알림</string>
+    <string name="permission_notifications_hint">출발 시각과 가까운 방문 예정 장소를 알립니다. 허용하지 않으면 알림이 나오지 않습니다.</string>
+    <string name="permission_camera">카메라</string>
+    <string name="permission_camera_hint">앱에서 사진을 찍을 때 사용합니다. 허용하지 않아도 갤러리에서 고를 수 있습니다.</string>
+    <string name="permission_photos">사진과 동영상</string>
+    <string name="permission_photos_hint">찍은 위치까지 포함해 여행 사진을 올립니다. 허용하지 않으면 사진을 한 장씩 골라야 합니다.</string>
+    <string name="permission_photos_partial">일부만 허용했습니다. 고른 사진만 보이거나 위치가 빠진 사진이 올라갈 수 있습니다.</string>
+    <string name="permission_location">위치</string>
+    <string name="permission_location_hint">주변 지도, 출발 시각 계산, 위치 공유에 사용합니다.</string>
+    <string name="permission_location_partial">대략적인 위치만 허용했습니다. 출발 시각 계산과 위치 공유에는 정확한 위치가 필요합니다.</string>
+    <string name="permission_background">항상 허용 위치</string>
+    <string name="permission_background_hint">앱을 닫은 동안에도 방문 예정 장소에 가까워지면 알립니다. 허용하지 않으면 이 기능만 꺼집니다.</string>
+    <string name="permission_background_first">위치 권한을 먼저 허용해 주세요.</string>
+    <string name="permission_background_dialog">다음 화면에서 「항상 허용」을 골라 주세요. 여행하는 동안 방문 예정 장소의 도착을 확인하는 데만 쓰며, 이동 기록은 저장하지 않습니다.</string>
+    <string name="permission_allow">허용</string>
+    <string name="permission_continue">계속</string>
+    <string name="permission_granted">허용됨</string>
+
+    <string name="trip_title">대상 여행</string>
+    <string name="trip_hint">캘린더 동기화와 실패한 작업에 적용됩니다</string>
+    <string name="trip_change">변경</string>
+    <string name="trip_none">여행이 없습니다</string>
+
+    <string name="calendar_title">Google 캘린더</string>
+    <string name="calendar_not_connected">연결되지 않음</string>
+    <string name="calendar_not_connected_hint">연결은 웹의 설정 화면에서 합니다</string>
+    <string name="calendar_connect">웹에서 연결</string>
+    <string name="calendar_sync">동기화</string>
+    <string name="calendar_sync_hint">일정을 대상 캘린더에 씁니다</string>
+    <string name="calendar_target">대상 캘린더</string>
+    <string name="calendar_target_mark">대상</string>
+    <string name="calendar_primary">기본</string>
+    <string name="calendar_read_only">읽기 전용</string>
+    <string name="calendar_choose">선택</string>
+    <string name="calendar_sync_trip">이 여행 다시 동기화</string>
+    <string name="calendar_sync_run">실행</string>
+    <string name="calendar_sync_requested">동기화를 요청했습니다</string>
+
+    <string name="jobs_title">실패한 작업</string>
+    <string name="jobs_empty">실패한 작업이 없습니다</string>
+    <string name="jobs_retried">다시 시도를 접수했습니다</string>
+    <string name="jobs_attempts">%1$d회 시도</string>
+    <string name="job_media_exif">사진 촬영 정보 읽기</string>
+    <string name="job_media_analyze">사진 AI 분석</string>
+    <string name="job_media_curate">하이라이트 선별</string>
+    <string name="job_media_delete">사진 파일 삭제</string>
+    <string name="job_calendar_card">캘린더 일정 동기화</string>
+    <string name="job_calendar_move">캘린더 일정 이동</string>
+    <string name="job_calendar_switch">대상 캘린더 전환</string>
+    <string name="job_push">알림 전송</string>
+    <string name="job_other">기타 작업</string>
+    <string name="job_reason_provider">외부 서비스에 연결하지 못함</string>
+    <string name="job_reason_rate">외부 서비스의 요청 한도 초과</string>
+    <string name="job_reason_deadline">처리 시간 초과</string>
+    <string name="job_reason_validation">올바르지 않은 입력값</string>
+    <string name="job_reason_lease">처리하던 작업의 응답 없음</string>
+    <string name="job_reason_failed">처리 실패</string>
+
+    <string name="trash_title">휴지통</string>
+    <string name="trash_hint">이 휴대폰에서 목록을 받은 뒤에 삭제한 여행만 보입니다. 삭제하고 30일이 지나면 복원할 수 없습니다.</string>
+    <string name="trash_empty">삭제한 여행이 없습니다</string>
+    <string name="trash_deleted_at">%1$s 삭제</string>
+    <string name="trash_restore">복원</string>
+    <string name="trash_restore_named">%1$s 복원</string>
+    <string name="trash_restored">여행을 복원했습니다</string>
+    <string name="trash_gone">복원할 수 있는 기간이 지났거나 이미 지워진 여행입니다</string>
+
+    <string name="sync_title">동기화</string>
+    <string name="sync_last">마지막 동기화</string>
+    <string name="sync_never">아직 없음</string>
+    <string name="sync_now">지금 동기화</string>
+    <string name="sync_running">동기화 중</string>
+    <string name="sync_done">동기화했습니다</string>
+    <string name="sync_failed">서버에 연결하지 못했습니다. 연결되면 다시 동기화합니다</string>
+    <string name="sync_login_expired">다시 로그인해야 동기화할 수 있습니다</string>
+
+    <string name="about_title">앱 정보</string>
+    <string name="about_version">버전</string>
+    <string name="about_licenses">오픈소스 라이선스</string>
+
+    <string name="account_title">계정</string>
+    <string name="account_unknown">이름을 받지 못했습니다</string>
+    <string name="signout">로그아웃</string>
+    <string name="signout_title">로그아웃할까요?</string>
+    <string name="signout_message">이 휴대폰에 저장된 여행과 사진 목록을 지웁니다. 서버의 자료는 그대로 있습니다.</string>
+    <string name="signout_unsent_title">보내지 않은 내용이 있습니다</string>
+    <string name="signout_unsent_changes">변경 %1$d건</string>
+    <string name="signout_unsent_uploads">사진과 동영상 %1$d개</string>
+    <string name="signout_unsent_message">버리고 로그아웃하면 이 내용은 되돌릴 수 없습니다.</string>
+    <string name="signout_blocked">이 가운데 %1$d건은 확인이 필요해 보낼 수 없습니다.</string>
+    <string name="signout_offline">서버에 연결하지 못해 보내지 못했습니다.</string>
+    <string name="signout_login_expired">로그인이 만료되어 보낼 수 없습니다. 다시 로그인한 뒤에 보내 주세요.</string>
+    <string name="signout_send">보낸 뒤 로그아웃</string>
+    <string name="signout_discard">버리고 로그아웃</string>
+    <string name="signout_sending">보내는 중</string>
+    <string name="signout_sending_message">모두 보내면 로그아웃합니다. 동영상은 와이파이에 연결하거나 충전할 때까지 기다릴 수 있습니다.</string>
+    <string name="signout_finishing">로그아웃하는 중</string>
+</resources>

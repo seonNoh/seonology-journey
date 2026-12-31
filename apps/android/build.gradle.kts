@@ -1,10 +1,4 @@
-// Top-level build file (Gradle Kotlin DSL).
 plugins {
-    alias(libs.plugins.android.application) apply false
-    alias(libs.plugins.kotlin.android) apply false
-    alias(libs.plugins.kotlin.compose) apply false
-    alias(libs.plugins.kotlin.serialization) apply false
-    alias(libs.plugins.ksp) apply false
-    alias(libs.plugins.google.services) apply false
-    alias(libs.plugins.openapi.generator) apply false
+    // build-logic의 플러그인을 루트에 한 번 올려 두면 모든 모듈이 버전 없이 id만으로 쓸 수 있다.
+    id("journey.android.library") apply false
 }

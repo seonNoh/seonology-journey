@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   android-release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: https://gitea.com/actions/checkout@v4
@@ -26,7 +26,6 @@ jobs:
         shell: bash
         env:
           REF: ${{ gitea.ref }}
-          ANDROID_VERSION_CODE: ${{ gitea.run_number }}
           EXPECTED_CERT_SHA256: 'A9:EA:8C:2C:C8:40:6E:32:0B:3F:CB:D2:42:9F:B5:7A:93:FB:2F:F6:92:93:71:72:C9:51:C5:60:BB:C3:2B:23'
           JOURNEY_ANDROID_KEYSTORE_B64: ${{ secrets.JOURNEY_ANDROID_KEYSTORE_B64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.JOURNEY_ANDROID_KEYSTORE_PASSWORD }}
@@ -41,10 +40,12 @@ jobs:
             echo 'Invalid Android release tag' >&2
             exit 1
           fi
-          if [[ ! "$ANDROID_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]; then
-            echo 'Missing or invalid Android version code' >&2
+          IFS=. read -r major minor patch <<< "${tag#android-v}"
+          if (( minor > 999 || patch > 999 )); then
+            echo 'Minor and patch must be below 1000' >&2
             exit 1
           fi
+          export ANDROID_VERSION_CODE="$(( major * 1000000 + minor * 1000 + patch ))"
           for name in JOURNEY_ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then
               echo "Missing Android signing input: $name" >&2
@@ -54,7 +55,7 @@ jobs:
           export ANDROID_VERSION_NAME="${tag#android-v}"
 
           assets="$(mktemp -d "${RUNNER_TEMP:-/tmp}/journey-android.XXXXXXXX")"
-          trap 'rm -f -- "$assets/artifacts.tar" "$assets/journey-$ANDROID_VERSION_NAME.apk" "$assets/journey-$ANDROID_VERSION_NAME.aab"; rmdir -- "$assets"' EXIT
+          trap 'rm -f -- "$assets"/*; rmdir -- "$assets"' EXIT
           git archive HEAD apps/android packages/api-schema |
             docker run --rm -i --platform linux/amd64 \
               --tmpfs /run/journey-signing:mode=0700 \
@@ -62,7 +63,7 @@ jobs:
               -e JOURNEY_ANDROID_KEYSTORE_B64 -e ANDROID_KEYSTORE_PASSWORD \
               -e ANDROID_KEY_ALIAS -e ANDROID_KEY_PASSWORD -e MAPS_API_KEY \
               -e JOURNEY_ANDROID_GOOGLE_SERVICES_B64 \
-              ghcr.io/cirruslabs/android-sdk:35@sha256:c724009e305b4607157287624033ab97f319af44c244bfc9f73b6293f3bb01b9 bash -c '
+              ghcr.io/cirruslabs/android-sdk:36@sha256:f9b3ea9ed2b5fc9522adae82c7b4622ab7aa54207ef532c8e615a347dca08f31 bash -c '
                 set -euo pipefail
                 umask 077
                 export ANDROID_KEYSTORE_PATH=/run/journey-signing/release.jks
@@ -77,7 +78,9 @@ jobs:
                 mkdir -p /workspace
                 tar -xf - -C /workspace
                 cd /workspace/apps/android
+                push_expected=false
                 if [[ -n "${JOURNEY_ANDROID_GOOGLE_SERVICES_B64:-}" ]]; then
+                  push_expected=true
                   if ! printf "%s" "$JOURNEY_ANDROID_GOOGLE_SERVICES_B64" | base64 --decode > "$google_services"; then
                     echo "Invalid Google Services input" >&2
                     exit 1
@@ -88,7 +91,7 @@ jobs:
 
                 echo "Building Android $ANDROID_VERSION_NAME ($ANDROID_VERSION_CODE)" >&2
                 # Gradle errors can include signing or Google Services inputs.
-                if ! ./gradlew --no-daemon assembleRelease bundleRelease >/dev/null 2>&1; then
+                if ! ./gradlew --no-daemon --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g -Pkotlin.compiler.execution.strategy=in-process assembleRelease bundleRelease >/dev/null 2>&1; then
                   echo "Android release build failed (assembleRelease bundleRelease)" >&2
                   exit 1
                 fi
@@ -112,10 +115,26 @@ jobs:
                 fi
                 echo "APK signer SHA-256 verified" >&2
 
+                # Without these values the APK builds normally but never receives push messages.
+                if [[ "$push_expected" == true ]]; then
+                  build_config="$(find app/build/generated -path "*/release/*" -name BuildConfig.java -type f)"
+                  if [[ ! -s "$build_config" ]] || ! grep -Eq "boolean PUSH_ENABLED = true;" "$build_config"; then
+                    echo "PUSH_ENABLED is off although Google Services input is set" >&2
+                    exit 1
+                  fi
+                  if ! resources="$("${apksigner%/*}/aapt2" dump resources "$apk")" || [[ "$resources" != *string/google_app_id* ]]; then
+                    echo "Google Services values are missing from the APK" >&2
+                    exit 1
+                  fi
+                  unset resources
+                  echo "Push configuration verified" >&2
+                fi
+
                 mkdir /artifacts
                 cp "$apk" "/artifacts/journey-$ANDROID_VERSION_NAME.apk"
                 cp "$aab" "/artifacts/journey-$ANDROID_VERSION_NAME.aab"
-                tar -C /artifacts -cf - "journey-$ANDROID_VERSION_NAME.apk" "journey-$ANDROID_VERSION_NAME.aab"
+                cp app/build/outputs/mapping/release/mapping.txt "/artifacts/journey-$ANDROID_VERSION_NAME-mapping.txt"
+                tar -C /artifacts -cf - .
               ' > "$assets/artifacts.tar"
           tar -xf "$assets/artifacts.tar" -C "$assets"
           rm -- "$assets/artifacts.tar"
@@ -226,8 +245,9 @@ jobs:
           version="${TAG#android-v}"
           apk="$ASSETS/journey-$version.apk"
           aab="$ASSETS/journey-$version.aab"
+          mapping="$ASSETS/journey-$version-mapping.txt"
           release_json="$ASSETS/release.json"
-          trap 'rm -f -- "$apk" "$aab" "$release_json"; rmdir -- "$ASSETS"' EXIT
+          trap 'rm -f -- "$ASSETS"/*; rmdir -- "$ASSETS"' EXIT
 
           gitea_api() {
             printf 'Authorization: token %s\n' "$TOKEN" |
@@ -251,7 +271,7 @@ jobs:
           release_id="$(jq -er '.id | numbers' "$release_json")"
           endpoint="$releases/$release_id/assets"
           existing="$(gitea_api --fail --max-time 20 "$endpoint")"
-          for file in "$apk" "$aab"; do
+          for file in "$apk" "$aab" "$mapping"; do
             name="${file##*/}"
             old_ids="$(jq -r --arg name "$name" '.[] | select(.name == $name) | .id' <<< "$existing")"
             # Keep the previous asset available until its replacement is uploaded.

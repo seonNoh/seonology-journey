@@ -1,0 +1,82 @@
+package com.seonology.journey
+
+import android.content.Context
+import coil3.SingletonImageLoader
+import com.seonology.journey.core.auth.SessionSteps
+import com.seonology.journey.core.database.JourneyDatabase
+import com.seonology.journey.core.location.LocationGuide
+import com.seonology.journey.core.location.LocationShare
+import com.seonology.journey.core.media.UploadQueue
+import com.seonology.journey.core.notify.Notifier
+import com.seonology.journey.core.notify.PushRegistrar
+import com.seonology.journey.core.sync.RealtimeTripClient
+import com.seonology.journey.core.sync.SyncEngine
+import com.seonology.journey.core.sync.SyncSocket
+import com.seonology.journey.feature.settings.AccountStore
+import com.seonology.journey.feature.settings.SyncStatus
+import com.seonology.journey.feature.settings.TripTrash
+import com.seonology.journey.feature.settings.UserPreferences
+import com.seonology.journey.feature.trips.TripsLocalData
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+/** 로그아웃할 때와 다른 사람이 로그인할 때 휴대폰에서 거두는 것 */
+class SessionStepsImpl @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val share: LocationShare,
+    private val socket: SyncSocket,
+    private val realtime: RealtimeTripClient,
+    private val guide: LocationGuide,
+    private val push: PushRegistrar,
+    private val notifier: Notifier,
+    private val uploads: UploadQueue,
+    private val engine: SyncEngine,
+    private val db: JourneyDatabase,
+    private val trips: TripsLocalData,
+    private val trash: TripTrash,
+    private val preferences: UserPreferences,
+    private val status: SyncStatus,
+    private val account: AccountStore,
+) : SessionSteps {
+    override suspend fun stopLocationShare() = share.stop()
+
+    override suspend fun releaseRealtime() {
+        socket.stop()
+        realtime.shutdown()
+    }
+
+    override suspend fun clearLocationGuide() = guide.clear()
+
+    override suspend fun unregisterPush() {
+        push.unregister()
+        notifier.cancelAll()
+    }
+
+    /** 전송과 동기화를 멈춘 뒤에 DB를 비운다. DB를 비우지 못해도 나머지는 지우고, 실패는 부른 쪽에 알린다. */
+    override suspend fun clearData() {
+        try {
+            uploads.clear { engine.clear { db.wipe() } } // files/uploads도 지운다
+        } finally {
+            trips.clear() // files/vouchers와 저장된 지도도 지운다
+            trash.clear()
+            preferences.forgetUnsent()
+            status.clear()
+            account.clear()
+            withContext(Dispatchers.IO) { SingletonImageLoader.get(context).apply { memoryCache?.clear() }.diskCache?.clear() }
+        }
+    }
+
+    /**
+     * 앞서 로그인한 사람과 다른 사람이 로그인할 때. 푸시 등록까지 거둬야 앞사람의 알림이 이 휴대폰으로 오지 않는다.
+     * 자료를 지우지 못하면 예외를 던져 로그인을 멈춘다.
+     */
+    suspend fun clearForOtherPerson() {
+        stopLocationShare()
+        releaseRealtime()
+        clearLocationGuide()
+        unregisterPush()
+        clearData()
+    }
+}

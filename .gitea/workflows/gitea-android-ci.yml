@@ -3,7 +3,10 @@ name: android-ci
 on:
   pull_request:
     branches: [main]
-    paths: ['apps/android/**', '.gitea/workflows/gitea-android-ci.yml']
+    paths:
+      - 'apps/android/**'
+      - 'packages/api-schema/**'
+      - '.gitea/workflows/gitea-android-ci.yml'
   workflow_dispatch:
 
 permissions:
@@ -15,18 +18,23 @@ concurrency:
 
 jobs:
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: https://gitea.com/actions/checkout@v4
 
-      - name: Test and assemble debug application
+      # 이름 볼륨은 PR 검사에서만 쓴다. 릴리스에 붙이면 PR에서 바뀐 캐시가 서명된 APK에 들어갈 수 있다.
+      - name: Test, compare screens and assemble
         run: |
           set -o pipefail
-          tar --exclude=.git -cf - . | docker run --rm -i --platform linux/amd64 ghcr.io/cirruslabs/android-sdk:35 sh -c '
-            set -eu
+          tar --exclude=.git -cf - apps/android packages/api-schema | docker run --rm -i --platform linux/amd64 \
+            -v journey-ci-gradle:/root/.gradle -v journey-ci-android-platforms:/opt/android-sdk-linux/platforms \
+            ghcr.io/cirruslabs/android-sdk:36@sha256:f9b3ea9ed2b5fc9522adae82c7b4622ab7aa54207ef532c8e615a347dca08f31 bash -c '
+            set -euo pipefail
             mkdir -p /workspace
             tar -xf - -C /workspace
             cd /workspace/apps/android
-            ./gradlew --no-daemon test assembleDebug
+            # 러너의 컨테이너 한도는 4GiB이다. Kotlin 데몬을 따로 띄우지 않고 Gradle 안에서 컴파일한다.
+            ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g -Pkotlin.compiler.execution.strategy=in-process \
+              :core:model:test testDebugUnitTest lintDebug verifyRoborazziDebug :app:assembleDebug :app:assembleRelease
           '
