@@ -5,9 +5,11 @@ import com.seonology.journey.core.auth.SessionSteps
 import com.seonology.journey.core.database.ReceiptUploadDao
 import com.seonology.journey.core.database.ReceiptUploadRow
 import com.seonology.journey.core.database.Transactor
+import com.seonology.journey.core.database.VisitBatchDao
 import com.seonology.journey.core.media.UploadQueue
 import com.seonology.journey.core.network.ApiBase
 import com.seonology.journey.feature.ledger.receipt.ReceiptQueueController
+import com.seonology.journey.feature.places.history.VisitBatchStarter
 import com.seonology.journey.feature.settings.PendingUploads
 import com.seonology.journey.feature.settings.SettingsConfig
 import com.seonology.journey.feature.settings.UploadCounts
@@ -57,20 +59,23 @@ abstract class AppModule {
 @Singleton
 class AppScope @Inject constructor() : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-/** 로그아웃 화면이 묻는 사진과 영수증 대기열의 건수와 전송 */
+/** 로그아웃 화면이 묻는 사진, 영수증, 지난 방문 대기열의 건수와 전송 */
 class QueuedUploads @Inject constructor(
     private val queue: UploadQueue,
     private val receipts: ReceiptQueueController,
     private val rows: ReceiptUploadDao,
     private val transactor: Transactor,
+    private val batches: VisitBatchDao,
+    private val visits: VisitBatchStarter,
     private val scope: AppScope,
 ) : PendingUploads {
-    override fun counts(): Flow<UploadCounts> = combine(queue.summary, receipts.counts) { files, scans ->
-        UploadCounts(files.waiting, files.failed, scans.waiting, scans.failed)
+    override fun counts(): Flow<UploadCounts> = combine(queue.summary, receipts.counts, batches.observeCounts()) { files, scans, history ->
+        UploadCounts(files.waiting, files.failed, scans.waiting, scans.failed, history.waiting, history.failed)
     }
 
     override fun send() {
         scope.launch { queue.resume() }
+        visits.start()
         scope.launch {
             // 촬영한 뒤 저장하지 않은 영수증은 10분 뒤에 보낸다. 로그아웃하려는 사람은 기다리지 않게 바로 보낸다.
             transactor.run {

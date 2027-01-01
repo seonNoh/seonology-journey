@@ -18,12 +18,14 @@ import com.seonology.journey.core.network.patchBody
 import com.seonology.journey.core.sync.ChangesResult
 import com.seonology.journey.core.sync.JpyConverter
 import com.seonology.journey.core.sync.LedgerEdits
+import com.seonology.journey.core.sync.PlaceStore
 import com.seonology.journey.core.sync.ReceiptScanStore
 import com.seonology.journey.core.sync.ReceiptStore
 import com.seonology.journey.core.sync.SendResult
 import com.seonology.journey.core.sync.SyncApi
 import com.seonology.journey.core.sync.SyncEngine
 import com.seonology.journey.core.sync.TransactionStore
+import com.seonology.journey.core.sync.VisitStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -53,22 +55,25 @@ class ReviewCommitsTest {
     private val receiptStore = ReceiptStore(db.receipts())
     private val scanStore = ReceiptScanStore(db.receiptScans())
     private val transactionStore = TransactionStore(db.transactions(), db.accounts(), JpyConverter(db.fxRates()))
+    private val placeStore = PlaceStore(db.places())
+    private val visitStore = VisitStore(db.visits(), db.places(), db.userSettings())
     private val offline = object : SyncApi {
         override suspend fun send(entry: OutboxEntry): SendResult = SendResult.Retry("offline", offline = true)
         override suspend fun changes(cursor: String?): ChangesResult = ChangesResult.Failed
     }
     private val engine = SyncEngine(
-        Transactor { block -> db.withWriteTransaction { block() } }, db.outbox(), db.sync(), offline, setOf(receiptStore, scanStore, transactionStore),
+        Transactor { block -> db.withWriteTransaction { block() } }, db.outbox(), db.sync(), offline, setOf(receiptStore, scanStore, transactionStore, placeStore, visitStore),
     )
     private val api = FakeLedgerApi()
     private var synced = 0
-    private val commits = ReviewCommits(engine, { synced++ }, db.outbox(), db.receipts(), db.receiptScans(), db.transactions(), api)
+    private val commits = ReviewCommits(engine, { synced++ }, db.outbox(), db.receipts(), db.receiptScans(), db.transactions(), db.visits(), placeStore, api)
 
     @Before
     fun fill() = runBlocking {
         receiptStore.put(fixtures.RECEIPT, json(fixtures.receipt()))
         scanStore.put(fixtures.SCAN, json(fixtures.scan()))
         transactionStore.put(fixtures.PAID, json(fixtures.transaction()))
+        visitStore.put(fixtures.VISIT, json(fixtures.visit()))
     }
 
     @After
@@ -78,7 +83,7 @@ class ReviewCommitsTest {
     private suspend fun entry(type: ReviewType) = ReviewModel.entries(
         ReviewSource(
             db.receipts().observeNeedsReview().first(), db.receiptScans().observeOpen().first(), db.transactions().observeNeedsReview().first(),
-            fixtures.categories, me = fixtures.ME,
+            fixtures.categories, me = fixtures.ME, visits = db.visits().observeSuggested().first(),
         ),
     ).single { it.type == type }
 
@@ -194,6 +199,49 @@ class ReviewCommitsTest {
     fun `다시 읽으면 실패 목록에서 빠진다`() = runBlocking {
         commits.retry(entry(ReviewType.FAILED))
         assertEquals("queued", db.receiptScans().find(fixtures.SCAN)?.state)
+    }
+
+    @Test
+    fun `방문을 확정하면 고른 장소의 이름이 바로 보이고 확인함에서 빠진다`() = runBlocking {
+        val seen = entry(ReviewType.VISIT)
+        commits.confirm(seen, ReviewChoice(place = seen.visit!!.places.last()), byItem = true)
+        val sent = waiting(fixtures.VISIT).single()
+        assertEquals("PATCH visits/${fixtures.VISIT}" to 2, "${sent.method} ${sent.path}" to sent.baseVersion)
+        assertEquals("""{"state":"confirmed","place_id":"${fixtures.OTHER_PLACE}"}""", sent.body)
+        assertEquals(listOf("confirmed", fixtures.OTHER_PLACE, "鯨茶房"), db.visits().find(fixtures.VISIT)!!.let { listOf(it.state, it.placeId, it.placeName) })
+        assertEquals("고래 다방", db.places().find(fixtures.OTHER_PLACE)?.nameKo)
+        assertTrue(db.visits().observeSuggested().first().isEmpty())
+        assertEquals(1, synced)
+    }
+
+    @Test
+    fun `방문이 아니면 지우지 않고 제외로 남긴다`() = runBlocking {
+        commits.reject(entry(ReviewType.VISIT))
+        assertEquals("""{"state":"rejected"}""", waiting(fixtures.VISIT).single().body)
+        assertEquals("rejected", db.visits().find(fixtures.VISIT)?.state)
+    }
+
+    @Test
+    fun `상대가 먼저 처리한 방문과 장소를 고르지 않은 방문은 확정하지 않는다`() = runBlocking {
+        val seen = entry(ReviewType.VISIT)
+        assertEquals(ReviewProblem.FAILED, problem { commits.confirm(seen.copy(visit = seen.visit!!.copy(places = emptyList())), ReviewChoice(), byItem = true) })
+        visitStore.put(fixtures.VISIT, json(fixtures.visit(version = 3)))
+        assertEquals(ReviewProblem.CHANGED, problem { commits.confirm(seen, ReviewChoice(), byItem = true) })
+        visitStore.put(fixtures.VISIT, json(fixtures.visit(state = "confirmed")))
+        assertEquals(ReviewProblem.CHANGED, problem { commits.reject(seen) })
+        assertTrue(waiting(fixtures.VISIT).isEmpty())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `방문의 확정도 5초 안에 되돌릴 수 있다`() = runTest {
+        val queue = ReviewQueue(backgroundScope)
+        val entry = entry(ReviewType.VISIT)
+        queue.act(ReviewAction.CONFIRM, entry) { commits.confirm(entry, ReviewChoice(), byItem = true) }
+        assertEquals(entry.key, queue.undo(queue.current.value!!.number))
+        advanceTimeBy(UNDO_MILLIS * 2)
+        assertEquals("suggested", db.visits().find(fixtures.VISIT)?.state)
+        assertTrue(waiting(fixtures.VISIT).isEmpty())
     }
 
     /** 쓰는 요청만 답하고 나머지는 부르면 실패한다. */

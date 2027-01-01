@@ -88,6 +88,9 @@ private fun ShareRow(index: Int, item: ShareItem, enabled: Boolean, onChoose: (S
                 JourneyChip(stringResource(kind.label), item.kind == kind, { onChoose(kind) }, Modifier.testTag("share-$index-$kind"), enabled = enabled)
             }
         }
+        if (item.kind == ShareKind.PLACE) {
+            Text(stringResource(R.string.share_place_notice), Modifier.padding(top = 8.dp), color = c.textSub, style = JourneyType.sub)
+        }
         if (item.kind == ShareKind.BOOKING) {
             Text(stringResource(R.string.share_booking_later), Modifier.padding(top = 8.dp), color = c.textSub, style = JourneyType.sub)
         }
@@ -99,5 +102,6 @@ private val ShareKind.label: Int
     get() = when (this) {
         ShareKind.RECEIPT -> R.string.share_kind_receipt
         ShareKind.PHOTO -> R.string.share_kind_photo
+        ShareKind.PLACE -> R.string.share_kind_place
         ShareKind.BOOKING -> R.string.share_kind_booking
     }

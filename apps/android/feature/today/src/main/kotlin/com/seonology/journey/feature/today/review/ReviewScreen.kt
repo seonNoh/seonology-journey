@@ -40,6 +40,7 @@ import com.seonology.journey.core.designsystem.JourneyButtonStyle
 import com.seonology.journey.core.designsystem.JourneyCard
 import com.seonology.journey.core.designsystem.JourneyIconButton
 import com.seonology.journey.core.designsystem.JourneyIcons
+import com.seonology.journey.core.designsystem.JourneySheet
 import com.seonology.journey.core.designsystem.JourneySnackbarHost
 import com.seonology.journey.core.designsystem.JourneySpace
 import com.seonology.journey.core.designsystem.JourneyTheme
@@ -64,6 +65,7 @@ data object ReviewKey : NavKey
  * @param onOpenTransaction 거래 상세
  * @param onRetake 읽지 못한 영수증을 다시 찍는다. 그 영수증의 여행을 넘긴다.
  * @param onEnterExpense 지출을 직접 입력한다.
+ * @param onOpenCard 장소를 못 찾은 일정 카드를 연다.
  */
 @Composable
 fun ReviewRoute(
@@ -72,6 +74,7 @@ fun ReviewRoute(
     onOpenTransaction: (transactionId: String) -> Unit,
     onRetake: (tripId: String?) -> Unit,
     onEnterExpense: (tripId: String?) -> Unit,
+    onOpenCard: (tripId: String, cardId: String) -> Unit = { _, _ -> },
     viewModel: ReviewViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -81,7 +84,13 @@ fun ReviewRoute(
     val handlers = ReviewHandlers(
         confirm = { viewModel.confirm(it) },
         totalOnly = { viewModel.totalOnly(it) },
-        edit = { if (it.type == ReviewType.TRANSACTION) onOpenTransaction(it.id) else onOpenReceipt(it.id) },
+        edit = { entry ->
+            when (entry.type) {
+                ReviewType.TRANSACTION -> onOpenTransaction(entry.id)
+                ReviewType.CARD_PLACE -> entry.tripId?.let { onOpenCard(it, entry.id) }
+                else -> onOpenReceipt(entry.id)
+            }
+        },
         reject = { viewModel.reject(it) },
         later = { viewModel.later(it) },
         ask = { viewModel.ask(it) },
@@ -93,6 +102,11 @@ fun ReviewRoute(
         undo = { viewModel.undo(it) },
         showLater = { viewModel.showLater() },
         imageFailed = { viewModel.imageFailed(it) },
+        searchPlace = { viewModel.openSearch(it) },
+        typePlace = { viewModel.typeSearch(it) },
+        findPlace = { viewModel.find() },
+        pickPlace = { viewModel.pickPlace(it) },
+        closeSearch = { viewModel.closeSearch() },
     )
     state?.let { ReviewScreen(it, onBack = onBack, snackbar = snackbar, handlers = handlers) }
 }
@@ -140,6 +154,9 @@ fun ReviewScreen(
         }
         JourneySnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalFloatingSpace.current))
     }
+    state.search?.let { search ->
+        JourneySheet(handlers.closeSearch, title = stringResource(R.string.review_visit_other)) { PlaceSearchContent(search, state.online, handlers) }
+    }
 }
 
 @Composable
@@ -177,6 +194,8 @@ private fun WaitingRow(entry: ReviewEntry, onSelect: (ReviewEntry) -> Unit) {
             ReviewType.RECEIPT -> JourneyIcons.Receipt
             ReviewType.TRANSACTION -> JourneyIcons.Ledger
             ReviewType.FAILED -> JourneyIcons.Warning
+            ReviewType.VISIT -> JourneyIcons.Places
+            ReviewType.CARD_PLACE -> JourneyIcons.Calendar
         },
         trailing = if (amount == null) null else ({ AmountText(amount, income = entry.income) }),
         onClick = { onSelect(entry) },
@@ -186,10 +205,10 @@ private fun WaitingRow(entry: ReviewEntry, onSelect: (ReviewEntry) -> Unit) {
 @Composable
 private fun Original(entry: ReviewEntry, handlers: ReviewHandlers, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxHeight().padding(top = 8.dp, bottom = JourneySpace.page), contentAlignment = Alignment.Center) {
-        if (entry.type == ReviewType.TRANSACTION) {
-            EmptyState(stringResource(R.string.review_no_receipt), icon = JourneyIcons.Receipt)
-        } else {
-            ReceiptImage(entry, handlers.imageFailed, Modifier.fillMaxSize())
+        when {
+            entry.hasOriginal -> ReceiptImage(entry, handlers.imageFailed, Modifier.fillMaxSize())
+            entry.type == ReviewType.TRANSACTION -> EmptyState(stringResource(R.string.review_no_receipt), icon = JourneyIcons.Receipt)
+            else -> EmptyState(entryTitle(entry), description = entryDescription(entry), icon = JourneyIcons.Places)
         }
     }
 }

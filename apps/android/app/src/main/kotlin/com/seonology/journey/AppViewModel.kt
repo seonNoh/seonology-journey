@@ -14,6 +14,7 @@ import com.seonology.journey.core.database.UserSettingsDao
 import com.seonology.journey.core.location.LocationShare
 import com.seonology.journey.core.media.ShareMediaHelper
 import com.seonology.journey.core.media.ShareResult
+import com.seonology.journey.core.sync.PlacesAvailability
 import com.seonology.journey.feature.settings.UserPreferences
 import com.seonology.journey.feature.trips.Connection
 import com.seonology.journey.feature.trips.TripSelection
@@ -52,11 +53,15 @@ class AppViewModel @Inject constructor(
     settings: UserSettingsDao,
     outbox: OutboxDao,
     connection: Connection,
+    availability: PlacesAvailability,
 ) : ViewModel() {
     val status: StateFlow<AuthStatus> = auth.status
 
     /** 내 식별자. 설정의 번호가 계정의 식별자(`user_settings.user_sub`)와 같아 인터넷이 없어도 알 수 있다. */
     val me: StateFlow<String?> = settings.observe().map { it?.id }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 서버에 장소 기능이 있는지. 없으면 장소의 메뉴와 버튼을 숨긴다. */
+    val places: StateFlow<Boolean> = availability.available
 
     private val _login = MutableStateFlow(LoginState())
     val login: StateFlow<LoginState> = _login.asStateFlow()

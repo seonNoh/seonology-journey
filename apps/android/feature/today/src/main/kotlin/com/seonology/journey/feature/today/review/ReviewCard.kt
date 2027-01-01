@@ -1,5 +1,6 @@
 package com.seonology.journey.feature.today.review
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import com.seonology.journey.core.designsystem.LocalAmountsHidden
 import com.seonology.journey.core.designsystem.StatusPill
 import com.seonology.journey.core.designsystem.StatusTone
 import com.seonology.journey.core.model.TimeText
+import com.seonology.journey.core.model.VisitSource
 import com.seonology.journey.feature.today.R
 
 /** 카드의 버튼과 밀기가 부르는 일 */
@@ -62,6 +64,12 @@ class ReviewHandlers(
     val undo: (ReviewStep) -> Unit = {},
     val showLater: () -> Unit = {},
     val imageFailed: (ReviewEntry) -> Unit = {},
+    /** 방문의 「다른 장소」 */
+    val searchPlace: (ReviewEntry) -> Unit = {},
+    val typePlace: (String) -> Unit = {},
+    val findPlace: () -> Unit = {},
+    val pickPlace: (ReviewPlace) -> Unit = {},
+    val closeSearch: () -> Unit = {},
 )
 
 /** 확인할 것 하나. 밀어서 하는 일은 모두 아래의 버튼에도 있다. */
@@ -95,13 +103,14 @@ internal fun ReviewCard(
     ) {
         JourneyCard(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (showImage && entry.type != ReviewType.TRANSACTION) {
+                if (showImage && entry.hasOriginal) {
                     ReceiptImage(entry, handlers.imageFailed, Modifier.fillMaxWidth().height(160.dp), ContentScale.Crop)
                 }
                 Summary(entry)
                 Doubts(entry)
                 if (entry.match != null) MatchChoice(entry, entry.match, state.choice(entry), handlers.choose)
-                if (entry.type != ReviewType.FAILED) CategoryChoice(entry, state, handlers.choose)
+                if (entry.visit != null) PlaceChoice(entry, state.choice(entry), handlers)
+                if (entry.type == ReviewType.RECEIPT || entry.type == ReviewType.TRANSACTION) CategoryChoice(entry, state, handlers.choose)
                 Buttons(entry, state, confirmable, handlers)
             }
         }
@@ -109,8 +118,15 @@ internal fun ReviewCard(
     }
 }
 
-/** 거래의 확정은 인터넷이 있어야 보낼 수 있다. */
-private fun canConfirm(entry: ReviewEntry, state: ReviewState) = entry.canConfirm && (state.online || entry.type != ReviewType.TRANSACTION)
+/** 영수증 원본이 있는 종류 */
+internal val ReviewEntry.hasOriginal: Boolean get() = type == ReviewType.RECEIPT || type == ReviewType.FAILED
+
+/** 거래의 확정은 인터넷이 있어야 보낼 수 있다. 방문은 장소를 골라야 확정할 수 있다. */
+private fun canConfirm(entry: ReviewEntry, state: ReviewState) = entry.canConfirm && when (entry.type) {
+    ReviewType.TRANSACTION -> state.online
+    ReviewType.VISIT -> entry.place(state.choice(entry)) != null
+    else -> true
+}
 
 @Composable
 private fun aimLabel(to: SwipeTo): String = stringResource(
@@ -152,7 +168,8 @@ internal fun ReceiptImage(entry: ReviewEntry, onFailed: (ReviewEntry) -> Unit, m
 internal fun entryTitle(entry: ReviewEntry): String {
     val korean = LocalConfiguration.current.locales[0].language != "ja"
     if (entry.type == ReviewType.FAILED) return stringResource(R.string.review_failed_title)
-    return listOfNotNull(entry.titleKo.takeIf { korean }, entry.title).firstOrNull { it.isNotBlank() } ?: stringResource(R.string.review_no_merchant)
+    return listOfNotNull(if (korean) entry.titleKo else entry.titleJa, entry.title).firstOrNull { it.isNotBlank() }
+        ?: stringResource(if (entry.visit != null) R.string.review_visit_unknown else R.string.review_no_merchant)
 }
 
 @Composable
@@ -161,10 +178,24 @@ internal fun entryDescription(entry: ReviewEntry): String = listOfNotNull(
         ReviewType.RECEIPT -> stringResource(R.string.review_kind_receipt)
         ReviewType.TRANSACTION -> stringResource(R.string.review_kind_transaction)
         ReviewType.FAILED -> failureText(entry.failureCode)
+        ReviewType.VISIT -> stringResource(R.string.review_kind_visit)
+        ReviewType.CARD_PLACE -> stringResource(R.string.review_kind_card)
     },
-    entry.date?.let { TimeText.monthDay(it) },
+    listOfNotNull(entry.date?.let { TimeText.monthDay(it) }, entry.visit?.time).joinToString(" ").ifEmpty { null },
+    entry.visit?.source?.let { stringResource(sourceLabel(it)) },
     if (entry.itemCount > 0) stringResource(R.string.review_items, entry.itemCount) else null,
 ).joinToString(" · ")
+
+/** 방문을 찾은 신호 */
+@StringRes
+private fun sourceLabel(source: VisitSource): Int = when (source) {
+    VisitSource.MANUAL -> R.string.review_source_manual
+    VisitSource.PHOTO -> R.string.review_source_photo
+    VisitSource.GEOFENCE -> R.string.review_source_arrival
+    VisitSource.TIMELINE -> R.string.review_source_timeline
+    VisitSource.RECEIPT -> R.string.review_kind_receipt
+    VisitSource.CARD -> R.string.review_source_card
+}
 
 @Composable
 private fun failureText(code: String?): String = stringResource(
@@ -249,6 +280,31 @@ private fun MatchChoice(entry: ReviewEntry, match: ReviewMatch, choice: ReviewCh
     }
 }
 
+/** 방문의 장소 후보 3곳과 「다른 장소」. 검색에서 고른 곳은 후보 뒤에 붙는다. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlaceChoice(entry: ReviewEntry, choice: ReviewChoice, handlers: ReviewHandlers) {
+    val c = JourneyTheme.colors
+    val selected = entry.place(choice)
+    val places = entry.visit?.places.orEmpty().let { all -> if (selected == null || all.any { it.id == selected.id }) all else all + selected }
+    Column {
+        Text(stringResource(R.string.review_visit_places), color = c.textSub, style = JourneyType.sub)
+        FlowRow(Modifier.testTag("review-places"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            places.forEach { place ->
+                JourneyChip(placeName(place), place.id == selected?.id, onClick = { handlers.choose(entry, choice.copy(place = place)) })
+            }
+            JourneyChip(stringResource(R.string.review_visit_other), selected = false, onClick = { handlers.searchPlace(entry) }, icon = JourneyIcons.Search)
+        }
+        selected?.address?.let { Text(it, Modifier.padding(top = 4.dp), color = c.textSub, style = JourneyType.sub) }
+    }
+}
+
+@Composable
+internal fun placeName(place: ReviewPlace): String {
+    val translated = if (LocalConfiguration.current.locales[0].language == "ja") place.nameJa else place.nameKo
+    return translated?.takeIf { it.isNotBlank() } ?: place.name
+}
+
 /** 분류 후보 3개. 고른 것을 다시 누르면 제안한 분류로 돌아간다. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -280,6 +336,8 @@ private fun Buttons(entry: ReviewEntry, state: ReviewState, confirmable: Boolean
         entry.type == ReviewType.RECEIPT && !entry.canConfirm -> R.string.review_need_total
         entry.type == ReviewType.TRANSACTION && !state.online -> R.string.review_need_online_confirm
         entry.type == ReviewType.FAILED && !state.online -> R.string.review_need_online_retry
+        entry.type == ReviewType.VISIT && !confirmable -> R.string.review_need_place
+        entry.type == ReviewType.CARD_PLACE -> R.string.review_card_notice
         else -> null
     }
     val secondary = JourneyButtonStyle.Secondary
@@ -290,6 +348,8 @@ private fun Buttons(entry: ReviewEntry, state: ReviewState, confirmable: Boolean
                 stringResource(R.string.review_retry), { handlers.retry(entry) }, Modifier.fillMaxWidth(),
                 icon = JourneyIcons.Refresh, enabled = state.online && entry.key !in state.retrying,
             )
+        } else if (entry.type == ReviewType.CARD_PLACE) {
+            JourneyButton(stringResource(R.string.review_card_open), { handlers.edit(entry) }, Modifier.fillMaxWidth(), icon = JourneyIcons.Calendar)
         } else {
             JourneyButton(stringResource(R.string.review_confirm), { handlers.confirm(entry) }, Modifier.fillMaxWidth(), icon = JourneyIcons.Check, enabled = confirmable)
         }
@@ -305,10 +365,16 @@ private fun Buttons(entry: ReviewEntry, state: ReviewState, confirmable: Boolean
                     JourneyButton(stringResource(R.string.review_retake), { handlers.retake(entry) }, style = secondary)
                     JourneyButton(stringResource(R.string.review_enter), { handlers.enter(entry) }, style = secondary)
                 }
+
+                ReviewType.VISIT, ReviewType.CARD_PLACE -> Unit
             }
             JourneyButton(stringResource(R.string.review_later), { handlers.later(entry) }, style = secondary)
             if (entry.partner != null) JourneyButton(stringResource(R.string.review_ask), { handlers.ask(entry) }, style = secondary)
-            JourneyButton(stringResource(R.string.review_reject), { handlers.reject(entry) }, style = JourneyButtonStyle.Danger)
+            // 일정 카드는 여행에서 고치거나 지운다. 확인함에서 뺄 주소가 서버에 없다.
+            if (entry.type != ReviewType.CARD_PLACE) {
+                val label = if (entry.type == ReviewType.VISIT) R.string.review_visit_reject else R.string.review_reject
+                JourneyButton(stringResource(label), { handlers.reject(entry) }, style = JourneyButtonStyle.Danger)
+            }
         }
     }
 }

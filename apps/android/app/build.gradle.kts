@@ -89,6 +89,7 @@ dependencies {
     implementation(project(":feature:media"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:ledger"))
+    implementation(project(":feature:places"))
     implementation(libs.adaptive)
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)

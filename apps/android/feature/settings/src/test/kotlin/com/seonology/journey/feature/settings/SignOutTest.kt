@@ -69,6 +69,19 @@ class SignOutTest {
     }
 
     @Test
+    fun `지난 방문도 건수에 넣고 모두 보낼 때까지 기다린다`() = runBlocking {
+        uploads.counts.value = UploadCounts(visits = 500, failedVisits = 2)
+        val unsent = signOut.unsent().first()
+        assertEquals(Unsent(visits = 500, failedVisits = 2), unsent)
+        assertEquals(Triple(500, 2, 502), Triple(unsent.sendable, unsent.stuck, unsent.allVisits))
+        val result = async { signOut.send() }
+        delay(300)
+        assertFalse(result.isCompleted)
+        uploads.counts.value = UploadCounts(failedVisits = 2)
+        assertEquals("거절된 방문은 확인이 필요하다", SendProblem.Blocked, result.await())
+    }
+
+    @Test
     fun `모두 보낼 때까지 기다린다`() = runBlocking {
         edit("a")
         uploads.counts.value = UploadCounts(waiting = 1)

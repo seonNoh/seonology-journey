@@ -47,11 +47,12 @@ interface SyncApi {
 
 /**
  * [client]에는 토큰을 붙이고 401일 때 한 번 갱신하는 처리가 들어 있다.
- * [tripOf]는 항목이 속한 여행의 번호를 돌려준다. 충돌한 카드, 준비물, 사진을 목록에서 찾을 때 쓴다.
+ * [saved]는 휴대폰에 저장된 항목, [tripOf]는 항목이 속한 여행의 번호를 돌려준다. 충돌한 항목을 목록에서 찾을 때 쓴다.
  */
 class HttpSyncApi(
     private val client: OkHttpClient,
     private val base: HttpUrl,
+    private val saved: suspend (entity: String, id: String) -> JsonObject? = { _, _ -> null },
     private val tripOf: suspend (entity: String, id: String) -> String? = { _, _ -> null },
 ) : SyncApi {
     private class Reply(val code: Int, val text: String) {
@@ -60,7 +61,7 @@ class HttpSyncApi(
 
     override suspend fun send(entry: OutboxEntry): SendResult = withContext(Dispatchers.IO) {
         val body = entry.body?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
-        val sent = entry.baseVersion?.let { JsonObject(body + ("version" to JsonPrimitive(it))) } ?: body
+        val sent = entry.baseVersion?.let { version -> versionKey(entry)?.let { JsonObject(body + (it to JsonPrimitive(version))) } } ?: body
         val request = Request.Builder().url(url(entry.path)).header("Idempotency-Key", entry.opId)
             .method(entry.method, if (entry.method == "DELETE") null else sent.toString().toRequestBody(JSON))
             .build()
@@ -80,6 +81,13 @@ class HttpSyncApi(
         }
     }
 
+    /** 버전을 넣을 칸. 장소의 메모는 장소와 버전이 따로이고, 별점은 나만 고치므로 버전을 보내지 않는다. */
+    private fun versionKey(entry: OutboxEntry): String? = when {
+        entry.entity == Entities.PLACE_PROFILE -> "profile_version"
+        entry.entity == Entities.VISIT && entry.method == "PUT" -> null
+        else -> "version"
+    }
+
     /** 다시 보내도 결과가 같은 오류는 그 항목만 멈춘다. 501은 서버에 아직 없는 기능이다. */
     private fun failure(reply: Reply): SendResult = when (reply.code) {
         401 -> SendResult.SignedOut
@@ -91,7 +99,7 @@ class HttpSyncApi(
 
     /**
      * 충돌한 항목의 최신 값. 카드, 준비물, 사진은 한 건을 읽는 주소가 서버에 없어(405, 501) 여행의 목록에서 찾는다.
-     * 계정, 분류, 가게, 분류 규칙도 전체 목록에서 찾는다.
+     * 계정, 분류, 가게, 분류 규칙도 전체 목록에서 찾는다. 방문은 날짜로 좁히고, 메뉴는 그 방문의 응답에서 꺼낸다.
      */
     private suspend fun current(entry: OutboxEntry, resource: String): SendResult {
         val list = when (entry.entity) {
@@ -106,6 +114,15 @@ class HttpSyncApi(
             Entities.CATEGORY -> return find(entry.entityId, url("ledger/categories"))
             Entities.MERCHANT -> return find(entry.entityId, url("ledger/merchants"))
             Entities.CATEGORY_RULE -> return find(entry.entityId, url("ledger/rules"))
+            Entities.VISIT -> return visit(entry.entityId, parse(entry.base))
+            Entities.VISIT_DISH -> {
+                val visitId = saved(entry.entity, entry.entityId)?.text("visit_id") ?: return SendResult.Rejected("missing")
+                val found = visit(visitId)
+                if (found !is SendResult.Conflict) return found
+                return found.current.children("dishes").find { it.text("id") == entry.entityId }?.let { SendResult.Conflict(it) } ?: SendResult.Rejected("missing")
+            }
+            // 상대가 보관한 찜은 기본 목록에 없다.
+            Entities.WISH_PLACE -> return findFirst(entry.entityId, listOf(url("wishes"), url("wishes").with("archived", "true")))
             else -> {
                 val reply = call(Request.Builder().url(url(resource)).build())
                 if (reply.code != 200) return failure(reply)
@@ -115,6 +132,26 @@ class HttpSyncApi(
         val trip = tripOf(entry.entity, entry.entityId) ?: return SendResult.Rejected("missing")
         return find(entry.entityId, url("trips/$trip/$list"))
     }
+
+    /**
+     * 방문의 최신 값. 서버에 있던 날짜의 목록에서 찾고, 상대가 날짜를 바꿨으면 같은 장소의 목록에서 찾는다.
+     * [base]는 내가 고치기 전의 값이다. 시각을 고친 방문은 휴대폰에 저장된 날짜가 서버와 다르다.
+     */
+    private suspend fun visit(id: String, base: JsonObject = JsonObject(emptyMap())): SendResult {
+        val mine = saved(Entities.VISIT, id)
+        val date = base.text("visited_on") ?: mine?.text("visited_on")
+        val place = if ("place_id" in base) base.text("place_id") else mine?.text("place_id")
+        val lists = listOfNotNull(date?.let { url("visits").with("from", it).with("to", it) }, place?.let { url("visits").with("place", it) })
+        return findFirst(id, lists)
+    }
+
+    /** [lists]를 차례로 읽어 [id]를 찾는다. 읽지 못한 목록이 있으면 없다고 판단하지 않고 그 오류를 돌려준다. */
+    private fun findFirst(id: String, lists: List<HttpUrl>): SendResult {
+        for (list in lists) find(id, list).let { if (it != SendResult.Rejected("missing")) return it }
+        return SendResult.Rejected("missing")
+    }
+
+    private fun HttpUrl.with(name: String, value: String) = newBuilder().addQueryParameter(name, value).build()
 
     private fun find(id: String, list: HttpUrl): SendResult {
         var cursor: String? = null
@@ -131,8 +168,9 @@ class HttpSyncApi(
         return SendResult.Rejected("missing")
     }
 
-    /** 여행의 만들기, 단건 조회, 되돌리기는 `{trip, days}`로 응답한다. */
+    /** 여행의 만들기, 단건 조회, 되돌리기는 `{trip, days}`로, 장소의 단건 조회는 `{place, stats, visits, …}`로 응답한다. */
     private fun unwrap(entity: String, json: JsonObject): Pair<JsonObject, List<Change>> {
+        if (entity == Entities.PLACE || entity == Entities.PLACE_PROFILE) return (json.child("place") ?: json) to emptyList()
         val trip = json["trip"]?.takeIf { entity == Entities.TRIP } ?: return json to emptyList()
         val days = json["days"]?.takeUnless { it is JsonNull }?.jsonArray.orEmpty().map { it.jsonObject }
         return trip.jsonObject to days.mapNotNull { day -> day.text("id")?.let { Change(Entities.TRIP_DAY, it, day) } }

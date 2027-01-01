@@ -50,7 +50,7 @@ class SettingsScreenshotTest(private val device: DeviceCase) {
 
     @Test
     fun settings() {
-        compose.setContent { JourneyTestContent(device.fontScale) { SettingsScreen(sampleState(device), samplePermissions, object : SettingsActions {}) } }
+        compose.setContent { JourneyTestContent(device.fontScale) { SettingsScreen(sampleState(device), samplePermissions, object : SettingsActions {}, onBack = {}.takeIf { !device.unfolded }, onOpenZones = {}, onOpenHistory = {}) } }
         compose.onRoot().captureScreen("settings-$device")
         compose.assertNoClippedText()
         compose.onNodeWithTag("jobs").performScrollTo()
@@ -70,7 +70,7 @@ class SettingsScreenshotTest(private val device: DeviceCase) {
 
     @Test
     fun signOut() {
-        val state = SignOutState.Choose(Unsent(changes = 3, uploads = 12, blocked = 1, receipts = 2), SendProblem.Offline)
+        val state = SignOutState.Choose(Unsent(changes = 3, uploads = 12, blocked = 1, receipts = 2, visits = 40), SendProblem.Offline)
         compose.setContent { JourneyTestContent(device.fontScale) { SignOutDialog(state, object : SettingsActions {}) } }
         compose.onNode(isDialog()).captureScreen("signout-$device")
         compose.assertNoClippedText()

@@ -68,4 +68,14 @@ class ShareScreenTest {
         compose.onNodeWithTag("share-0-RECEIPT").performClick()
         compose.onNodeWithTag("share-save").assertIsEnabled()
     }
+
+    @Test
+    fun `장소를 고르면 사진을 올리지 않는다고 알리고 저장할 수 있다`() {
+        show(ShareState(listOf(ShareItem(photo, "image/png", "Screenshot_1.png", ShareKind.PHOTO)), tripTitle = "겨울 온천 여행"))
+        compose.onNodeWithTag("share-0-PLACE").performClick()
+        compose.onNodeWithTag("share-0-PLACE").assertIsSelected()
+        compose.onNodeWithText("저장을 누르면 장소를 찾습니다", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("사진은 「겨울 온천 여행」에 올립니다").assertDoesNotExist()
+        compose.onNodeWithTag("share-save").assertIsEnabled()
+    }
 }

@@ -11,6 +11,7 @@
 
     <string name="capture_receipt">영수증 찍기</string>
     <string name="capture_expense">지출 입력</string>
+    <string name="capture_place">장소 기록</string>
     <string name="shortcut_nearby">근처</string>
     <string name="shortcut_today">오늘 일정</string>
 

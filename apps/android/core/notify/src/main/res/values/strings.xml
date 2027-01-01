@@ -5,6 +5,7 @@
     <string name="channel_push">여정 소식</string>
     <string name="channel_review">확인할 것</string>
     <string name="channel_ledger">가계부</string>
+    <string name="channel_digest">추천과 요약</string>
     <string name="channel_upload">사진 전송</string>
     <string name="channel_sharing">위치 공유 중</string>
 

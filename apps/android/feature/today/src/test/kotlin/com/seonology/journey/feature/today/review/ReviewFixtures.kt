@@ -1,9 +1,12 @@
 package com.seonology.journey.feature.today.review
 
 import com.seonology.journey.core.database.CategoryRow
+import com.seonology.journey.core.database.PlanCardRow
 import com.seonology.journey.core.database.ReceiptRow
 import com.seonology.journey.core.database.ReceiptScanRow
 import com.seonology.journey.core.database.TransactionRow
+import com.seonology.journey.core.database.VisitRow
+import com.seonology.journey.core.network.ApiJson
 
 /** 지어낸 자료. 서버의 `Receipt`, `Transaction`과 같은 형식이다. */
 internal object ReviewFixtures {
@@ -76,6 +79,35 @@ internal object ReviewFixtures {
 
     fun scanRow(state: String = "failed") = ReceiptScanRow(
         id = SCAN, state = state, tripId = "trip", private = false, failureCode = "IMAGE_UNREADABLE", createdAtMs = 3_000, payload = scan(state),
+    )
+
+    const val VISIT = "019c0000-0000-7000-8000-000000000301"
+    const val PLACE = "019c0000-0000-7000-8000-000000000302"
+    const val OTHER_PLACE = "019c0000-0000-7000-8000-000000000303"
+    const val CARD = "019c0000-0000-7000-8000-000000000304"
+
+    private fun candidate(name: String, ko: String, catalogId: String?) =
+        """{"name":{"original":"$name","ko":"$ko","ja":null},"category":"cafe","address":"波の町 1","geom":{"lat":30,"lng":150},"catalog_id":${quoted(catalogId)},"google_place_id":"g1","confidence":0.6}"""
+
+    /** 좌표는 바다 위이고 가게 이름은 실제로 없다. 후보 가운데 하나는 Google에만 있다. */
+    fun visit(version: Int = 2, state: String = "suggested", placeId: String? = null, placeName: String = "", candidates: Boolean = true) = """
+        {"id":"$VISIT","place_id":${quoted(placeId)},"place_name":"$placeName","state":"$state","source":"photo","arrived_at":"2027-01-05T03:30:00Z","timezone":"Asia/Tokyo",
+         "visited_on":"2027-01-05","area_code":"01000","visitors":["$ME"],
+         "candidates":[${if (candidates) listOf(candidate("波カフェ", "파도 카페", PLACE), candidate("地図食堂", "지도 식당", null), candidate("鯨茶房", "고래 다방", OTHER_PLACE)).joinToString(",") else ""}],
+         "ratings":[],"dishes":[],"media_count":2,"version":$version}
+    """.trimIndent()
+
+    fun visitRow(payload: String = visit(), placeId: String? = null, placeName: String = "") = VisitRow(
+        id = VISIT, placeId = placeId, placeName = placeName, tripId = null, cardId = null, state = "suggested", source = "photo", arrivedAtMs = 1_000,
+        visitedOn = "2027-01-05", areaCode = "01000", lat = null, lng = null, spentMinorJpy = null, payload = payload,
+    )
+
+    fun cardPlace(lat: Double? = null) = ReviewCardPlace(
+        ApiJson.decodeFromString("""{"kind":"visit","id":"$CARD","title":"점심","category_ids":[],"version":4,"created_at":"2027-01-06T00:00:00Z"}"""),
+        PlanCardRow(
+            id = CARD, tripId = "trip", dayId = null, category = "meal", status = "planned", title = "바닷가 점심", startAt = "2027-01-10T15:30:00Z", startAtMs = 1, timezone = "Asia/Tokyo",
+            sortOrder = 1.0, lat = lat, lng = lat, geofenceRadiusM = 150, bookingRef = null, payload = "{}",
+        ),
     )
 
     private fun category(id: String, ko: String, ja: String, flow: String = "expense", archived: Boolean = false) =

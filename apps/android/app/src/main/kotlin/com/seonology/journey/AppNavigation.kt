@@ -11,6 +11,10 @@ import com.seonology.journey.feature.ledger.LedgerKey
 import com.seonology.journey.feature.ledger.ReceiptCaptureKey
 import com.seonology.journey.feature.media.CaptureKey
 import com.seonology.journey.feature.media.GalleryKey
+import com.seonology.journey.feature.places.NearbyPlacesKey
+import com.seonology.journey.feature.places.PlaceKey
+import com.seonology.journey.feature.places.PlacesKey
+import com.seonology.journey.feature.places.WeekendKey
 import com.seonology.journey.feature.settings.SettingsKey
 import com.seonology.journey.feature.today.TodayKey
 import com.seonology.journey.feature.today.review.ReviewKey
@@ -21,11 +25,12 @@ import com.seonology.journey.feature.trips.TripsKey
 import com.seonology.journey.feature.trips.openTripScreen
 import com.seonology.journey.core.designsystem.R as Design
 
-/** 메뉴와 첫 화면. 장소와 가계 현황은 해당 단계에서 추가한다. */
+/** 메뉴와 첫 화면. 가계 현황은 해당 단계에서 추가한다. 600dp 미만에서는 설정을 빼고 오늘 화면의 프로필로 연다. */
 enum class AppTab(val root: NavKey, @param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     TODAY(TodayKey, Design.string.nav_today, JourneyIcons.Today),
     TRIPS(TripsKey, Design.string.nav_trips, JourneyIcons.Trips),
     PHOTOS(GalleryKey(), Design.string.nav_photos, JourneyIcons.Photos),
+    PLACES(PlacesKey, Design.string.nav_places, JourneyIcons.Places),
     LEDGER(LedgerKey, Design.string.nav_ledger, JourneyIcons.Ledger),
     SETTINGS(SettingsKey, Design.string.nav_settings, JourneyIcons.Settings),
 }
@@ -72,7 +77,8 @@ class AppNavigation(private val current: MutableState<AppTab>, val stacks: Map<A
         when (shortcut) {
             AppShortcut.RECEIPT -> show(AppTab.TODAY, listOf(ReceiptCaptureKey()))
             AppShortcut.EXPENSE -> show(AppTab.TODAY, listOf(ExpenseEntryKey()))
-            AppShortcut.NEARBY -> showNearby(active)
+            // 여행이 없으면 지금 주변의 장소를 보여 준다.
+            AppShortcut.NEARBY -> if (active == null) show(AppTab.PLACES, listOf(NearbyPlacesKey)) else showNearby(active)
             AppShortcut.TODAY -> show(AppTab.TODAY, emptyList())
         }
     }
@@ -86,6 +92,8 @@ class AppNavigation(private val current: MutableState<AppTab>, val stacks: Map<A
             NotificationTarget.TAB_SCHEDULE -> show(AppTab.TRIPS, listOfNotNull(trip?.let { TripPlanKey(it, target.cardId) }))
             NotificationTarget.TAB_REVIEW -> show(AppTab.TODAY, listOf(ReviewKey))
             NotificationTarget.TAB_LEDGER -> show(AppTab.LEDGER, emptyList())
+            NotificationTarget.TAB_PLACES -> show(AppTab.PLACES, listOfNotNull(target.placeId?.let(::PlaceKey)))
+            NotificationTarget.TAB_WEEKEND -> show(AppTab.PLACES, listOf(WeekendKey))
             TAB_GALLERY -> show(AppTab.PHOTOS, emptyList())
             TAB_SETTINGS -> show(AppTab.SETTINGS, emptyList())
         }

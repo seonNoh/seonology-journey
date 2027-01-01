@@ -176,6 +176,25 @@ internal fun PermissionSection(permissions: Map<PermissionKind, PermissionState>
         }
     }
 
+/** 장소의 설정. `:app`이 장소 기능이 있을 때만 여는 함수를 넘긴다. */
+@Composable
+internal fun PlacesSection(onZones: (() -> Unit)?, onHistory: (() -> Unit)?) {
+    if (onZones == null && onHistory == null) return
+    Section(stringResource(R.string.settings_places), "places") {
+        if (onZones != null) {
+            SettingRow(
+                stringResource(R.string.settings_zones), Modifier.testTag("open-zones"), stringResource(R.string.settings_zones_hint), JourneyIcons.EyeOff, onZones,
+            )
+        }
+        if (onZones != null && onHistory != null) RowDivider()
+        if (onHistory != null) {
+            SettingRow(
+                stringResource(R.string.settings_history), Modifier.testTag("open-history"), stringResource(R.string.settings_history_hint), JourneyIcons.Image, onHistory,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun TripSection(trip: TripOption?, onChoose: () -> Unit) =
     Section(stringResource(R.string.trip_title), "trip", hint = stringResource(R.string.trip_hint)) {

@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discover_nearby_title">今いる場所の近く</string>
+    <string name="discover_weekend_title">今週末</string>
+    <string name="discover_revisit_title">また行きたい場所</string>
+
+    <string name="discover_travel_walk">徒歩%1$d分</string>
+    <string name="discover_travel_car">車で%1$d分</string>
+    <string name="discover_mood_meal">食事</string>
+    <string name="discover_mood_rest">ひと休み</string>
+    <string name="discover_mood_play">遊ぶ</string>
+    <string name="discover_mood_rain">雨の日</string>
+
+    <string name="discover_group_revisit">行ったことがある場所</string>
+    <string name="discover_group_wished">行きたい場所</string>
+    <string name="discover_group_new">初めての場所</string>
+    <string name="discover_group_saved">近くの保存済みの場所</string>
+
+    <string name="discover_locate">現在地を更新</string>
+    <string name="discover_locating">現在地を確認しています</string>
+    <string name="discover_no_location">現在地を確認できませんでした。スマートフォンの位置情報の設定を確認してから、更新してください。</string>
+    <string name="discover_permission">近くの場所を探すには、位置情報の許可が必要です。位置は約100m単位に丸めて送信します。</string>
+    <string name="discover_permission_allow">位置情報を許可</string>
+    <string name="discover_permission_settings">スマートフォンの設定を開く</string>
+    <string name="discover_loading">おすすめを読み込んでいます</string>
+    <string name="discover_retry">再試行</string>
+    <string name="discover_failed">おすすめを更新できませんでした</string>
+    <string name="discover_failed_saved">おすすめを取得できないため、保存済みの場所を近い順に表示しています</string>
+    <string name="discover_nearby_empty">条件に合う場所がありません。移動時間やカテゴリーを変えてみてください。</string>
+    <string name="discover_saved_empty">条件に合う保存済みの場所が近くにありません</string>
+    <string name="discover_not_fetched">保存されたおすすめがありません。インターネットに接続すると読み込みます。</string>
+    <string name="discover_weather_today">今日の天気：%1$s</string>
+    <string name="discover_open_place">場所の詳細を見る</string>
+    <string name="discover_open_google">Google マップで開く</string>
+    <string name="discover_stars">評価 %1$s</string>
+    <string name="discover_visits">訪問%1$d回</string>
+    <string name="discover_wished">行きたい場所</string>
+    <string name="discover_google_rating">Google の評価 %1$s</string>
+    <string name="discover_google_rating_count">Google の評価 %1$s（%2$d件）</string>
+    <string name="discover_google_open">営業中</string>
+    <string name="discover_google_closed">営業時間外</string>
+
+    <string name="discover_dismiss">%1$sをおすすめから外す</string>
+    <string name="discover_dismissed">14日間おすすめに表示しません：%1$s</string>
+    <string name="discover_dismiss_failed">おすすめから外せませんでした。インターネット接続を確認して、もう一度お試しください。</string>
+
+    <string name="discover_reason_near_walk">徒歩%1$d分</string>
+    <string name="discover_reason_near_car">車で%1$d分</string>
+    <string name="discover_reason_open_now">%1$sまで営業</string>
+    <string name="discover_reason_rain_indoor">雨でも楽しめる屋内</string>
+    <string name="discover_reason_within_budget">今日の残り予算内</string>
+    <string name="discover_reason_wish">%1$sさんのお気に入り</string>
+    <string name="discover_reason_both_again">二人とも「また行きたい」</string>
+    <string name="discover_reason_long_ago">%1$dか月前に訪問</string>
+    <string name="discover_reason_season_sakura">桜の見頃</string>
+    <string name="discover_reason_season_maple">紅葉の見頃</string>
+    <string name="discover_reason_new_area">初めての地域</string>
+    <string name="discover_reason_road_station">スタンプがまだない道の駅</string>
+    <string name="discover_reason_snow_warning">週末の予想降雪%1$dcm。道路状況の確認が必要</string>
+    <string name="discover_reason_snow_excluded">週末の予想降雪%1$dcm</string>
+
+    <string name="discover_nights_0">日帰り</string>
+    <string name="discover_nights_1">1泊</string>
+    <string name="discover_drive_minutes">車で%1$d分</string>
+    <string name="discover_drive_hours">車で%1$d時間</string>
+    <string name="discover_drive_hours_minutes">車で%1$d時間%2$d分</string>
+    <string name="discover_course">半日コース</string>
+    <string name="discover_course_item">%1$d. %2$s</string>
+    <string name="discover_estimated">予想費用</string>
+    <string name="discover_make_trip">旅程を作成</string>
+    <string name="discover_open_trip">作成した旅行を開く</string>
+    <string name="discover_trip_title">%1$sへおでかけ</string>
+    <string name="discover_excluded">大雪予報のため除外した地域</string>
+    <string name="discover_weekend_empty">今週末のおすすめの地域はありません</string>
+    <string name="discover_weekend_empty_message">自宅の位置が未設定か、まだ計算されていません。おすすめは木曜日の18時に計算します。</string>
+
+    <string name="discover_revisit_empty">今おすすめできる再訪先はありません</string>
+    <string name="discover_revisit_empty_message">行った場所に評価を付けると、再訪に合う時期におすすめします。</string>
+    <string name="discover_last_visit">前回：%1$s</string>
+    <string name="discover_more_dishes">ほか%1$d品</string>
+    <string name="discover_spent">使った金額</string>
+    <string name="discover_me">自分</string>
+    <string name="discover_partner">相手</string>
+    <string name="discover_rating">%1$s：%2$s</string>
+    <string name="discover_not_rated">評価なし</string>
+    <string name="discover_again_yes">また行きたい</string>
+    <string name="discover_again_maybe">ふつう</string>
+    <string name="discover_again_no">もう行かない</string>
+
+    <string name="discover_basis">%1$s時点</string>
+    <string name="discover_date_pattern">M月d日(E)</string>
+    <string name="discover_time_pattern">M月d日 HH:mm</string>
+    <string name="discover_rain_prob">降水確率%1$d%%</string>
+    <string name="discover_snow_cm">予想降雪%1$dcm</string>
+    <string name="discover_sky_clear">晴れ</string>
+    <string name="discover_sky_partly_cloudy">晴れ時々曇り</string>
+    <string name="discover_sky_cloudy">曇り</string>
+    <string name="discover_sky_fog">霧</string>
+    <string name="discover_sky_rain">雨</string>
+    <string name="discover_sky_snow">雪</string>
+    <string name="discover_sky_thunder">雷雨</string>
+
+    <string name="discover_source_road_station">国土交通省</string>
+    <string name="discover_source_tourapi">韓国観光公社</string>
+
+    <string name="discover_category_restaurant">飲食店</string>
+    <string name="discover_category_cafe">カフェ</string>
+    <string name="discover_category_bakery">パン屋</string>
+    <string name="discover_category_bar">居酒屋・バー</string>
+    <string name="discover_category_grocery">食料品店</string>
+    <string name="discover_category_shopping">ショッピング</string>
+    <string name="discover_category_onsen">温泉</string>
+    <string name="discover_category_park">公園</string>
+    <string name="discover_category_viewpoint">展望台</string>
+    <string name="discover_category_museum">博物館・美術館</string>
+    <string name="discover_category_attraction">観光スポット</string>
+    <string name="discover_category_shrine_temple">神社・お寺</string>
+    <string name="discover_category_aquarium_zoo">動物園・水族館</string>
+    <string name="discover_category_ski">スキー場</string>
+    <string name="discover_category_camp">キャンプ場</string>
+    <string name="discover_category_waterside">水辺</string>
+    <string name="discover_category_activity">体験</string>
+    <string name="discover_category_lodging">宿泊</string>
+    <string name="discover_category_station">駅</string>
+    <string name="discover_category_road_station">道の駅</string>
+    <string name="discover_category_clinic">病院</string>
+    <string name="discover_category_other">その他</string>
+
+    <string name="discover_map_no_key">地図キーのないビルドのため、地図は表示されません</string>
+    <string name="discover_map_no_service">Google Play 開発者サービスを利用できないため、地図を表示しません</string>
+    <string name="discover_map_offline">接続すると地図を表示します</string>
+    <string name="discover_map_me">現在地</string>
+</resources>

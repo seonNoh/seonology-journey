@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_title">지난 기록 가져오기</string>
+    <string name="history_intro_title">지난 사진으로 다녀온 곳을 채워 보세요</string>
+    <string name="history_intro">카메라로 찍은 사진의 시각과 위치만 읽습니다. 사진은 보내지 않고, 고른 방문만 저장합니다.</string>
+    <string name="history_selected_intro">선택한 사진의 시각과 위치만 읽습니다. 사진은 보내지 않고, 고른 방문만 저장합니다.</string>
+    <string name="history_need_location">사진의 위치를 읽을 수 없어 방문을 찾지 못합니다. 사진 권한을 다시 허용해 주세요.</string>
+    <string name="history_start">사진에서 찾기</string>
+    <string name="history_allow">사진 권한 허용</string>
+    <string name="history_reading">사진 읽는 중</string>
+    <string name="history_progress">%1$d / %2$d장</string>
+    <string name="history_read_failed">사진을 읽지 못했습니다. 다시 시도해 주세요</string>
+    <string name="history_not_synced">내 정보를 아직 받지 못했습니다. 인터넷에 연결한 뒤 다시 시도해 주세요</string>
+
+    <string name="history_selected">선택한 사진에서만 찾았습니다</string>
+    <string name="history_selected_hint">눌러서 사진을 더 선택하거나 모두 허용</string>
+    <string name="history_found">방문 %1$d건을 찾았습니다</string>
+    <string name="history_empty">저장할 방문이 없습니다</string>
+    <string name="history_photos">사진 %1$d장 확인</string>
+    <string name="history_photos_without_location">사진 %1$d장 확인 · 위치가 없는 사진 %2$d장 제외</string>
+    <string name="history_choose_hint">다녀온 기록으로 남길 방문만 고르세요. 고르지 않은 방문은 저장하지 않습니다.</string>
+    <string name="history_choose">방문을 골라 주세요</string>
+    <string name="history_confirm">방문 %1$d건 저장</string>
+
+    <string name="history_year">%1$d년</string>
+    <string name="history_year_all">%1$d년 모두 선택</string>
+    <string name="history_year_count">방문 %1$d건</string>
+    <string name="history_year_chosen">방문 %1$d건 · %2$d건 선택</string>
+    <string name="history_unfold">펼치기</string>
+    <string name="history_fold">접기</string>
+    <string name="history_date">%1$d월 %2$d일 (%3$s)</string>
+    <string name="history_near">%1$s 근처</string>
+    <string name="history_photo_count">사진 %1$d장</string>
+
+    <string name="history_waiting">보내는 중인 방문 %1$d건</string>
+    <string name="history_waiting_hint">화면을 닫아도 이어서 보냅니다</string>
+    <string name="history_failed">저장하지 못한 방문 %1$d건</string>
+    <string name="history_failed_hint">지운 뒤 사진에서 다시 찾아 주세요</string>
+    <string name="history_discard">지우기</string>
+    <string name="history_sent">방문 %1$d건을 저장했습니다</string>
+    <string name="history_duplicates">이미 있는 방문 %1$d건</string>
+    <string name="history_skipped">기록 제외 구역 %1$d건</string>
+</resources>

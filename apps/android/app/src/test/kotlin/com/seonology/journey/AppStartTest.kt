@@ -2,13 +2,17 @@ package com.seonology.journey
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ActivityScenario
@@ -17,6 +21,7 @@ import com.seonology.journey.core.database.DriverModule
 import com.seonology.journey.core.database.JourneyDatabase
 import com.seonology.journey.core.database.OutboxEntry
 import com.seonology.journey.core.database.ReceiptUploadRow
+import com.seonology.journey.core.database.VisitBatchRow
 import com.seonology.journey.core.notify.NotificationTarget
 import com.seonology.journey.core.testing.Devices
 import com.seonology.journey.feature.settings.UploadCounts
@@ -25,6 +30,8 @@ import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import dagger.hilt.android.testing.UninstallModules
+import java.io.File
+import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -38,8 +45,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import javax.inject.Inject
 
 /**
  * 실제 Hilt 구성으로 앱을 연다. SQLite만 JVM에서 도는 것으로 바꾼다.
@@ -111,15 +116,26 @@ class AppStartTest {
     }
 
     @Test
-    fun `로그인이 만료돼도 메뉴 다섯 개를 모두 열 수 있다`() {
+    fun `로그인이 만료돼도 메뉴 다섯 개와 설정을 모두 열 수 있다`() {
         expiredLogin()
         open().use {
             waitFor("다시 로그인이 필요합니다")
-            for ((tab, shown) in listOf("여행" to "새 여행", "사진" to "사진", "가계부" to "최근 거래", "설정" to "로그아웃", "오늘" to "다음 일정")) {
+            for ((tab, shown) in listOf("여행" to "새 여행", "사진" to "사진", "장소" to "다시 갈 곳", "가계부" to "최근 거래", "오늘" to "다음 일정")) {
                 compose.onNode(hasText(tab) and hasClickAction() and isTab).performClick()
                 waitFor(shown)
                 compose.onNode(hasText(tab) and isTab).assertIsSelected()
             }
+            compose.onNode(hasText("설정") and isTab).assertDoesNotExist()
+            compose.onNodeWithTag("today-settings").performClick()
+            waitFor("로그아웃")
+            compose.onNode(hasText("오늘") and isTab).assertIsSelected()
+            // 끝까지 올려도 떠 있는 막대가 줄의 가운데를 가릴 수 있어 좌표로 누르지 않는다.
+            compose.onNodeWithTag("open-zones").performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag("zones")).fetchSemanticsNodes().isNotEmpty() }
+            it.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
+            waitFor("로그아웃")
+            compose.onNodeWithTag("settings-back").performScrollTo().performClick()
+            waitFor("다음 일정")
         }
     }
 
@@ -150,9 +166,10 @@ class AppStartTest {
         hilt.inject()
         db.outbox().save(OutboxEntry(opId = "1", entity = "trip", entityId = "a", method = "PATCH", path = "trips/a", createdAt = 1))
         db.receiptUploads().save(ReceiptUploadRow(id = "r", request = "{}", createKey = "c", submitKey = "s", createdAt = 1))
-        assertEquals(1, uploads.counts().first().receipts)
+        db.visitBatches().save(VisitBatchRow(id = "v", body = "{}", count = 3, createdAt = 1))
+        assertEquals(UploadCounts(receipts = 1, visits = 3), uploads.counts().first())
         lock.unlock()
-        val files = listOf("uploads/a.jpg", "vouchers/b.pdf", "receipts/r/page-1.jpg").map { File(context.filesDir, it).apply { parentFile!!.mkdirs(); writeText("x") } }
+        val files = listOf("uploads/a.jpg", "vouchers/b.pdf", "receipts/r/page-1.jpg", "areas/jp-01.topojson").map { File(context.filesDir, it).apply { parentFile!!.mkdirs(); writeText("x") } }
         steps.clearForOtherPerson()
         assertEquals(0, db.outbox().observeWaiting().first())
         assertEquals(UploadCounts(), uploads.counts().first())

@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 목록 -->
+    <string name="places_title">場所</string>
+    <string name="places_search">名前、別名、メニューで探す</string>
+    <string name="places_search_clear">検索語を消す</string>
+    <string name="places_search_empty">見つかりませんでした</string>
+    <string name="places_search_empty_hint">行った場所とお気に入りから探します。</string>
+    <string name="places_show_map">地図で見る</string>
+    <string name="places_show_list">一覧で見る</string>
+    <string name="places_record">場所を記録</string>
+    <string name="places_nearby">今いる周辺</string>
+    <string name="places_weekend">今週末</string>
+    <string name="places_revisit">また行きたい場所</string>
+    <string name="places_areas">マイマップ</string>
+    <string name="places_tab_visited">行った場所 %1$d</string>
+    <string name="places_tab_wished">お気に入り %1$d</string>
+    <string name="places_empty_visited">行った場所はまだありません</string>
+    <string name="places_empty_wished">お気に入りはまだありません</string>
+    <string name="places_wished">お気に入り</string>
+    <string name="places_date_pattern">M月d日(E)</string>
+    <string name="places_date_pattern_year">yyyy年M月d日</string>
+    <string name="places_time_pattern">M月d日 HH:mm</string>
+    <string name="places_as_of">%1$s時点</string>
+    <string name="places_retry">再試行</string>
+    <plurals name="places_visits">
+        <item quantity="other">%1$d回</item>
+    </plurals>
+    <plurals name="places_times">
+        <item quantity="other">%1$d回注文</item>
+    </plurals>
+
+    <!-- 분류 -->
+    <string name="places_category_restaurant">レストラン</string>
+    <string name="places_category_cafe">カフェ</string>
+    <string name="places_category_bakery">ベーカリー</string>
+    <string name="places_category_bar">居酒屋・バー</string>
+    <string name="places_category_grocery">食料品店</string>
+    <string name="places_category_shopping">ショッピング</string>
+    <string name="places_category_onsen">温泉</string>
+    <string name="places_category_park">公園</string>
+    <string name="places_category_viewpoint">展望スポット</string>
+    <string name="places_category_museum">博物館・美術館</string>
+    <string name="places_category_attraction">観光スポット</string>
+    <string name="places_category_shrine_temple">神社・寺</string>
+    <string name="places_category_aquarium_zoo">水族館・動物園</string>
+    <string name="places_category_ski">スキー場</string>
+    <string name="places_category_camp">キャンプ場</string>
+    <string name="places_category_waterside">水辺</string>
+    <string name="places_category_activity">体験</string>
+    <string name="places_category_lodging">宿泊施設</string>
+    <string name="places_category_station">駅</string>
+    <string name="places_category_road_station">道の駅</string>
+    <string name="places_category_clinic">病院</string>
+    <string name="places_category_other">その他</string>
+
+    <!-- 상세 -->
+    <string name="places_detail_title">場所の詳細</string>
+    <string name="places_loading">場所を読み込んでいます</string>
+    <string name="places_missing">場所が見つかりません</string>
+    <string name="places_missing_offline">この場所はインターネットに接続すると表示できます</string>
+    <string name="places_load_failed">場所を読み込めませんでした</string>
+    <string name="places_online_missing">写真と取引はインターネットに接続すると表示されます。</string>
+    <string name="places_online_failed">写真と取引を読み込めませんでした。</string>
+    <string name="places_wish_add">お気に入りに追加</string>
+    <string name="places_wish_remove">お気に入りから外す</string>
+    <string name="places_wished_me">自分のお気に入り</string>
+    <string name="places_wished_partner">相手のお気に入り</string>
+    <string name="places_wished_done">お気に入りに追加しました</string>
+    <string name="places_unwished">お気に入りから外しました</string>
+    <string name="places_directions">経路</string>
+    <string name="places_rate">評価</string>
+    <string name="places_dismiss">おすすめから外す</string>
+    <string name="places_dismissed">14日間おすすめに表示しません</string>
+    <string name="places_dismiss_failed">おすすめから外せませんでした。接続を確認してください</string>
+    <string name="places_photo">写真%1$d</string>
+    <string name="places_stat_visits">訪問</string>
+    <string name="places_stat_last">最後の訪問</string>
+    <string name="places_stat_spent">使った金額</string>
+    <string name="places_stat_per_person">1人あたり</string>
+    <string name="places_me">自分</string>
+    <string name="places_partner">相手</string>
+    <string name="places_stars">%1$s点</string>
+    <string name="places_again_yes">また行きたい</string>
+    <string name="places_again_maybe">普通</string>
+    <string name="places_again_no">もういい</string>
+    <string name="places_not_rated">評価なし</string>
+    <string name="places_dishes">また頼みたいメニュー</string>
+    <string name="places_dish_liked">おいしい %1$d人</string>
+    <string name="places_dish_disliked">いまひとつ %1$d人</string>
+    <string name="places_memo">メモ</string>
+    <string name="places_memo_edit">別名とメモ</string>
+    <string name="places_memo_empty">メモはありません</string>
+    <string name="places_memo_shared">2人で共有されます。</string>
+    <string name="places_alias">別名</string>
+    <string name="places_visit_history">訪問記録</string>
+    <string name="places_visit_none">訪問記録はありません</string>
+    <string name="places_transactions">取引</string>
+    <string name="places_transaction_unnamed">店名なし</string>
+    <string name="places_info">情報</string>
+    <string name="places_hours">営業時間</string>
+    <string name="places_phone">電話</string>
+    <string name="places_website">ホームページ</string>
+    <string name="places_budget">予算</string>
+    <string name="places_closed_days">定休日</string>
+    <string name="places_open_hotpepper">Hot Pepperで見る</string>
+    <string name="places_google_rating">評価</string>
+    <plurals name="places_google_reviews">
+        <item quantity="other">クチコミ%1$d件</item>
+    </plurals>
+    <string name="places_now">現在</string>
+    <string name="places_open">営業中</string>
+    <string name="places_closed">営業時間外</string>
+    <string name="places_open_google">Google Mapsで見る</string>
+    <string name="places_source_overture">© Overture Maps Foundation</string>
+    <string name="places_source_osm">© OpenStreetMap contributors</string>
+    <string name="places_source_tourapi">韓国観光公社</string>
+    <string name="places_source_road_station">国土交通省</string>
+    <string name="places_source_hotpepper">Powered by ホットペッパーグルメ Webサービス</string>
+    <string name="places_source_google">Google Maps</string>
+
+    <!-- 충돌과 거절 -->
+    <string name="places_conflict">2人が同じ内容を別々に変更しました</string>
+    <string name="places_conflict_mine">自分の値</string>
+    <string name="places_conflict_theirs">相手の値</string>
+    <string name="places_conflict_keep_mine">自分の値で保存</string>
+    <string name="places_conflict_use_theirs">相手の値を使う</string>
+    <string name="places_blank">空欄</string>
+    <string name="places_rejected">保存できなかった変更があります</string>
+    <string name="places_rejected_discard">変更を破棄</string>
+
+    <!-- 방문 평가 -->
+    <string name="places_rating_title">訪問の評価</string>
+    <string name="places_rating_mine">自分の評価</string>
+    <string name="places_rating_partner">相手の評価</string>
+    <string name="places_rating_dishes">食べたメニュー</string>
+    <string name="places_comment">ひとこと</string>
+    <string name="places_visit_missing">訪問記録が見つかりません</string>
+    <string name="places_visit_unplaced">場所が未設定の訪問</string>
+    <string name="places_dish_add">メニューを追加</string>
+    <string name="places_dish_none">記録したメニューはありません</string>
+    <string name="places_dish_name">メニュー名</string>
+    <string name="places_dish_price">価格</string>
+    <string name="places_dish_good">おいしい</string>
+    <string name="places_dish_bad">いまひとつ</string>
+    <string name="places_dish_delete">%1$sを削除</string>
+    <string name="places_dish_delete_ask">メニュー「%1$s」を削除しますか？</string>
+
+    <!-- 내 지도 -->
+    <string name="places_country_jp">日本</string>
+    <string name="places_country_kr">韓国</string>
+    <string name="places_prefecture">都道府県</string>
+    <string name="places_areas_map">訪れた市区町村を塗った地図。同じ内容を一覧でも確認できます。</string>
+    <string name="places_areas_fit">全体を表示</string>
+    <string name="places_areas_loading">地図を読み込んでいます</string>
+    <string name="places_areas_offline">この地域の地図はインターネットに接続すると取得します</string>
+    <string name="places_areas_failed">地図を読み込めませんでした</string>
+    <plurals name="places_areas_count">
+        <item quantity="other">訪れた市区町村 %1$dか所</item>
+    </plurals>
+    <string name="places_areas_total">市区町村 %2$,dか所のうち %1$,dか所</string>
+    <string name="places_areas_list">訪れた地域</string>
+    <string name="places_areas_empty">この地図には訪れた地域がありません</string>
+    <string name="places_areas_not_visited">まだ訪れていません</string>
+    <string name="places_areas_first">最初の訪問</string>
+    <string name="places_areas_visited">行った場所</string>
+    <string name="places_areas_wished">お気に入り</string>
+
+    <!-- 기록 제외 구역 -->
+    <string name="places_zones">記録しない区域</string>
+    <string name="places_zones_hint">区域内の訪問と位置は記録しません。地図を長押しするか、現在地で追加してください。自分だけが見られます。</string>
+    <string name="places_zones_empty">追加した区域はありません</string>
+    <string name="places_zone_current">現在地で追加</string>
+    <string name="places_zone_locating">現在地を確認しています</string>
+    <string name="places_zone_location_failed">現在地を確認できませんでした。地図を長押しして追加してください</string>
+    <string name="places_zone_new">区域を追加</string>
+    <string name="places_zone_edit">区域を編集</string>
+    <string name="places_zone_label">名前</string>
+    <string name="places_zone_radius">半径</string>
+    <string name="places_zone_radius_of">半径%1$dm</string>
+    <string name="places_zone_meters">%1$dm</string>
+    <string name="places_zone_delete">区域「%1$s」を削除</string>
+    <string name="places_zone_delete_ask">区域「%1$s」を削除しますか？</string>
+    <string name="places_zone_delete_body">今後はこの区域内の訪問も記録します。</string>
+
+    <!-- 번호 순서 -->
+    <string-array name="places_prefectures">
+        <item>北海道</item>
+        <item>青森県</item>
+        <item>岩手県</item>
+        <item>宮城県</item>
+        <item>秋田県</item>
+        <item>山形県</item>
+        <item>福島県</item>
+        <item>茨城県</item>
+        <item>栃木県</item>
+        <item>群馬県</item>
+        <item>埼玉県</item>
+        <item>千葉県</item>
+        <item>東京都</item>
+        <item>神奈川県</item>
+        <item>新潟県</item>
+        <item>富山県</item>
+        <item>石川県</item>
+        <item>福井県</item>
+        <item>山梨県</item>
+        <item>長野県</item>
+        <item>岐阜県</item>
+        <item>静岡県</item>
+        <item>愛知県</item>
+        <item>三重県</item>
+        <item>滋賀県</item>
+        <item>京都府</item>
+        <item>大阪府</item>
+        <item>兵庫県</item>
+        <item>奈良県</item>
+        <item>和歌山県</item>
+        <item>鳥取県</item>
+        <item>島根県</item>
+        <item>岡山県</item>
+        <item>広島県</item>
+        <item>山口県</item>
+        <item>徳島県</item>
+        <item>香川県</item>
+        <item>愛媛県</item>
+        <item>高知県</item>
+        <item>福岡県</item>
+        <item>佐賀県</item>
+        <item>長崎県</item>
+        <item>熊本県</item>
+        <item>大分県</item>
+        <item>宮崎県</item>
+        <item>鹿児島県</item>
+        <item>沖縄県</item>
+    </string-array>
+
+    <!-- AreaNames.KR_REGIONS의 순서 -->
+    <string-array name="places_kr_regions">
+        <item>ソウル特別市</item>
+        <item>釜山広域市</item>
+        <item>大邱広域市</item>
+        <item>仁川広域市</item>
+        <item>大田広域市</item>
+        <item>蔚山広域市</item>
+        <item>世宗特別自治市</item>
+        <item>京畿道</item>
+        <item>江原特別自治道</item>
+        <item>忠清北道</item>
+        <item>忠清南道</item>
+        <item>全北特別自治道</item>
+        <item>全南光州統合特別市</item>
+        <item>慶尚北道</item>
+        <item>慶尚南道</item>
+        <item>済州特別自治道</item>
+    </string-array>
+</resources>

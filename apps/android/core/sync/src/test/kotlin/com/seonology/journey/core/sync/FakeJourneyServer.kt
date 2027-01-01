@@ -15,6 +15,7 @@ import mockwebserver3.RecordedRequest
  * 운영 서버의 계약 가운데 동기화에 필요한 부분만 메모리로 흉내 낸다.
  * 만들 때 새 ID를 발급하고(요청의 `id`는 무시), 카드·준비물의 단건 조회는 405, 사진의 단건 조회는 501, `limit`이 100을 넘으면 400이다.
  * 가계부는 요청의 `id`를 그대로 쓰고, 거래와 영수증만 단건을 조회할 수 있다. 거래의 응답에는 `account_id`, `category_id`가 없다.
+ * 장소는 [places]가 맡는다. 방문, 메뉴, 찜은 단건을 조회할 수 없고(405), 계약에 없는 칸을 보내면 400이다.
  */
 class FakeJourneyServer : Dispatcher() {
     /** 종류와 번호로 찾는 현재 값 */
@@ -31,7 +32,7 @@ class FakeJourneyServer : Dispatcher() {
 
     fun store(entity: String, id: String, value: JsonObject): JsonObject {
         val version = (rows[entity to id]?.version() ?: 0) + 1
-        val hasId = entity != Entities.USER_SETTINGS && entity != Entities.HOUSEHOLD_SETTINGS // 설정의 JSON에는 번호가 없다
+        val hasId = entity != Entities.USER_SETTINGS && entity != Entities.HOUSEHOLD_SETTINGS && entity != Entities.PLACE_PROFILE // 설정과 메모의 JSON에는 번호가 없다
         val saved = JsonObject(value + mapOf("version" to JsonPrimitive(version)) + if (hasId) mapOf("id" to JsonPrimitive(id)) else emptyMap())
         rows[entity to id] = saved
         changed += entity to id
@@ -87,11 +88,101 @@ class FakeJourneyServer : Dispatcher() {
                 val fields = rows[entity to path[2]]?.takeIf { method == "PATCH" && entity == Entities.TRANSACTION }?.let { ledger(it, body) }
                 single(method, entity, path[2], fields ?: body)
             }
+            path[0] in PLACES -> places(method, path, request, body)
             path[0] == "receipts" && path.size == 2 -> single(method, Entities.RECEIPT, path[1], body)
             path[0] == "receipts" -> single(method, Entities.RECEIPT, path[1], JsonObject(mapOf("version" to body.getValue("version"), "review_state" to JsonPrimitive(path[2] + "ed"))))
             else -> MockResponse(code = 501)
         }
     }
+
+    /** 로그인한 사람 */
+    val me get() = rows.keys.first { it.first == Entities.USER_SETTINGS }.second
+
+    /** [id]로 만든 방문을 이미 있는 다른 방문과 합친다. */
+    var mergedVisit: String? = null
+
+    private fun places(method: String, path: List<String>, request: RecordedRequest, body: JsonObject): MockResponse {
+        val id = path.getOrNull(1)
+        fun query(name: String) = request.url.queryParameter(name)
+        fun unknown(vararg known: String) = (body.keys - known.toSet()).isNotEmpty()
+        val list = JsonArray(emptyList())
+        return when {
+            path[0] == "places" && id == null && method == "POST" -> {
+                val saved = body.text("catalog_id") ?: body.text("id")!!
+                val fields = rows[Entities.PLACE to saved]
+                    ?: JsonObject(body - "memo" - "tags" + mapOf("name" to buildJsonObject { put("original", body.text("name")) }, "source" to JsonPrimitive("user")))
+                store(Entities.PLACE, saved, fields)
+                if ("memo" in body) store(Entities.PLACE_PROFILE, saved, buildJsonObject { put("place_id", saved); put("memo", body.text("memo")) })
+                json(201, savedPlace(saved))
+            }
+            path[0] == "places" && id != null -> when {
+                Entities.PLACE to id !in rows -> MockResponse(code = 404)
+                method == "GET" -> json(200, buildJsonObject { put("place", savedPlace(id)); put("stats", JsonObject(emptyMap())); put("visits", list) })
+                unknown("profile_version", "alias", "memo", "tags", "cuisine", "cover_media_id", "hidden") -> MockResponse(code = 400)
+                body.int("profile_version") != rows[Entities.PLACE_PROFILE to id]?.version() -> MockResponse(code = 409)
+                else -> {
+                    edit(Entities.PLACE_PROFILE, id, JsonObject(body - "profile_version" + ("place_id" to JsonPrimitive(id))))
+                    json(200, savedPlace(id))
+                }
+            }
+            path[0] == "visits" && id == null && method == "GET" -> found(
+                all(Entities.VISIT).filter { visit ->
+                    (query("place") == null || visit.text("place_id") == query("place")) && (query("from") == null || visit.text("visited_on")!! in query("from")!!..query("to")!!)
+                }.map(::visit),
+            )
+            path[0] == "visits" && id == null -> {
+                val saved = mergedVisit ?: body.text("id")!!
+                store(Entities.VISIT, saved, JsonObject(rows[Entities.VISIT to saved].orEmpty() + body + mapOf("visited_on" to JsonPrimitive(body.text("arrived_at")!!.take(10)))))
+                json(201, visit(row(Entities.VISIT, saved)))
+            }
+            path[0] == "visits" && path.size == 3 && path[2] == "rating" -> {
+                if (unknown("stars", "again", "comment")) return MockResponse(code = 400)
+                val saved = rows[Entities.VISIT to id!!] ?: return MockResponse(code = 404)
+                val mine = JsonObject(body + ("user_sub" to JsonPrimitive(me)))
+                edit(Entities.VISIT, id, JsonObject(mapOf("ratings" to JsonArray(saved.children("ratings").filter { it.text("user_sub") != me } + mine))))
+                json(200, visit(row(Entities.VISIT, id)))
+            }
+            path[0] == "visits" && path.size == 3 -> when {
+                unknown("id", "name", "name_ko", "price", "receipt_item_id", "media_id") -> MockResponse(code = 400)
+                Entities.VISIT to id!! !in rows -> MockResponse(code = 404)
+                else -> json(201, store(Entities.VISIT_DISH, body.text("id")!!, JsonObject(body + mapOf("visit_id" to JsonPrimitive(id), "liked_by" to list, "disliked_by" to list))))
+            }
+            path[0] == "dishes" && method == "PATCH" && "verdict" in body -> {
+                val verdict = JsonArray(listOf(JsonPrimitive(me)))
+                val value = body.int("verdict")
+                single(method, Entities.VISIT_DISH, id!!, JsonObject(body - "verdict" + mapOf("liked_by" to if (value == 1) verdict else list, "disliked_by" to if (value == -1) verdict else list)))
+            }
+            path[0] == "wishes" && id == null && method == "GET" ->
+                found(all(Entities.WISH_PLACE).filter { (it.text("archived_at") != null) == (query("archived") == "true") })
+            path[0] == "wishes" && id == null ->
+                if (unknown("id", "place_id", "trip_id", "reason", "source_url", "tags")) MockResponse(code = 400)
+                else json(201, store(Entities.WISH_PLACE, body.text("id")!!, JsonObject(body + mapOf("added_by" to JsonPrimitive(me), "liked_by" to JsonArray(listOf(JsonPrimitive(me))), "notify_nearby" to JsonPrimitive(true), "archived_at" to JsonNull))))
+            path[0] == "wishes" && method == "PATCH" -> {
+                val others = (rows[Entities.WISH_PLACE to id!!]?.get("liked_by") as? JsonArray).orEmpty().filter { it != JsonPrimitive(me) }
+                single(
+                    method, Entities.WISH_PLACE, id,
+                    JsonObject(
+                        body - "liked" - "archived" + buildMap {
+                            if ("liked" in body) put("liked_by", JsonArray(if (body.flag("liked")) others + JsonPrimitive(me) else others))
+                            if ("archived" in body) put("archived_at", if (body.flag("archived")) JsonPrimitive("2027-01-05T00:00:00Z") else JsonNull)
+                        },
+                    ),
+                )
+            }
+            path[0] == "private-zones" && id == null -> json(201, store(Entities.PRIVATE_ZONE, body.text("id")!!, body))
+            method == "GET" -> MockResponse(code = 405)
+            else -> single(method, mapOf("visits" to Entities.VISIT, "dishes" to Entities.VISIT_DISH, "wishes" to Entities.WISH_PLACE, "private-zones" to Entities.PRIVATE_ZONE).getValue(path[0]), id!!, body)
+        }
+    }
+
+    /** 장소의 응답에는 메모의 칸과 `profile_version`이 함께 들어 있다. */
+    private fun savedPlace(id: String): JsonObject {
+        val profile = rows[Entities.PLACE_PROFILE to id].orEmpty().filterKeys { it != "place_id" && it != "id" && it != "version" && it != "cover_media_id" }
+        return JsonObject(row(Entities.PLACE, id) + profile + ("profile_version" to (rows[Entities.PLACE_PROFILE to id]?.get("version") ?: JsonNull)))
+    }
+
+    private fun visit(row: JsonObject) = JsonObject(row + ("dishes" to JsonArray(all(Entities.VISIT_DISH).filter { it.text("visit_id") == row.text("id") })))
+    private fun found(items: List<JsonObject>) = json(200, buildJsonObject { put("items", JsonArray(items)); put("nextCursor", JsonNull) })
 
     /** 엔 거래의 계정별, 분류별 금액을 서버처럼 만든다. 고친 칸만 돌려준다. */
     private fun ledger(saved: JsonObject, body: JsonObject): JsonObject {
@@ -169,6 +260,7 @@ class FakeJourneyServer : Dispatcher() {
     private fun json(code: Int, body: JsonObject) = MockResponse(code = code, body = body.toString())
 
     private companion object {
+        val PLACES = setOf("places", "visits", "dishes", "wishes", "private-zones")
         val LEDGER = mapOf(
             "transactions" to Entities.TRANSACTION, "accounts" to Entities.ACCOUNT, "categories" to Entities.CATEGORY,
             "merchants" to Entities.MERCHANT, "rules" to Entities.CATEGORY_RULE,

@@ -5,6 +5,7 @@ import android.util.Log
 import com.seonology.journey.api.model.Trip
 import com.seonology.journey.core.auth.AuthManager
 import com.seonology.journey.core.auth.AuthStatus
+import com.seonology.journey.core.database.PrivateZoneDao
 import com.seonology.journey.core.location.LocationGuide
 import com.seonology.journey.core.location.LocationShare
 import com.seonology.journey.core.location.RealtimeAlerts
@@ -15,11 +16,13 @@ import com.seonology.journey.core.media.UploadQueue
 import com.seonology.journey.core.network.ApiJson
 import com.seonology.journey.core.notify.Notifier
 import com.seonology.journey.core.notify.PushRegistrar
+import com.seonology.journey.core.sync.PlacesAvailability
 import com.seonology.journey.core.sync.RealtimeTripClient
 import com.seonology.journey.core.sync.SyncSocket
 import com.seonology.journey.core.sync.SyncWorker
 import com.seonology.journey.feature.ledger.receipt.ReceiptModulesWorker
 import com.seonology.journey.feature.ledger.receipt.ReceiptQueueController
+import com.seonology.journey.feature.places.history.VisitBatchStarter
 import com.seonology.journey.feature.settings.SyncStatus
 import com.seonology.journey.feature.settings.TripTrash
 import com.seonology.journey.feature.trips.TripSelection
@@ -55,6 +58,9 @@ class AppRuntime @Inject constructor(
     private val guide: LocationGuide,
     private val share: LocationShare,
     private val selection: TripSelection,
+    private val places: PlacesAvailability,
+    private val visits: VisitBatchStarter,
+    private val zones: PrivateZoneDao,
 ) {
     private val visible = MutableStateFlow(false)
 
@@ -68,6 +74,7 @@ class AppRuntime @Inject constructor(
                 if (now != AuthStatus.SignedIn) return@collectLatest
                 attempt("resume") { uploads.resume() }
                 attempt("receipts") { receipts.resume() }
+                attempt("visits") { visits.resume() }
                 attempt("modules") { ReceiptModulesWorker.schedule(context) }
                 attempt("push") { push.registerCurrent() }
             }
@@ -77,8 +84,12 @@ class AppRuntime @Inject constructor(
         run("status") { status.watch() }
         run("trash") { trash.watch() }
         run("guide") { status.lastAt.drop(1).collect { attempt("guide") { guide.sync() } } }
+        // 기록 제외 구역을 바꾸면 그 안의 알림 구역을 바로 거둔다.
+        run("zones") { zones.observeAll().distinctUntilChanged().drop(1).collect { attempt("zones") { guide.sync() } } }
+        val live = combine(visible, auth.status) { shown, now -> shown && now == AuthStatus.SignedIn }.distinctUntilChanged()
+        run("places") { live.collectLatest { if (it) attempt("places") { places.refresh() } } }
         run("live") {
-            combine(visible, auth.status) { shown, now -> shown && now == AuthStatus.SignedIn }.distinctUntilChanged().collect { live ->
+            live.collect { live ->
                 if (live) {
                     SyncWorker.request(context)
                     socket.start()

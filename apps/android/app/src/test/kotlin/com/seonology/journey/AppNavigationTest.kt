@@ -7,6 +7,10 @@ import com.seonology.journey.feature.ledger.LedgerKey
 import com.seonology.journey.feature.ledger.ReceiptCaptureKey
 import com.seonology.journey.feature.media.CaptureKey
 import com.seonology.journey.feature.media.GalleryKey
+import com.seonology.journey.feature.places.NearbyPlacesKey
+import com.seonology.journey.feature.places.PlaceKey
+import com.seonology.journey.feature.places.PlacesKey
+import com.seonology.journey.feature.places.WeekendKey
 import com.seonology.journey.feature.settings.SettingsKey
 import com.seonology.journey.feature.today.TodayKey
 import com.seonology.journey.feature.today.review.ReviewKey
@@ -23,8 +27,8 @@ class AppNavigationTest {
     private fun keys(tab: AppTab) = nav.stacks.getValue(tab).toList()
 
     @Test
-    fun `3단계의 메뉴는 오늘, 여행, 사진, 가계부, 설정 다섯 개이다`() =
-        assertEquals(listOf(TodayKey, TripsKey, GalleryKey(), LedgerKey, SettingsKey), AppTab.entries.map { it.root })
+    fun `4단계의 메뉴는 오늘, 여행, 사진, 장소, 가계부, 설정 여섯 개이다`() =
+        assertEquals(listOf(TodayKey, TripsKey, GalleryKey(), PlacesKey, LedgerKey, SettingsKey), AppTab.entries.map { it.root })
 
     @Test
     fun `메뉴를 바꿨다가 돌아와도 보던 화면이 남고 다시 누르면 첫 화면으로 간다`() {
@@ -96,7 +100,8 @@ class AppNavigationTest {
         nav.open(AppShortcut.NEARBY, "active")
         assertEquals(listOf(TripsKey, TripPlanKey("active"), NearbyKey("active")), keys(AppTab.TRIPS))
         nav.open(AppShortcut.NEARBY, null)
-        assertEquals("여행이 없으면 목록을 연다", TripsKey, nav.top)
+        assertEquals("여행이 없으면 지금 주변을 연다", listOf(PlacesKey, NearbyPlacesKey), keys(AppTab.PLACES))
+        assertEquals(AppTab.PLACES, nav.tab)
         nav.open(AppShortcut.TODAY, null)
         assertEquals(TodayKey, nav.top)
     }
@@ -107,6 +112,17 @@ class AppNavigationTest {
         assertEquals(listOf(TodayKey, ReviewKey), keys(AppTab.TODAY))
         nav.open(NotificationTarget(NotificationTarget.TAB_LEDGER), null)
         assertEquals(LedgerKey, nav.top)
+    }
+
+    @Test
+    fun `장소와 주말 알림은 장소의 첫 화면 위에 놓는다`() {
+        nav.open(NotificationTarget(NotificationTarget.TAB_PLACES, placeId = "p"), null)
+        assertEquals(AppTab.PLACES, nav.tab)
+        assertEquals(listOf(PlacesKey, PlaceKey("p")), keys(AppTab.PLACES))
+        nav.open(NotificationTarget(NotificationTarget.TAB_WEEKEND), "active")
+        assertEquals(listOf(PlacesKey, WeekendKey), keys(AppTab.PLACES))
+        nav.open(NotificationTarget(NotificationTarget.TAB_PLACES), null)
+        assertEquals("장소가 없으면 첫 화면을 연다", PlacesKey, nav.top)
     }
 
     @Test

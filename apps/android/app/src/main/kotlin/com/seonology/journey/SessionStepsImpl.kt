@@ -13,6 +13,9 @@ import com.seonology.journey.core.sync.RealtimeTripClient
 import com.seonology.journey.core.sync.SyncEngine
 import com.seonology.journey.core.sync.SyncSocket
 import com.seonology.journey.feature.ledger.receipt.ReceiptQueueController
+import com.seonology.journey.feature.places.history.VisitBatchRunner
+import com.seonology.journey.feature.places.history.VisitBatchStarter
+import com.seonology.journey.feature.places.visited.AreaBoundaries
 import com.seonology.journey.feature.settings.AccountStore
 import com.seonology.journey.feature.settings.SyncStatus
 import com.seonology.journey.feature.settings.TripTrash
@@ -34,6 +37,9 @@ class SessionStepsImpl @Inject constructor(
     private val notifier: Notifier,
     private val uploads: UploadQueue,
     private val receipts: ReceiptQueueController,
+    private val visits: VisitBatchStarter,
+    private val visitRunner: VisitBatchRunner,
+    private val areas: AreaBoundaries,
     private val lock: LedgerLockController,
     private val engine: SyncEngine,
     private val db: JourneyDatabase,
@@ -63,11 +69,13 @@ class SessionStepsImpl @Inject constructor(
             try {
                 receipts.clearAll() // files/receipts와 영수증 대기열. 전송을 멈춘 뒤에 DB를 비운다
             } finally {
-                uploads.clear { engine.clear { db.wipe() } } // files/uploads도 지운다
+                visits.cancel()
+                uploads.clear { engine.clear { visitRunner.clear { db.wipe() } } } // files/uploads도 지운다
             }
         } finally {
             lock.lock()
             trips.clear() // files/vouchers와 저장된 지도도 지운다
+            areas.clear() // files/areas. 파일 이름에서 다녀온 지역을 짐작할 수 있다
             trash.clear()
             preferences.forgetUnsent()
             status.clear()

@@ -25,6 +25,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import com.seonology.journey.core.designsystem.LocalAmountsHidden
 import com.seonology.journey.core.model.Money
+import com.seonology.journey.core.model.VisitSource
 import com.seonology.journey.core.testing.DeviceCase
 import com.seonology.journey.core.testing.DeviceRule
 import com.seonology.journey.core.testing.Devices
@@ -54,6 +55,12 @@ private object Sample {
         date = "2020-12-13", categories = listOf("eatout", "grocery"), ownCategories = 1, partner = "partner", askedMe = true,
     )
     val failed = ReviewEntry(ReviewType.FAILED, "s", 2, 2, failureCode = "IMAGE_UNREADABLE", tripId = "trip")
+
+    val visit = ReviewEntry(
+        ReviewType.VISIT, "v", 2, 3, date = "2020-12-12",
+        visit = ReviewVisit("12:30", VisitSource.PHOTO, null, listOf(ReviewPlace("p1", "波カフェ", "파도 카페", address = "波の町 1"), ReviewPlace("p2", "鯨茶房", "고래 다방"))),
+    )
+    val card = ReviewEntry(ReviewType.CARD_PLACE, "c", 4, 4, title = "바닷가 점심", date = "2020-12-20", tripId = "trip")
 
     fun state(vararg entries: ReviewEntry) = ReviewState(waiting = entries.toList(), names = names)
 }
@@ -96,7 +103,8 @@ class ReviewScreenTest {
         confirm = { calls += "confirm ${it.id}" }, totalOnly = { calls += "total ${it.id}" }, edit = { calls += "edit ${it.id}" },
         reject = { calls += "reject ${it.id}" }, later = { calls += "later ${it.id}" }, ask = { calls += "ask ${it.id}" }, retry = { calls += "retry ${it.id}" },
         retake = { calls += "retake ${it.tripId}" }, enter = { calls += "enter ${it.tripId}" },
-        choose = { _, choice -> calls += "choose ${choice.categoryId} ${choice.link}" },
+        choose = { _, choice -> calls += choice.place?.let { "place ${it.id}" } ?: "choose ${choice.categoryId} ${choice.link}" },
+        searchPlace = { calls += "search ${it.id}" }, typePlace = { calls += "type $it" }, findPlace = { calls += "find" }, pickPlace = { calls += "pick ${it.id}" },
         select = { calls += "select ${it.id}" }, undo = { calls += "undo ${it.number}" }, showLater = { calls += "show later" },
     )
 
@@ -158,6 +166,49 @@ class ReviewScreenTest {
         press("다시 읽기", "다시 찍기", "직접 입력")
         assertEquals(listOf("retry s", "retake trip", "enter trip"), calls)
         compose.onAllNodesWithText("확정").assertCountEquals(0)
+    }
+
+    @Test
+    fun `방문은 후보를 고르거나 다른 장소를 찾거나 방문이 아니라고 답한다`() {
+        show(Sample.state(Sample.visit))
+        compose.onNodeWithText("방문 · 12.12 12:30 · 사진").assertIsDisplayed()
+        press("고래 다방", "다른 장소", "확정", "방문 아님")
+        assertEquals(listOf("place p2", "search v", "confirm v", "reject v"), calls)
+        compose.onAllNodesWithText("분류").assertCountEquals(0)
+    }
+
+    @Test
+    fun `장소를 고르지 않은 방문은 확정할 수 없고 찾은 곳을 고르면 확정할 수 있다`() {
+        val entry = Sample.visit.copy(visit = Sample.visit.visit!!.copy(places = emptyList()))
+        var state by mutableStateOf(Sample.state(entry))
+        compose.setContent { JourneyTestContent { ReviewScreen(state, handlers = handlers) } }
+        compose.onNodeWithText("확정").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("다녀온 곳을 골라 주세요.").assertExists()
+        state = state.copy(choices = mapOf(entry.key to ReviewChoice(place = ReviewPlace("p9", "別の店", "다른 가게"))))
+        compose.waitForIdle()
+        compose.onNodeWithText("다른 가게").assertExists()
+        compose.onNodeWithText("확정").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun `다른 장소는 저장한 곳과 찾은 곳에서 고른다`() {
+        val search = PlaceSearch(Sample.visit, "고래", saved = listOf(ReviewPlace("p2", "鯨茶房", "고래 다방")), found = listOf(ReviewPlace("p2", "鯨茶房"), ReviewPlace("p3", "鯨食堂", "고래 식당")))
+        compose.setContent { JourneyTestContent { PlaceSearchContent(search, online = true, handlers = handlers) } }
+        compose.onNodeWithTag("place-find").performClick()
+        compose.onAllNodesWithText("고래 다방").assertCountEquals(1)
+        compose.onNodeWithTag("place-p3").performClick()
+        assertEquals(listOf("find", "pick p3"), calls)
+    }
+
+    @Test
+    fun `장소를 못 찾은 일정은 일정을 열거나 미룬다`() {
+        show(Sample.state(Sample.card))
+        press("일정 열기", "나중에")
+        assertEquals(listOf("edit c", "later c"), calls)
+        for (label in listOf("확정", "제외")) compose.onAllNodesWithText(label).assertCountEquals(0)
+        compose.onNodeWithTag("review-card").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertEquals(2, calls.size)
     }
 
     @Test

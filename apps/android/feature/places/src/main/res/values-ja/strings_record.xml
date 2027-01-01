@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="record_title">場所を記録</string>
+    <string name="record_shared_title">場所を保存</string>
+    <string name="record_shared_text">共有された文章</string>
+
+    <string name="record_query">場所を探す</string>
+    <string name="record_query_hint">名前、電話番号、地図のURL</string>
+    <string name="record_find">検索</string>
+    <string name="record_saved_places">保存した場所</string>
+    <string name="record_candidates">見つかった場所</string>
+    <string name="record_new">新しい場所として登録</string>
+
+    <string name="record_finding">場所を探しています</string>
+    <string name="record_none">該当する場所がありません。名前で検索するか、新しい場所として登録してください。</string>
+    <string name="record_offline">インターネットに接続されていません。接続してからやり直してください。</string>
+    <string name="record_unsupported">サーバーで場所の検索をまだ利用できません。</string>
+    <string name="record_failed">場所が見つかりませんでした。やり直すか、名前で検索してください。</string>
+    <string name="record_retry">やり直す</string>
+
+    <string name="record_as_visit">行った場所</string>
+    <string name="record_as_wish">行きたい場所</string>
+
+    <string name="record_pin_needed">地図を長押しして位置を決めてください。</string>
+    <string name="record_pin_set">位置を決めました。もう一度長押しすると変更できます。</string>
+    <string name="record_pin_here">現在地に決める</string>
+    <string name="record_name">場所の名前</string>
+    <string name="record_category">カテゴリ</string>
+    <string name="record_category_restaurant">飲食店</string>
+    <string name="record_category_cafe">カフェ</string>
+    <string name="record_category_shopping">ショッピング</string>
+    <string name="record_category_attraction">観光地</string>
+    <string name="record_category_park">公園</string>
+    <string name="record_category_onsen">温泉</string>
+    <string name="record_category_lodging">宿泊</string>
+    <string name="record_category_other">その他</string>
+
+    <string name="record_done_visit">行った場所に保存しました</string>
+    <string name="record_done_wish">行きたい場所に保存しました</string>
+    <string name="record_done_already">すでに行きたい場所に入っています</string>
+    <string name="record_rate">評価する</string>
+
+    <string name="record_last_title">前回の訪問</string>
+    <string name="record_last_when">%1$s · %2$d回訪問</string>
+    <string name="record_last_spent">使ったお金</string>
+    <string name="record_last_dishes">食べたメニュー</string>
+    <string name="record_by_me">自分: %1$s</string>
+    <string name="record_by_partner">相手: %1$s</string>
+    <string name="record_stars">星%1$d</string>
+    <string name="record_again_yes">また行きたい</string>
+    <string name="record_again_maybe">ふつう</string>
+    <string name="record_again_no">もういい</string>
+    <string name="record_dish_good">おいしかった</string>
+    <string name="record_dish_bad">いまいち</string>
+</resources>

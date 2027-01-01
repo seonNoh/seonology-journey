@@ -9,6 +9,8 @@ import com.seonology.journey.feature.today.online
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -16,10 +18,23 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+/** 방문의 「다른 장소」를 고르는 시트. [found]가 null이면 서버에서 아직 찾지 않았다. */
+data class PlaceSearch(
+    val entry: ReviewEntry,
+    val query: String = "",
+    val saved: List<ReviewPlace> = emptyList(),
+    val found: List<ReviewPlace>? = null,
+    val finding: Boolean = false,
+    val problem: ReviewProblem? = null,
+)
 
 data class ReviewState(
     /** 지금 확인할 것. 미룬 것은 뺀다. */
@@ -33,22 +48,28 @@ data class ReviewState(
     val retrying: Set<String> = emptySet(),
     val online: Boolean = true,
     val sending: Int = 0,
+    val search: PlaceSearch? = null,
 ) {
     val current: ReviewEntry? get() = waiting.find { it.key == selected } ?: waiting.firstOrNull()
     fun choice(entry: ReviewEntry): ReviewChoice = choices[entry.key] ?: ReviewChoice()
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ReviewViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val inbox: ReviewInbox,
     private val queue: ReviewQueue,
     private val commits: ReviewCommits,
+    private val finder: PlaceFinder,
     outbox: OutboxDao,
 ) : ViewModel() {
     private data class Input(val selected: String? = null, val choices: Map<String, ReviewChoice> = emptyMap(), val retrying: Set<String> = emptySet())
 
     private val input = MutableStateFlow(Input())
+    private val search = MutableStateFlow<PlaceSearch?>(null)
+    private var finding: Job? = null
+    private val searched = combine(search, search.map { it?.query.orEmpty() }.distinctUntilChanged().flatMapLatest(finder::saved)) { open, saved -> open?.copy(saved = saved) }
     private val reloaded = mutableMapOf<String, Long>()
     private val connection = context.online()
 
@@ -62,8 +83,8 @@ class ReviewViewModel @Inject constructor(
         combine(queue.later, queue.current) { later, current -> later to current },
         input,
         connection,
-        outbox.observeWaiting(),
-    ) { list, (later, undo), typed, online, sending ->
+        combine(outbox.observeWaiting(), searched) { sending, open -> sending to open },
+    ) { list, (later, undo), typed, online, (sending, open) ->
         ReviewState(
             waiting = list.entries.filter { it.key !in later },
             later = list.entries.count { it.key in later },
@@ -74,6 +95,7 @@ class ReviewViewModel @Inject constructor(
             retrying = typed.retrying,
             online = online,
             sending = sending,
+            search = open,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -101,10 +123,51 @@ class ReviewViewModel @Inject constructor(
 
     fun later(entry: ReviewEntry) = queue.postpone(entry)
 
-    /** 고른 값은 누른 순간의 것을 쓴다. */
+    /** 고른 값은 누른 순간의 것을 쓴다. 방문을 확정할 때의 알림에는 고른 장소의 이름이 나온다. */
     private fun act(action: ReviewAction, entry: ReviewEntry, commit: suspend (ReviewChoice) -> Unit) {
         val choice = input.value.choices[entry.key] ?: ReviewChoice()
-        queue.act(action, entry) { commit(choice) }
+        val place = if (action == ReviewAction.CONFIRM) entry.place(choice) else null
+        val shown = if (place == null) entry else entry.copy(title = place.name, titleKo = place.nameKo, titleJa = place.nameJa)
+        queue.act(action, shown) { commit(choice) }
+    }
+
+    fun openSearch(entry: ReviewEntry) {
+        search.value = PlaceSearch(entry)
+    }
+
+    fun closeSearch() {
+        finding?.cancel()
+        search.value = null
+    }
+
+    fun typeSearch(query: String) {
+        finding?.cancel()
+        search.update { it?.copy(query = query, found = null, finding = false, problem = null) }
+    }
+
+    /** 서버에서 찾는다. Google 검색의 하루 한도를 아끼려고 글자를 칠 때마다 보내지 않는다. */
+    fun find() {
+        val query = search.value?.query?.trim().orEmpty()
+        if (query.isEmpty()) return
+        finding?.cancel()
+        search.update { it?.copy(finding = true, found = null, problem = null) }
+        finding = viewModelScope.launch {
+            try {
+                val found = finder.find(query)
+                search.update { it?.copy(finding = false, found = found) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                search.update { it?.copy(finding = false, problem = ReviewProblem.of(e)) }
+            }
+        }
+    }
+
+    /** 고른 장소는 카드에 표시만 하고, 「확정」을 눌러야 저장한다. */
+    fun pickPlace(place: ReviewPlace) {
+        val entry = search.value?.entry ?: return
+        choose(entry, (input.value.choices[entry.key] ?: ReviewChoice()).copy(place = place))
+        closeSearch()
     }
 
     fun undo(step: ReviewStep) {

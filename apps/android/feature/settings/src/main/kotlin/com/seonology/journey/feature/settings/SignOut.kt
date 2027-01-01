@@ -11,18 +11,25 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
-/** 올리기 대기열의 건수. [failed]와 [failedReceipts]는 다시 시도하지 않는 것이다. */
-data class UploadCounts(val waiting: Int = 0, val failed: Int = 0, val receipts: Int = 0, val failedReceipts: Int = 0)
+/** 올리기 대기열의 건수. [failed], [failedReceipts], [failedVisits]는 다시 시도하지 않는 것이다. */
+data class UploadCounts(
+    val waiting: Int = 0,
+    val failed: Int = 0,
+    val receipts: Int = 0,
+    val failedReceipts: Int = 0,
+    val visits: Int = 0,
+    val failedVisits: Int = 0,
+)
 
-/** 올릴 사진, 동영상, 영수증. `:app`이 `:core:media`와 `:feature:ledger`의 대기열로 구현한다. */
+/** 올릴 사진, 동영상, 영수증, 지난 방문. `:app`이 `:core:media`, `:feature:ledger`, `:feature:places`의 대기열로 구현한다. */
 interface PendingUploads {
     fun counts(): Flow<UploadCounts>
 
-    /** 기다리는 파일과 영수증을 지금 올리기 시작한다. */
+    /** 기다리는 파일, 영수증, 지난 방문을 지금 올리기 시작한다. */
     fun send()
 }
 
-/** 로그아웃하면 사라지는 것. [blocked], [failedUploads], [failedReceipts]는 사람이 확인하기 전에는 보낼 수 없다. */
+/** 로그아웃하면 사라지는 것. [blocked], [failedUploads], [failedReceipts], [failedVisits]는 사람이 확인하기 전에는 보낼 수 없다. */
 data class Unsent(
     val changes: Int = 0,
     val uploads: Int = 0,
@@ -30,12 +37,16 @@ data class Unsent(
     val failedUploads: Int = 0,
     val receipts: Int = 0,
     val failedReceipts: Int = 0,
+    /** 사진에서 찾아 보내는 지난 방문 */
+    val visits: Int = 0,
+    val failedVisits: Int = 0,
 ) {
-    val sendable: Int get() = changes + uploads + receipts
-    val stuck: Int get() = blocked + failedUploads + failedReceipts
+    val sendable: Int get() = changes + uploads + receipts + visits
+    val stuck: Int get() = blocked + failedUploads + failedReceipts + failedVisits
     val allChanges: Int get() = changes + blocked
     val allUploads: Int get() = uploads + failedUploads
     val allReceipts: Int get() = receipts + failedReceipts
+    val allVisits: Int get() = visits + failedVisits
     val isEmpty: Boolean get() = sendable + stuck == 0
 }
 
@@ -69,11 +80,11 @@ class SignOut internal constructor(
     )
 
     fun unsent(): Flow<Unsent> = combine(outbox.observeWaiting(), outbox.observeProblems(), uploads.counts()) { waiting, problems, files ->
-        Unsent(waiting, files.waiting, problems.size, files.failed, files.receipts, files.failedReceipts)
+        Unsent(waiting, files.waiting, problems.size, files.failed, files.receipts, files.failedReceipts, files.visits, files.failedVisits)
     }
 
     /**
-     * 남은 변경, 사진, 영수증을 보낸다. 모두 보냈으면 null, 남았으면 그 이유이다.
+     * 남은 변경, 사진, 영수증, 지난 방문을 보낸다. 모두 보냈으면 null, 남았으면 그 이유이다.
      * 사진은 와이파이나 충전을 기다릴 수 있어 오래 걸릴 수 있다. 부른 코루틴을 취소하면 기다리기만 그만두고 전송은 이어진다.
      */
     suspend fun send(): SendProblem? {

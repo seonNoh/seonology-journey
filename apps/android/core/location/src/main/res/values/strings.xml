@@ -6,6 +6,12 @@
     <string name="departure_platform">승강장 %1$s</string>
     <string name="nearby_title">근처: %1$s</string>
     <string name="nearby_distance">%1$dm</string>
+    <string name="nearby_wish">찜한 곳</string>
+    <string name="nearby_revisit">다시 갈 만한 곳</string>
+    <string name="nearby_road_station">도로 휴게소</string>
+    <string name="nearby_road_station_new">아직 스탬프가 없는 도로 휴게소</string>
+    <string name="nearby_last_visit">지난 방문 %1$s</string>
+    <string name="nearby_last_spent">쓴 돈 %1$s</string>
     <string name="booking_ref">예약 번호 %1$s</string>
     <string name="sharing_title">위치 공유 중</string>
     <string name="sharing_text">상대에게 현재 위치를 보내고 있습니다</string>

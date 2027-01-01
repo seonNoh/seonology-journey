@@ -2,9 +2,12 @@ package com.seonology.journey.core.location
 
 import android.content.Context
 import androidx.hilt.work.HiltWorker
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -12,28 +15,73 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Duration
+import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
-/** 시스템이 지운 지오펜스를 Room의 여행, 날짜, 일정으로 다시 등록한다. 인터넷이 없어도 된다. */
+/**
+ * 지오펜스를 새로 등록한다. 재부팅, 앱 업데이트, Play 서비스의 자료 삭제, 5km 이탈 뒤에 한 번, 그리고 하루에 한 번 실행한다.
+ * 인터넷이 없어도 저장된 목록으로 등록하고, 연결되면 목록을 다시 받는다.
+ */
 @HiltWorker
 class GeofenceRefreshWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted parameters: WorkerParameters,
     private val guide: LocationGuide,
 ) : CoroutineWorker(context, parameters) {
-    /** 켜진 직후에는 위치 서비스가 준비되지 않았을 수 있어 30초, 1분, 2분 뒤에 다시 등록한다. 그 뒤는 15분 간격 확인이 맡는다. */
-    override suspend fun doWork(): Result =
-        if (guide.sync(force = true) == GuideState.Failed && runAttemptCount < RETRIES) Result.retry() else Result.success()
+    /** 켜진 직후에는 위치 서비스가 준비되지 않았을 수 있어 30초, 1분, 2분 뒤에 다시 등록한다. 그 뒤는 15분이나 하루 간격의 확인이 맡는다. */
+    override suspend fun doWork(): Result {
+        val state = guide.sync(force = true)
+        val waited = inputData.getBoolean(ONLINE, false)
+        if (state == GuideState.Stored && !waited) whenOnline(applicationContext)
+        val again = state == GuideState.Failed || state == GuideState.Stored && waited
+        return if (again && runAttemptCount < RETRIES) Result.retry() else Result.success()
+    }
 
     companion object {
         const val WORK = "geofence-refresh"
+        internal const val WORK_ONLINE = "geofence-refresh-online"
+        private const val ONLINE = "online"
         private const val RETRIES = 3
 
         fun request(context: Context) {
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<GeofenceRefreshWorker>().build())
         }
+
+        private fun whenOnline(context: Context) {
+            val work = OneTimeWorkRequestBuilder<GeofenceRefreshWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setInputData(Data.Builder().putBoolean(ONLINE, true).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_ONLINE, ExistingWorkPolicy.REPLACE, work)
+        }
+    }
+}
+
+/** 근처 알림을 켠 동안 하루에 한 번 지오펜스를 다시 등록한다. Play 서비스의 자료 삭제처럼 알림을 받지 못한 초기화를 복구한다. */
+interface DailyRefresh {
+    fun start()
+    fun stop()
+}
+
+class WorkDailyRefresh @Inject constructor(@ApplicationContext private val context: Context) : DailyRefresh {
+    /** 날짜가 바뀐 직후인 0시 10분에 맞춘다. 오늘 일정이 그때 바뀐다. */
+    override fun start() {
+        val now = ZonedDateTime.now()
+        val next = now.toLocalDate().plusDays(1).atTime(0, 10).atZone(now.zone)
+        val work = PeriodicWorkRequestBuilder<GeofenceRefreshWorker>(1, TimeUnit.DAYS)
+            .setInitialDelay(Duration.between(now, next).toMillis(), TimeUnit.MILLISECONDS).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, work)
+    }
+
+    override fun stop() {
+        WorkManager.getInstance(context).cancelUniqueWork(WORK)
+    }
+
+    companion object {
+        const val WORK = "geofence-daily"
     }
 }
 

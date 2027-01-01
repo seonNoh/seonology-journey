@@ -5,6 +5,7 @@
     <string name="channel_push">旅行のお知らせ</string>
     <string name="channel_review">確認すること</string>
     <string name="channel_ledger">家計簿</string>
+    <string name="channel_digest">おすすめとまとめ</string>
     <string name="channel_upload">写真の送信</string>
     <string name="channel_sharing">位置情報を共有中</string>
 

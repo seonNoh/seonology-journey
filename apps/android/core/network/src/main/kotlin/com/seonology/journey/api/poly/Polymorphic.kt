@@ -269,3 +269,10 @@ object WsEnvelopeSerializer : KSerializer<WsEnvelope> {
         )
     }
 }
+
+/**
+ * 추천 이유의 코드와 문장에 넣을 값. 서버가 코드를 추가해도 응답 전체를 읽지 못하는 일이 없도록 [code]를 문자열로 둔다.
+ * 화면은 문구가 없는 코드와 값이 빠진 이유를 표시하지 않는다.
+ */
+@Serializable
+data class RecommendReason(val code: String, val params: Map<String, String> = emptyMap())

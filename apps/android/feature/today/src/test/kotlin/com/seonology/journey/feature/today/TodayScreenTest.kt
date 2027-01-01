@@ -3,7 +3,9 @@ package com.seonology.journey.feature.today
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -130,17 +132,32 @@ class TodayScreenTest {
     }
 
     @Test
-    fun `확인할 지출이 있으면 건수를 보여 주고 누르면 확인함을 연다`() {
+    fun `확인할 항목이 있으면 건수를 보여 주고 누르면 확인함을 연다`() {
         var opened = 0
-        compose.setContent { JourneyTestContent { TodayScreen(state().copy(review = ReviewCounts(receipts = 2, transactions = 1)), onOpenReview = { opened++ }) } }
-        compose.onNodeWithText("영수증 2 · 거래 1").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("3건").performClick()
+        compose.setContent { JourneyTestContent { TodayScreen(state().copy(review = ReviewCounts(receipts = 2, transactions = 1, visits = 3, cards = 1)), onOpenReview = { opened++ }) } }
+        compose.onNodeWithText("영수증 2 · 거래 1 · 방문 3 · 일정 장소 1").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("7건").performClick()
         assertEquals(1, opened)
     }
 
     @Test
-    fun `확인할 지출이 없으면 카드를 보여 주지 않는다`() {
+    fun `확인할 항목이 없으면 카드를 보여 주지 않는다`() {
         compose.setContent { JourneyTestContent { TodayScreen(state()) } }
-        compose.onAllNodesWithText("확인할 지출").assertCountEquals(0)
+        compose.onAllNodesWithText("확인할 항목").assertCountEquals(0)
+    }
+
+    @Test
+    fun `좁은 화면에서는 머리글의 프로필로 설정을 연다`() {
+        var opened = 0
+        compose.setContent { JourneyTestContent { TodayScreen(state(), onOpenSettings = { opened++ }) } }
+        compose.onNodeWithContentDescription("설정").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    @Config(qualifiers = Devices.UNFOLDED)
+    fun `왼쪽 메뉴에 설정이 있는 넓은 화면에는 프로필이 없다`() {
+        compose.setContent { JourneyTestContent { TodayScreen(state()) } }
+        compose.onAllNodesWithTag("today-settings").assertCountEquals(0)
     }
 }

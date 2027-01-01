@@ -23,8 +23,10 @@ import javax.inject.Singleton
         TransactionEntryRow::class, TransactionSplitRow::class, AccountRow::class, CategoryRow::class, MerchantRow::class, CategoryRuleRow::class,
         BudgetRow::class, HouseholdSettingsRow::class, ReceiptScanRow::class, ReceiptRow::class, ReceiptUploadRow::class, ReceiptUploadPageRow::class,
         FxRateRow::class, LedgerSnapshotRow::class,
+        PlaceRow::class, PlaceProfileRow::class, VisitRow::class, VisitDishRow::class, WishPlaceRow::class, PrivateZoneRow::class,
+        GeofenceItemRow::class, DiscoverSnapshotRow::class, VisitBatchRow::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class JourneyDatabase : RoomDatabase() {
@@ -51,6 +53,15 @@ abstract class JourneyDatabase : RoomDatabase() {
     abstract fun receiptUploads(): ReceiptUploadDao
     abstract fun fxRates(): FxRateDao
     abstract fun ledgerSnapshots(): LedgerSnapshotDao
+    abstract fun places(): PlaceDao
+    abstract fun placeProfiles(): PlaceProfileDao
+    abstract fun visits(): VisitDao
+    abstract fun visitDishes(): VisitDishDao
+    abstract fun wishPlaces(): WishPlaceDao
+    abstract fun privateZones(): PrivateZoneDao
+    abstract fun geofenceItems(): GeofenceItemDao
+    abstract fun discoverSnapshots(): DiscoverSnapshotDao
+    abstract fun visitBatches(): VisitBatchDao
 
     /** 로그아웃할 때 모든 자료와 전송 대기열을 지운다. 열려 있는 DB의 파일은 지울 수 없어 내용을 비운다. */
     suspend fun wipe() = clearAllTables()
@@ -79,7 +90,7 @@ object DatabaseModule {
         Room.databaseBuilder<JourneyDatabase>(context, "journey-v2.db")
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
 
     @Provides
@@ -153,4 +164,31 @@ object DatabaseModule {
 
     @Provides
     fun ledgerSnapshots(db: JourneyDatabase) = db.ledgerSnapshots()
+
+    @Provides
+    fun places(db: JourneyDatabase) = db.places()
+
+    @Provides
+    fun placeProfiles(db: JourneyDatabase) = db.placeProfiles()
+
+    @Provides
+    fun visits(db: JourneyDatabase) = db.visits()
+
+    @Provides
+    fun visitDishes(db: JourneyDatabase) = db.visitDishes()
+
+    @Provides
+    fun wishPlaces(db: JourneyDatabase) = db.wishPlaces()
+
+    @Provides
+    fun privateZones(db: JourneyDatabase) = db.privateZones()
+
+    @Provides
+    fun geofenceItems(db: JourneyDatabase) = db.geofenceItems()
+
+    @Provides
+    fun discoverSnapshots(db: JourneyDatabase) = db.discoverSnapshots()
+
+    @Provides
+    fun visitBatches(db: JourneyDatabase) = db.visitBatches()
 }

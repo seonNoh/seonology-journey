@@ -5,14 +5,24 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
+import com.seonology.journey.api.model.Coordinates
+import com.seonology.journey.api.model.GeofenceItem
+import com.seonology.journey.api.model.GeofencePlan
 import com.seonology.journey.core.database.JourneyDatabase
+import com.seonology.journey.core.database.SyncState
+import com.seonology.journey.core.model.GeofenceKind
 import com.seonology.journey.core.model.GeofenceTarget
 import com.seonology.journey.core.notify.Notifier
 import com.seonology.journey.core.notify.NotifyPreferencesSource
+import com.seonology.journey.core.sync.PlaceStore
 import com.seonology.journey.core.sync.PlanCardStore
+import com.seonology.journey.core.sync.PrivateZoneStore
 import com.seonology.journey.core.sync.TripDayStore
 import com.seonology.journey.core.sync.TripStore
 import com.seonology.journey.core.sync.UserSettingsStore
+import com.seonology.journey.core.sync.VisitDishStore
+import com.seonology.journey.core.sync.VisitStore
+import com.seonology.journey.core.sync.WishPlaceStore
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.robolectric.RuntimeEnvironment
@@ -29,24 +39,75 @@ internal class Fixtures {
     val access = Access()
     val geofences = Geofences()
     val checks = Checks()
+    val daily = Daily()
+    val fences = SignaledFences(db.geofenceItems(), db.privateZones())
 
     /** 여행지는 1월 10일 10시 */
     var now: Instant = Instant.parse("2027-01-10T01:00:00Z")
-    var here: GeoPoint? = null
+    var here: GeoPoint? = GeoPoint(35.0, 135.0)
     var located = 0
 
+    /** 서버가 고른 목록. null이면 서버에 연결되지 않은 것이다. */
+    var served: List<GeofenceItem>? = emptyList()
+    val requested = mutableListOf<GeoPoint>()
+
     fun guide() = LocationGuide(
-        context, ongoing, db.tripDays(), db.planCards(), preferences, access,
+        context, ongoing,
+        GuideRooms(db.sync(), db.tripDays(), db.planCards(), db.places(), db.wishPlaces(), db.privateZones(), db.geofenceItems()),
+        preferences, access,
         {
             located++
             here
         },
-        geofences, checks, { now },
+        {
+            requested += it
+            served?.let { items -> GeofencePlan(items, 5_000, "2027-01-11T00:00:00+09:00") }
+        },
+        geofences, checks, daily, { now },
     )
+
+    /** 한 번이라도 동기화를 마친 상태. 로그아웃하면 사라진다. */
+    suspend fun signIn() = db.sync().saveState(SyncState(cursor = "1", generation = 1, complete = true, entities = ""))
+
+    /** 이미 등록되어 있는 구역. 등록 과정을 거치지 않고 수신기가 읽을 목록에 바로 넣는다. */
+    suspend fun fence(kind: GeofenceKind, ref: String, name: String = ref, lat: Double = 35.0, dwell: Int? = null): String {
+        val target = GeofenceTarget(kind, ref, name, lat, 135.0, dwell)
+        db.geofenceItems().insert(listOf(target.row(Long.MAX_VALUE)))
+        return target.requestId
+    }
+
+    suspend fun place(id: String, category: String = "restaurant", hours: String? = null) = PlaceStore(db.places()).put(
+        id,
+        json(
+            """{"source":"overture","name":{"original":"$id","ko":null,"ja":null},"category":"$category","country_code":"JP","geom":{"lat":35.0,"lng":135.0},
+            "opening_hours":${hours?.let { "\"$it\"" }},"version":1}""",
+        ),
+    )
+
+    suspend fun wish(placeId: String, notify: Boolean = true) = WishPlaceStore(db.wishPlaces(), db.userSettings()).put(
+        "wish-$placeId", json("""{"place_id":"$placeId","notify_nearby":$notify,"archived_at":null,"created_at":"2027-01-01T00:00:00Z","version":1}"""),
+    )
+
+    suspend fun visit(id: String, placeId: String, on: String = "2026-11-03", state: String = "confirmed") =
+        VisitStore(db.visits(), db.places(), db.userSettings()).put(
+            id,
+            json(
+                """{"place_id":"$placeId","place_name":"$placeId","state":"$state","source":"manual","arrived_at":"${on}T12:00:00+09:00","timezone":"Asia/Tokyo",
+                "visited_on":"$on","version":1}""",
+            ),
+        )
+
+    suspend fun dish(id: String, visitId: String, name: String, yen: Int?) = VisitDishStore(db.visitDishes(), db.userSettings()).put(
+        id, json("""{"visit_id":"$visitId","name":"$name","price":${yen?.let { """{"minor":$it,"currency":"JPY"}""" }},"version":1}"""),
+    )
+
+    suspend fun zone(lat: Double = 35.0, radiusM: Int = 200) =
+        PrivateZoneStore(db.privateZones()).put("zone-$lat", json("""{"label":"집","geom":{"lat":$lat,"lng":135.0},"radius_m":$radiusM,"version":1}"""))
 
     private fun json(text: String) = Json.parseToJsonElement(text).jsonObject
 
     suspend fun trip(status: String = "ongoing", share: Boolean = true) {
+        signIn()
         TripStore(db.trips()).put(TRIP, json(tripJson(status, share)))
         TripDayStore(db.tripDays()).put("day-1", json("""{"trip_id":"$TRIP","day_number":1,"travel_date":"2027-01-10"}"""))
         TripDayStore(db.tripDays()).put("day-2", json("""{"trip_id":"$TRIP","day_number":2,"travel_date":"2027-01-11"}"""))
@@ -108,7 +169,23 @@ internal class Fixtures {
         }
     }
 
+    class Daily : DailyRefresh {
+        var running = false
+        override fun start() {
+            running = true
+        }
+
+        override fun stop() {
+            running = false
+        }
+    }
+
     companion object {
+        fun item(kind: GeofenceItem.Kind, ref: String, lat: Double = 35.0, dwell: Int? = null) = GeofenceItem(
+            id = "${kind.value}:$ref:x", kind = kind, refId = ref, name = ref, geom = Coordinates(lat, 135.0), radiusM = 150,
+            transition = if (kind == GeofenceItem.Kind.ROAD_STATION) GeofenceItem.Transition.DWELL else GeofenceItem.Transition.ENTER, dwellMinutes = dwell,
+        )
+
         const val TRIP = "trip-1"
 
         fun tripJson(status: String = "ongoing", share: Boolean = true) =

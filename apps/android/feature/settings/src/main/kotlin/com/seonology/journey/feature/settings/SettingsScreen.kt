@@ -13,6 +13,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -46,12 +47,15 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.seonology.journey.core.designsystem.ConfirmDialog
+import com.seonology.journey.core.designsystem.JourneyIconButton
+import com.seonology.journey.core.designsystem.JourneyIcons
 import com.seonology.journey.core.designsystem.JourneySnackbarHost
 import com.seonology.journey.core.designsystem.JourneySpace
 import com.seonology.journey.core.designsystem.JourneyTheme
 import com.seonology.journey.core.designsystem.JourneyType
 import com.seonology.journey.core.designsystem.LocalFloatingSpace
 import kotlinx.serialization.Serializable
+import com.seonology.journey.core.designsystem.R as Design
 
 @Serializable
 data object SettingsKey : NavKey
@@ -59,12 +63,18 @@ data object SettingsKey : NavKey
 /** 사람이 창을 보고 누르기에는 짧은 시간(밀리초) */
 private const val SILENT_MS = 400L
 
-/** [confirmUnlock]은 가계부 잠금을 끄기 전에 부른다. `:app`이 본인 확인을 마친 뒤에 넘겨받은 함수를 실행한다. */
+/**
+ * [confirmUnlock]은 가계부 잠금을 끄기 전에 부른다. `:app`이 본인 확인을 마친 뒤에 넘겨받은 함수를 실행한다.
+ * [onBack]은 메뉴에 설정이 없는 좁은 화면에서만 넘긴다. [onOpenZones]는 기록 제외 구역, [onOpenHistory]는 지난 기록 가져오기를 연다.
+ */
 @Composable
 fun SettingsRoute(
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
     confirmUnlock: (onConfirmed: () -> Unit) -> Unit = { it() },
+    onBack: (() -> Unit)? = null,
+    onOpenZones: (() -> Unit)? = null,
+    onOpenHistory: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -122,6 +132,9 @@ fun SettingsRoute(
             },
             onConnectCalendar = { context.openWeb("${viewModel.config.webBase}/settings") },
             onRequestPermission = ::request,
+            onBack = onBack,
+            onOpenZones = onOpenZones,
+            onOpenHistory = onOpenHistory,
         )
         JourneySnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalFloatingSpace.current))
     }
@@ -151,6 +164,9 @@ fun SettingsScreen(
     onLanguage: (AppLanguage) -> Unit = {},
     onConnectCalendar: () -> Unit = {},
     onRequestPermission: (PermissionKind) -> Unit = {},
+    onBack: (() -> Unit)? = null,
+    onOpenZones: (() -> Unit)? = null,
+    onOpenHistory: (() -> Unit)? = null,
 ) {
     var choosingTrip by rememberSaveable { mutableStateOf(false) }
     var showingLicenses by rememberSaveable { mutableStateOf(false) }
@@ -161,7 +177,12 @@ fun SettingsScreen(
             Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = JourneySpace.page, vertical = JourneySpace.section).testTag("settings"),
             verticalArrangement = Arrangement.spacedBy(JourneySpace.section),
         ) {
-            Text(stringResource(R.string.settings_title), Modifier.semantics { heading() }, color = JourneyTheme.colors.text, style = JourneyType.titleLg)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) {
+                    JourneyIconButton(JourneyIcons.ArrowBack, stringResource(Design.string.action_back), onBack, Modifier.testTag("settings-back"), tint = JourneyTheme.colors.text)
+                }
+                Text(stringResource(R.string.settings_title), Modifier.semantics { heading() }, color = JourneyTheme.colors.text, style = JourneyType.titleLg)
+            }
             AccountSection(state.account, actions::askSignOut)
             LanguageSection(onLanguage)
             ThemeSection(state.theme, actions::setTheme)
@@ -169,6 +190,7 @@ fun SettingsScreen(
             LedgerLockSection(state.ledgerLock, actions::setLedgerLock)
             NotifySection(state.notify, state.push, actions)
             PermissionSection(permissions) { if (it == PermissionKind.BACKGROUND_LOCATION) explaining = true else onRequestPermission(it) }
+            PlacesSection(onOpenZones, onOpenHistory)
             TripSection(state.trip) { choosingTrip = true }
             CalendarSection(state.calendar, state.trip != null, actions, onConnectCalendar)
             JobsSection(state.jobs, actions)

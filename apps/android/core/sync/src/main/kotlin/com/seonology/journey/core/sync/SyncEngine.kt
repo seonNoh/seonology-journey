@@ -37,6 +37,9 @@ interface EntityStore {
 
     /** [fields]를 고칠 때 기준값으로 남길 칸. [put]이 다른 칸까지 다시 계산하면 그 칸도 넣어야 수정을 버릴 때 되돌릴 수 있다. */
     fun baseKeys(fields: Set<String>): Set<String> = fields
+
+    /** 아직 보내지 않은 만들기 요청에 [fields]를 합쳐도 되는지. 만들기의 본문에 없는 칸이면 false이고, 수정은 만든 뒤에 따로 보낸다. */
+    fun fitsCreate(fields: Set<String>): Boolean = true
 }
 
 /** 화면에서 저장한 변경 1건 */
@@ -94,7 +97,7 @@ class SyncEngine(
     suspend fun save(requested: LocalChange) = transactor.run {
         val change = resolved(requested)
         val store = stores.getValue(change.entity)
-        val all = outbox.forEntity(change.id)
+        val all = requests(change.entity, change.id)
         val (stale, waiting) = all.partition { it.state == REJECTED && it.isAction }
         stale.forEach { outbox.delete(it.opId) } // 거절된 동작은 새 입력이 대신한다
         val parent = unsentParent(change)
@@ -107,7 +110,9 @@ class SyncEngine(
             is LocalChange.Update -> {
                 val before = store.get(change.id) ?: return@run
                 store.put(change.id, FieldMerge.overlay(before, change.fields))
-                val open = waiting.lastOrNull()?.takeIf { it.notApplied && !it.isAction && it.method != "DELETE" }
+                val open = waiting.lastOrNull()?.takeIf {
+                    it.notApplied && !it.isAction && it.method != "DELETE" && (!it.isCreate || store.fitsCreate(change.fields.keys))
+                }
                 if (open == null) {
                     val base = FieldMerge.pick(before, store.baseKeys(change.fields.keys))
                     outbox.save(entry(change, "PATCH", change.path, change.path, before.version(), base, change.fields).copy(parentId = parent))
@@ -124,7 +129,7 @@ class SyncEngine(
             is LocalChange.Action -> {
                 val before = store.get(change.id) ?: return@run
                 store.put(change.id, FieldMerge.overlay(before, change.shown))
-                val base = FieldMerge.pick(before, change.shown.keys)
+                val base = FieldMerge.pick(before, store.baseKeys(change.shown.keys))
                 outbox.save(entry(change, change.method, "${change.resource}/${change.action}", change.resource, before.version(), base, change.body))
             }
 
@@ -202,16 +207,19 @@ class SyncEngine(
 
     /** 화면 자료, 받은 항목 목록, 대기 중인 요청에 있는 임시 ID를 모두 서버의 ID로 바꾼다. */
     private suspend fun rename(entity: String, temporary: String, id: String) {
-        stores.getValue(entity).delete(temporary)
-        sync.deleteIndex(entity, temporary)
         for (entry in outbox.mentioning(temporary)) {
             outbox.delete(entry.opId)
             // 서버가 모르는 ID로 보낸 요청은 처리됐을 수 없다. 내용이 바뀌었으므로 새 키를 쓴다.
             outbox.save(entry.renamed(temporary, id).copy(opId = if (entry.attempts > 0) Uuid7.next() else entry.opId))
-            // 새 여행에 넣은 카드처럼, 아직 보내지 않은 다른 항목의 화면 자료도 임시 ID를 가리킨다.
-            val store = stores[entry.entity]?.takeIf { entry.entityId != temporary } ?: continue
-            store.get(entry.entityId)?.let { store.put(entry.entityId, it.renamed(temporary, id)) }
+            // 새 여행에 넣은 카드처럼, 아직 보내지 않은 다른 항목의 화면 자료도 임시 ID를 가리킨다. 장소의 메모는 번호 자체가 장소와 같다.
+            val store = stores[entry.entity]?.takeIf { entry.entity != entity || entry.entityId != temporary } ?: continue
+            val shown = store.get(entry.entityId) ?: continue
+            if (entry.entityId == temporary) store.delete(temporary)
+            store.put(entry.entityId.replace(temporary, id), shown.renamed(temporary, id))
         }
+        // 방문을 지우면 그 메뉴도 지워지므로, 메뉴를 새 방문으로 옮긴 뒤에 지운다.
+        stores.getValue(entity).delete(temporary)
+        sync.deleteIndex(entity, temporary)
         val alias = IdAlias(temporary, id, entity, now())
         sync.deleteAliases(now() - ALIAS_KEPT_MS)
         sync.saveAlias(alias)
@@ -231,11 +239,12 @@ class SyncEngine(
         return mentioned.distinct().find { id -> id != change.id && outbox.forEntity(id).any { it.isCreate } }
     }
 
-    /** 서버에 보내지 않고 지운 여행의 카드처럼, 함께 의미가 없어진 새 항목을 지운다. */
+    /** 서버에 보내지 않고 지운 여행의 카드처럼, 함께 의미가 없어진 새 항목을 모두 지운다. 만든 뒤에 보내려던 수정과 같은 번호의 메모도 지운다. */
     private suspend fun dropChildren(id: String) {
-        for (entry in outbox.mentioning(id).filter { it.isCreate }) {
-            outbox.delete(entry.opId)
+        for (entry in outbox.mentioning(id).filter { it.isCreate || it.entityId == id }) {
+            outbox.forEntity(entry.entityId).forEach { outbox.delete(it.opId) }
             stores[entry.entity]?.delete(entry.entityId)
+            if (entry.entityId != id) dropChildren(entry.entityId) // 장소를 버리면 방문이, 방문을 버리면 메뉴가 의미를 잃는다
         }
     }
 
@@ -315,7 +324,7 @@ class SyncEngine(
                             if (payload == null) remove(change.entity, change.id) else receive(change.entity, change.id, payload, state.generation)
                         }
                         if (done && !state.complete) {
-                            sync.olderThan(state.generation).forEach { if (outbox.forEntity(it.id).isEmpty()) remove(it.entity, it.id) }
+                            sync.olderThan(state.generation).forEach { if (requests(it.entity, it.id).isEmpty()) remove(it.entity, it.id) }
                         }
                         sync.saveState(next)
                     }
@@ -338,7 +347,7 @@ class SyncEngine(
         val store = stores[entity] ?: return // 새 서버가 보낸 모르는 종류
         val payload = store.normalize(received)
         var unsent = JsonObject(emptyMap())
-        val waiting = outbox.forEntity(id)
+        val waiting = requests(entity, id)
         for (entry in waiting.filter { it.method == "PATCH" && !it.isAction }) {
             val mine = parse(entry.body)
             val fresh = entry.state == PENDING && entry.attempts == 0
@@ -350,6 +359,9 @@ class SyncEngine(
         if (waiting.none { it.method == "DELETE" }) store.put(id, FieldMerge.overlay(payload, unsent))
         sync.saveIndex(SyncIndex(entity, id, payload.version() ?: 0, generation ?: sync.state()?.generation ?: 1))
     }
+
+    /** 항목 하나의 대기 중인 요청. 장소와 장소의 메모는 번호가 같으므로 종류까지 맞는 것만 고른다. */
+    private suspend fun requests(entity: String, id: String) = outbox.forEntity(id).filter { it.entity == entity }
 
     private suspend fun remove(entity: String, id: String) {
         stores[entity]?.delete(id)

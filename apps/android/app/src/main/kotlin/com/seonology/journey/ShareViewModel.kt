@@ -20,12 +20,14 @@ import com.seonology.journey.feature.ledger.receipt.ReceiptFiles
 import com.seonology.journey.feature.ledger.receipt.ReceiptQueue
 import com.seonology.journey.feature.ledger.receipt.ReceiptReader
 import com.seonology.journey.feature.ledger.receipt.RecognizedText
+import com.seonology.journey.feature.places.record.PlaceLinks
 import com.seonology.journey.feature.trips.TripSelection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,11 +40,11 @@ import java.io.IOException
 import java.time.LocalDate
 import javax.inject.Inject
 
-/** 공유받은 파일 하나. [kind]가 null이면 아직 글자를 읽는 중이다. */
-data class ShareItem(val uri: Uri, val mimeType: String, val name: String? = null, val kind: ShareKind? = null)
+/** 공유받은 파일 하나. [kind]가 null이면 아직 글자를 읽는 중이다. [text]는 사진에서 읽은 글이고, 읽지 않았으면 null이다. */
+data class ShareItem(val uri: Uri, val mimeType: String, val name: String? = null, val kind: ShareKind? = null, val text: RecognizedText? = null)
 
-/** 저장한 결과. 받지 않은 종류는 0이거나 null이다. */
-data class ShareOutcome(val receipts: Int = 0, val failedReceipts: Int = 0, val photos: ShareResult? = null)
+/** 저장한 결과. 받지 않은 종류는 0이거나 null이다. [place]는 이어서 장소를 찾을 글이며, 읽은 글이 없으면 비어 있다. */
+data class ShareOutcome(val receipts: Int = 0, val failedReceipts: Int = 0, val photos: ShareResult? = null, val place: String? = null)
 
 data class ShareState(
     val items: List<ShareItem> = emptyList(),
@@ -60,7 +62,7 @@ data class ShareState(
     fun choose(uri: Uri, kind: ShareKind): ShareState = if (saving) this else set(uri) { it.copy(kind = kind) }
 
     /** 글자를 읽어 정한 종류. 그사이에 사람이 고른 값은 덮지 않는다. */
-    fun recognized(uri: Uri, kind: ShareKind): ShareState = set(uri) { if (it.kind == null) it.copy(kind = kind) else it }
+    fun recognized(uri: Uri, kind: ShareKind, text: RecognizedText? = null): ShareState = set(uri) { it.copy(kind = it.kind ?: kind, text = text) }
 
     private fun set(uri: Uri, edit: (ShareItem) -> ShareItem) = copy(items = items.map { if (it.uri == uri) edit(it) else it })
 }
@@ -125,9 +127,12 @@ class ShareViewModel @Inject constructor(
     private val _state = MutableStateFlow(ShareState())
     val state: StateFlow<ShareState> = _state.asStateFlow()
 
-    /** 화면이 다시 만들어져도 한 번만 읽는다. [fallbackType]은 보낸 앱이 Intent에 적은 형식이다. */
-    fun open(uris: List<Uri>, fallbackType: String?) {
+    private var caption: String? = null
+
+    /** 화면이 다시 만들어져도 한 번만 읽는다. [fallbackType]은 보낸 앱이 Intent에 적은 형식, [caption]은 파일과 함께 보낸 글이다. */
+    fun open(uris: List<Uri>, fallbackType: String?, caption: String? = null) {
         if (_state.value.items.isNotEmpty()) return
+        this.caption = caption
         val items = uris.mapIndexed { index, uri ->
             val type = (context.contentResolver.getType(uri) ?: fallbackType).orEmpty().lowercase()
             // 사진을 수십 장 공유하면 모두 읽는 데 오래 걸린다. 앞의 몇 장만 읽고 나머지는 사진으로 둔다.
@@ -135,9 +140,10 @@ class ShareViewModel @Inject constructor(
             ShareItem(uri, type, kind = if (skip) ShareKind.of(type, RecognizedText()) else null)
         }
         _state.value = ShareState(items)
-        viewModelScope.launch {
-            val names = withContext(Dispatchers.IO) { items.associate { it.uri to name(it.uri) } }
-            _state.update { state -> state.copy(items = state.items.map { it.copy(name = names[it.uri]) }) }
+        val names = viewModelScope.async {
+            val found = withContext(Dispatchers.IO) { items.associate { it.uri to name(it.uri) } }
+            _state.update { state -> state.copy(items = state.items.map { it.copy(name = found[it.uri]) }) }
+            found
         }
         viewModelScope.launch {
             val title = selection.active.first()?.title
@@ -146,8 +152,10 @@ class ShareViewModel @Inject constructor(
         viewModelScope.launch {
             for (item in items.filter { it.kind == null }) {
                 if (_state.value.items.find { it.uri == item.uri }?.kind != null) continue // 읽기 전에 사람이 골랐다
-                val kind = ShareKind.of(item.mimeType, read(item.uri))
-                _state.update { it.recognized(item.uri, kind) }
+                val text = read(item.uri)
+                // 지도 주소는 하나이므로 첫 사진에만 쓴다. 나머지 사진은 그대로 여행에 올린다.
+                val kind = ShareKind.of(item.mimeType, text, names.await()[item.uri], caption.takeIf { item == items.first() })
+                _state.update { it.recognized(item.uri, kind, text) }
             }
         }
     }
@@ -163,8 +171,16 @@ class ShareViewModel @Inject constructor(
             val photoUris = state.uris(ShareKind.PHOTO)
             val added = if (receiptUris.isEmpty()) 0 else receipts.enqueueShared(receiptUris, CaptureOptions(tripId = ongoing()?.id))
             val photos = if (photoUris.isEmpty()) null else media.receive(photoUris, selection.active.first()?.id)
-            _state.update { it.copy(outcome = ShareOutcome(added, receiptUris.size - added, photos)) }
+            val place = place(state.items.filter { it.kind == ShareKind.PLACE })
+            _state.update { it.copy(outcome = ShareOutcome(added, receiptUris.size - added, photos, place)) }
         }
+    }
+
+    /** 장소로 고른 파일에서 읽은 글. 읽기 전에 골랐으면 권한이 남아 있는 지금 읽는다. 장소로 고른 것이 없으면 null이다. */
+    private suspend fun place(items: List<ShareItem>): String? {
+        if (items.isEmpty()) return null
+        if (caption?.let(PlaceLinks::map) != null) return SharePlace.query(caption, emptyList())
+        return SharePlace.query(caption, items.map { it.text ?: read(it.uri) })
     }
 
     /** 영수증은 오늘이 여행 기간일 때만 여행에 넣는다. 다음 여행을 보고 있었다고 오늘 산 물건을 그 여행에 넣지 않는다. */

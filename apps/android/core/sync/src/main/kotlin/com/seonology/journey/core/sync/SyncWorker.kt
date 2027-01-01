@@ -17,6 +17,7 @@ import com.seonology.journey.core.database.ReceiptUploadDao
 import com.seonology.journey.core.database.SyncDao
 import com.seonology.journey.core.database.Transactor
 import com.seonology.journey.core.database.UploadDao
+import com.seonology.journey.core.database.VisitBatchDao
 import com.seonology.journey.core.network.ApiBase
 import dagger.Binds
 import dagger.BindsOptionalOf
@@ -28,6 +29,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
+import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -140,14 +142,40 @@ abstract class SyncModule {
     @IntoSet
     abstract fun receipts(store: ReceiptStore): EntityStore
 
+    @Binds
+    @IntoSet
+    abstract fun places(store: PlaceStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun placeProfiles(store: PlaceProfileStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun visits(store: VisitStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun visitDishes(store: VisitDishStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun wishPlaces(store: WishPlaceStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun privateZones(store: PrivateZoneStore): EntityStore
+
     /** `:core:notify`가 푸시 기기를 등록하면 제공한다. 없어도 실시간 연결은 된다. */
     @BindsOptionalOf
     abstract fun pushDevice(): PushDevice
 
     companion object {
         @Provides
-        fun api(client: OkHttpClient, base: ApiBase, stores: Set<@JvmSuppressWildcards EntityStore>): SyncApi =
-            HttpSyncApi(client, base.url.toHttpUrl()) { entity, id -> stores.find { it.entity == entity }?.get(id)?.text("trip_id") }
+        fun api(client: OkHttpClient, base: ApiBase, stores: Set<@JvmSuppressWildcards EntityStore>): SyncApi {
+            val saved: suspend (String, String) -> JsonObject? = { entity, id -> stores.find { it.entity == entity }?.get(id) }
+            return HttpSyncApi(client, base.url.toHttpUrl(), saved) { entity, id -> saved(entity, id)?.text("trip_id") }
+        }
 
         @Provides
         @Singleton
@@ -157,6 +185,7 @@ abstract class SyncModule {
             sync: SyncDao,
             uploads: UploadDao,
             receipts: ReceiptUploadDao,
+            visits: VisitBatchDao,
             api: SyncApi,
             stores: Set<@JvmSuppressWildcards EntityStore>,
         ) = SyncEngine(
@@ -165,6 +194,7 @@ abstract class SyncModule {
                 if (it.entity == Entities.TRIP) {
                     uploads.moveTrip(it.temporary, it.id)
                     receipts.moveTrip(it.temporary, it.id)
+                    visits.moveTrip(it.temporary, it.id)
                 }
             },
         )

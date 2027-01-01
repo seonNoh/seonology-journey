@@ -41,6 +41,9 @@ interface CardInfo {
     val lng: Double?
     val geofenceRadiusM: Int
     val bookingRef: String?
+
+    /** 좌표의 출처. 지오펜스로 등록하기 전에 `PlaceZones.geofenceAllowed`로 확인한다. */
+    val externalProvider: String?
 }
 
 /**
@@ -60,51 +63,141 @@ object ActiveTrip {
     }
 }
 
-/** 지오펜스로 등록할 카드와 반경 */
-data class GeofenceTarget(val cardId: String, val lat: Double, val lng: Double, val radiusM: Int)
+/**
+ * 휴대폰에 등록하는 알림 구역의 종류. [value]는 서버의 `kind`와 같다.
+ * 순서는 여러 곳에 한꺼번에 도착했을 때의 우선순위이다. [onEnter]는 도착했을 때, [onDwell]은 머물렀을 때 알림을 보내는지를 나타낸다.
+ * [slots]의 합은 96개이며, 앱당 상한 100개에서 4개를 비워 둔다.
+ */
+enum class GeofenceKind(val value: String, val slots: Int, val radiusM: Int, val keepDays: Long, val onEnter: Boolean, val onDwell: Boolean) {
+    /** 오늘 일정과 아직 가지 않은 방문 후보. 날짜가 바뀌면 다시 등록하며, 그 확인이 늦어져도 비지 않도록 이틀 동안 둔다. */
+    TODAY("today", 30, 150, 2, onEnter = true, onDwell = false),
+    WISH("wish", 30, 200, 7, onEnter = true, onDwell = false),
+    REVISIT("revisit", 20, 150, 7, onEnter = true, onDwell = true),
+    ROAD_STATION("road_station", 15, 200, 7, onEnter = false, onDwell = true),
+
+    /** 이동 감지. 벗어나면 그 주변의 목록을 새로 받는다. */
+    MOVE("move", 1, 5_000, 7, onEnter = false, onDwell = false),
+    ;
+
+    companion object {
+        fun of(value: String?): GeofenceKind? = entries.find { it.value == value }
+    }
+}
+
+/** 등록할 알림 구역 하나. [refId]는 일정이면 카드의 번호, 나머지는 장소의 번호이다. [dwellMinutes]를 머물면 방문으로 기록하며, null이면 기록하지 않는다. */
+data class GeofenceTarget(
+    val kind: GeofenceKind,
+    val refId: String,
+    val name: String,
+    val lat: Double,
+    val lng: Double,
+    val dwellMinutes: Int? = null,
+    val radiusM: Int = kind.radiusM,
+) {
+    /** 지오펜스의 번호. 수신기가 종류를 알 수 있도록 `종류:번호`로 쓴다. */
+    val requestId: String get() = "${kind.value}:$refId"
+
+    companion object {
+        /** 1.17.0까지는 카드의 번호만 등록했다. 종류가 없으면 null이다. */
+        fun kindOf(requestId: String): GeofenceKind? = GeofenceKind.of(requestId.substringBefore(':', ""))
+    }
+}
+
+/** 일정 카드가 오늘의 현장 안내에 들어가는지. 지오펜스와 「주변」 화면이 함께 쓴다. */
+private class CardScope(days: List<DayInfo>, today: LocalDate) {
+    private val todayDayIds = days.filter { LocalDate.parse(it.travelDate) == today }.map { it.id }.toSet()
+
+    fun isToday(card: CardInfo) = card.dayId != null && card.dayId in todayDayIds
+    fun contains(card: CardInfo) = isToday(card) || CardCategory.of(card.category) == CardCategory.VISIT_CANDIDATE && isOpen(card)
+    fun isOpen(card: CardInfo) = CardStatus.of(card.status).let { it != CardStatus.COMPLETED && it != CardStatus.SKIPPED }
+}
 
 object GeofencePlanner {
-    /** Android GeofencingClient의 앱당 활성 지오펜스 상한 */
-    const val MAX_ACTIVE = 50
-
-    /** 숙소와 예약 매장의 현장 브리핑 반경 */
-    const val BRIEFING_RADIUS_M = 200
+    /** 등록하는 구역의 합계 */
+    val MAX_ACTIVE = GeofenceKind.entries.sumOf { it.slots }
 
     /**
-     * 미방문 방문 후보 카드와 당일 카드 가운데 좌표가 있는 것을 고른다.
-     * 당일 숙소와 예약 번호가 있는 식사·일정 카드는 200m, 나머지는 카드에 정한 반경을 쓴다.
-     * 50개를 넘으면 현재 위치에서 가까운 순으로 자른다.
+     * 아직 끝나지 않은 오늘의 카드와 방문 후보. 좌표는 확인하지 않는다.
+     * 서버가 준 오늘 일정 가운데 휴대폰에서 이미 끝냈거나 다른 날로 옮긴 것을 이 목록으로 거른다.
      */
-    fun plan(cards: List<CardInfo>, days: List<DayInfo>, today: LocalDate, here: Pair<Double, Double>?): List<GeofenceTarget> {
-        val todayDayIds = days.filter { LocalDate.parse(it.travelDate) == today }.map { it.id }.toSet()
-        val targets = cards.mapNotNull { card ->
-            val lat = card.lat ?: return@mapNotNull null
-            val lng = card.lng ?: return@mapNotNull null
-            val category = CardCategory.of(card.category)
-            val status = CardStatus.of(card.status)
-            val isToday = card.dayId != null && card.dayId in todayDayIds
-            val openCandidate = category == CardCategory.VISIT_CANDIDATE && status != CardStatus.COMPLETED && status != CardStatus.SKIPPED
-            if (!isToday && !openCandidate) return@mapNotNull null
-            val booked = !card.bookingRef.isNullOrBlank() && (category == CardCategory.DINING || category == CardCategory.SCHEDULE)
-            val briefing = isToday && (category == CardCategory.LODGING || booked)
-            GeofenceTarget(card.id, lat, lng, if (briefing) BRIEFING_RADIUS_M else card.geofenceRadiusM)
+    fun <C : CardInfo> open(cards: List<C>, days: List<DayInfo>, today: LocalDate): List<C> {
+        val scope = CardScope(days, today)
+        return cards.filter { scope.contains(it) && scope.isOpen(it) }
+    }
+
+    /** 카드에 저장된 좌표를 지오펜스로 등록해도 되는지. Google과 카카오에서 받은 좌표는 등록하지 않는다. */
+    fun usable(card: CardInfo): Boolean = card.lat != null && card.lng != null && PlaceZones.geofenceAllowed(card.externalProvider)
+
+    /** 종류마다 [here]에서 가까운 순으로 정해진 수까지 고른다. 기록 제외 구역 안의 곳은 뺀다. 이동 감지는 알림도 기록도 남기지 않으므로 집에서도 등록한다. */
+    fun select(targets: List<GeofenceTarget>, zones: List<ZoneInfo>, here: Pair<Double, Double>?): List<GeofenceTarget> {
+        val open = targets.distinctBy { it.requestId }
+            .filter { it.kind == GeofenceKind.MOVE || !PlaceZones.isPrivate(zones, it.lat, it.lng) }
+            .groupBy { it.kind }
+        return GeofenceKind.entries.flatMap { kind ->
+            val group = open[kind].orEmpty()
+            val near = if (here == null || group.size <= kind.slots) group else group.sortedBy { distanceM(here.first, here.second, it.lat, it.lng) }
+            near.take(kind.slots)
         }
-        if (here == null || targets.size <= MAX_ACTIVE) return targets.take(MAX_ACTIVE)
-        return targets.sortedBy { distanceM(here.first, here.second, it.lat, it.lng) }.take(MAX_ACTIVE)
     }
 }
 
-/** 서버(context/here)에 닿지 않을 때 휴대폰에 저장된 카드로 반경 안 후보를 고른다. 지오펜스와 같은 대상과 반경을 쓴다. */
+/** 방문으로 기록할 만큼 머물렀는지의 기준. 서버의 `ArrivalDwell`과 같다. */
+object StayRules {
+    /** 일정 카드의 시각 앞뒤로 이 시간 안에 머물러야 그 일정의 방문으로 본다. */
+    private val CARD_MARGIN = Duration.ofMinutes(60)
+
+    fun dwellMinutes(category: PlaceCategory?): Int = when (category) {
+        PlaceCategory.RESTAURANT, PlaceCategory.CAFE, PlaceCategory.BAKERY, PlaceCategory.BAR -> 10
+        PlaceCategory.ROAD_STATION -> 5
+        else -> 15
+    }
+
+    /** 교통 일정은 역이나 공항이므로 방문으로 기록하지 않는다. */
+    fun dwellMinutes(card: CardInfo): Int? = when (CardCategory.of(card.category)) {
+        CardCategory.TRANSIT -> null
+        CardCategory.DINING -> 10
+        else -> 15
+    }
+
+    /** 카드에 시각이 없으면 거짓이다. */
+    fun onSchedule(startAt: String?, endAt: String?, arrived: Instant): Boolean {
+        val start = instant(startAt) ?: return false
+        val end = instant(endAt)?.takeIf { it > start } ?: start
+        return arrived >= start - CARD_MARGIN && arrived <= end + CARD_MARGIN
+    }
+
+    private fun instant(text: String?) = text?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+}
+
+/**
+ * 서버(context/here)에 닿지 않을 때 휴대폰에 저장된 카드로 반경 안 후보를 고른다.
+ * 서버와 같이 카드에 정한 반경을 쓰고, 당일 숙소와 예약 번호가 있는 식사·일정 카드는 200m를 쓴다.
+ * 화면에 보여 줄 뿐 지오펜스로 등록하지 않으므로 Google과 카카오에서 받은 좌표도 쓴다.
+ */
 object NearbyLocal {
+    private const val BRIEFING_RADIUS_M = 200
+    private const val LIMIT = 50
+
     fun <C : CardInfo> within(cards: List<C>, days: List<DayInfo>, today: LocalDate, lat: Double, lng: Double): List<Pair<C, Double>> {
-        val byId = cards.associateBy { it.id }
-        return GeofencePlanner.plan(cards, days, today, lat to lng)
-            .map { it to distanceM(lat, lng, it.lat, it.lng) }
-            .filter { (target, distance) -> distance <= target.radiusM }
+        val scope = CardScope(days, today)
+        return cards.filter(scope::contains)
+            .mapNotNull { card ->
+                val distance = distanceM(lat, lng, card.lat ?: return@mapNotNull null, card.lng ?: return@mapNotNull null)
+                val radius = if (scope.isToday(card) && card.needsBriefing) BRIEFING_RADIUS_M else card.geofenceRadiusM
+                (card to distance).takeIf { distance <= radius }
+            }
             .sortedBy { it.second }
-            .mapNotNull { (target, distance) -> byId[target.cardId]?.let { it to distance } }
+            .take(LIMIT)
     }
 }
+
+/** 도착하면 예약 안내를 먼저 보여 줄 카드. 숙소와, 예약 번호가 있는 식사·일정 */
+val CardInfo.needsBriefing: Boolean
+    get() = when (CardCategory.of(category)) {
+        CardCategory.LODGING -> true
+        CardCategory.DINING, CardCategory.SCHEDULE -> !bookingRef.isNullOrBlank()
+        else -> false
+    }
 
 object DepartureWindow {
     /** 출발 알림을 확인하는 범위. 다음 교통·예약 일정 카드가 시작하기 90분에서 30분 전 */

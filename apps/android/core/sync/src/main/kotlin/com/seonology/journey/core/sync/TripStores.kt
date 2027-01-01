@@ -18,11 +18,12 @@ import com.seonology.journey.core.database.UserSettingsDao
 import com.seonology.journey.core.database.UserSettingsRow
 import com.seonology.journey.core.model.CardCategory
 import com.seonology.journey.core.model.CardStatus
+import com.seonology.journey.core.model.PlaceZones
 import com.seonology.journey.core.model.TripStatus
 import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 
-/** 서버의 동기화 종류 이름(`syncer.go`). 이름이 다르면 받은 자료가 오류 없이 버려진다. */
+/** 서버의 동기화 종류 이름(`syncer.go`)과 순서. 이름이 다르면 받은 자료가 오류 없이 버려진다. */
 object Entities {
     const val TRIP = "trip"
     const val TRIP_DAY = "trip_day"
@@ -32,15 +33,21 @@ object Entities {
     const val MEDIA = "media"
     const val USER_SETTINGS = "user_settings"
     const val NOTIFICATION = "notification"
-    const val TRANSACTION = "transaction"
     const val HOUSEHOLD_SETTINGS = "household_settings"
     const val ACCOUNT = "account"
     const val CATEGORY = "category"
     const val MERCHANT = "merchant"
     const val CATEGORY_RULE = "category_rule"
     const val BUDGET = "budget"
+    const val TRANSACTION = "transaction"
     const val RECEIPT_SCAN = "receipt_scan"
     const val RECEIPT = "receipt"
+    const val PLACE = "place"
+    const val PLACE_PROFILE = "place_profile"
+    const val VISIT = "visit"
+    const val VISIT_DISH = "visit_dish"
+    const val WISH_PLACE = "wish_place"
+    const val PRIVATE_ZONE = "private_zone"
 }
 
 class TripStore @Inject constructor(private val dao: TripDao) : EntityStore {
@@ -96,6 +103,7 @@ class PlanCardStore @Inject constructor(private val dao: PlanCardDao) : EntitySt
             geofenceRadiusM = payload.int("geofence_radius_m") ?: DEFAULT_RADIUS_M,
             bookingRef = payload.text("booking_ref"),
             payload = payload.toString(),
+            externalProvider = PlaceZones.coordinateSource(payload.text("coord_source"), payload.text("external_provider")),
         ),
     )
 }

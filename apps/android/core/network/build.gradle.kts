@@ -46,11 +46,16 @@ val openApiGenerate = tasks.named<GenerateTask>("openApiGenerate") {
             "PresignUploadResponse" to "com.seonology.journey.api.poly.PresignUploadResponse",
             "ContextAlertData" to "com.seonology.journey.api.poly.ContextAlertData",
             "WsEnvelope" to "com.seonology.journey.api.poly.WsEnvelope",
+            // 모르는 코드가 섞인 추천도 읽을 수 있도록 코드를 문자열로 받는다.
+            "RecommendReason" to "com.seonology.journey.api.poly.RecommendReason",
             // 오프라인 계산과 화면이 같은 형식을 쓰도록 `:core:model`의 enum으로 연결한다.
             "TripStatus" to "com.seonology.journey.core.model.TripStatus",
             "CardCategory" to "com.seonology.journey.core.model.CardCategory",
             "CardStatus" to "com.seonology.journey.core.model.CardStatus",
             "TransitMode" to "com.seonology.journey.core.model.TransitMode",
+            "PlaceCategory" to "com.seonology.journey.core.model.PlaceCategory",
+            "VisitState" to "com.seonology.journey.core.model.VisitState",
+            "VisitSource" to "com.seonology.journey.core.model.VisitSource",
             "JsonObject" to "kotlinx.serialization.json.JsonObject",
         ),
     )

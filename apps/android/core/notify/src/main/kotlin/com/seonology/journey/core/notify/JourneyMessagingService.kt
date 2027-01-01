@@ -33,14 +33,13 @@ class PushMessages @Inject constructor(private val signals: SyncSignalHandler, p
     suspend fun received(messageId: String?, data: Map<String, String>, title: String?, body: String?) {
         if (signals.onMessage(data)) return // 변경 신호에는 표시할 내용이 없다
         val shownTitle = title ?: data["title"] ?: return
-        val trip = data[NotificationTarget.EXTRA_TRIP]
         notifier.show(
             JourneyNotification(
-                channel = Channels.PUSH,
+                channel = PushKind.of(data[PushKind.EXTRA])?.channel ?: Channels.PUSH,
                 id = messageId.hashCode(),
                 title = shownTitle,
                 body = body ?: data["body"].orEmpty(),
-                target = trip?.let { NotificationTarget(NotificationTarget.TAB_SCHEDULE, it, data[NotificationTarget.EXTRA_CARD]) },
+                target = NotificationTarget.from(data),
             ),
         )
     }

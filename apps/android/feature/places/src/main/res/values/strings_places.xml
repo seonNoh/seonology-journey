@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 목록 -->
+    <string name="places_title">장소</string>
+    <string name="places_search">이름, 별칭, 메뉴로 찾기</string>
+    <string name="places_search_clear">검색어 지우기</string>
+    <string name="places_search_empty">찾은 장소가 없습니다</string>
+    <string name="places_search_empty_hint">다녀온 곳과 찜한 곳에서만 찾습니다.</string>
+    <string name="places_show_map">지도로 보기</string>
+    <string name="places_show_list">목록으로 보기</string>
+    <string name="places_record">장소 기록</string>
+    <string name="places_nearby">지금 주변</string>
+    <string name="places_weekend">이번 주말</string>
+    <string name="places_revisit">다시 갈 곳</string>
+    <string name="places_areas">내 지도</string>
+    <string name="places_tab_visited">다녀온 곳 %1$d</string>
+    <string name="places_tab_wished">찜한 곳 %1$d</string>
+    <string name="places_empty_visited">아직 다녀온 곳이 없습니다</string>
+    <string name="places_empty_wished">아직 찜한 곳이 없습니다</string>
+    <string name="places_wished">찜한 곳</string>
+    <string name="places_date_pattern">M월 d일 EEEE</string>
+    <string name="places_date_pattern_year">yyyy년 M월 d일</string>
+    <string name="places_time_pattern">M월 d일 HH:mm</string>
+    <string name="places_as_of">%1$s 기준</string>
+    <string name="places_retry">다시 시도</string>
+    <plurals name="places_visits">
+        <item quantity="other">%1$d번</item>
+    </plurals>
+    <plurals name="places_times">
+        <item quantity="other">%1$d번 주문</item>
+    </plurals>
+
+    <!-- 분류 -->
+    <string name="places_category_restaurant">음식점</string>
+    <string name="places_category_cafe">카페</string>
+    <string name="places_category_bakery">빵집</string>
+    <string name="places_category_bar">술집</string>
+    <string name="places_category_grocery">식료품점</string>
+    <string name="places_category_shopping">쇼핑</string>
+    <string name="places_category_onsen">온천</string>
+    <string name="places_category_park">공원</string>
+    <string name="places_category_viewpoint">전망대</string>
+    <string name="places_category_museum">박물관과 미술관</string>
+    <string name="places_category_attraction">관광지</string>
+    <string name="places_category_shrine_temple">신사와 절</string>
+    <string name="places_category_aquarium_zoo">수족관과 동물원</string>
+    <string name="places_category_ski">스키장</string>
+    <string name="places_category_camp">캠핑장</string>
+    <string name="places_category_waterside">물가</string>
+    <string name="places_category_activity">체험</string>
+    <string name="places_category_lodging">숙소</string>
+    <string name="places_category_station">역</string>
+    <string name="places_category_road_station">도로 휴게소</string>
+    <string name="places_category_clinic">병원</string>
+    <string name="places_category_other">기타</string>
+
+    <!-- 상세 -->
+    <string name="places_detail_title">장소 상세</string>
+    <string name="places_loading">장소를 불러오는 중입니다</string>
+    <string name="places_missing">장소를 찾을 수 없습니다</string>
+    <string name="places_missing_offline">이 장소는 인터넷에 연결되면 볼 수 있습니다</string>
+    <string name="places_load_failed">장소를 불러오지 못했습니다</string>
+    <string name="places_online_missing">사진과 거래는 인터넷에 연결되면 나타납니다.</string>
+    <string name="places_online_failed">사진과 거래를 불러오지 못했습니다.</string>
+    <string name="places_wish_add">찜하기</string>
+    <string name="places_wish_remove">찜 해제</string>
+    <string name="places_wished_me">내가 찜함</string>
+    <string name="places_wished_partner">상대가 찜함</string>
+    <string name="places_wished_done">찜했습니다</string>
+    <string name="places_unwished">찜을 해제했습니다</string>
+    <string name="places_directions">길찾기</string>
+    <string name="places_rate">평가</string>
+    <string name="places_dismiss">추천에서 빼기</string>
+    <string name="places_dismissed">14일 동안 추천에서 뺍니다</string>
+    <string name="places_dismiss_failed">추천에서 빼지 못했습니다. 연결을 확인해 주세요</string>
+    <string name="places_photo">사진 %1$d</string>
+    <string name="places_stat_visits">방문</string>
+    <string name="places_stat_last">마지막 방문</string>
+    <string name="places_stat_spent">쓴 돈</string>
+    <string name="places_stat_per_person">1인 금액</string>
+    <string name="places_me">나</string>
+    <string name="places_partner">상대</string>
+    <string name="places_stars">%1$s점</string>
+    <string name="places_again_yes">또 가고 싶음</string>
+    <string name="places_again_maybe">보통</string>
+    <string name="places_again_no">그만</string>
+    <string name="places_not_rated">평가 없음</string>
+    <string name="places_dishes">다시 시킬 메뉴</string>
+    <string name="places_dish_liked">좋음 %1$d명</string>
+    <string name="places_dish_disliked">아쉬움 %1$d명</string>
+    <string name="places_memo">메모</string>
+    <string name="places_memo_edit">별칭과 메모</string>
+    <string name="places_memo_empty">메모가 없습니다</string>
+    <string name="places_memo_shared">두 사람이 함께 봅니다.</string>
+    <string name="places_alias">별칭</string>
+    <string name="places_visit_history">방문 기록</string>
+    <string name="places_visit_none">방문 기록이 없습니다</string>
+    <string name="places_transactions">거래</string>
+    <string name="places_transaction_unnamed">가게 이름 없음</string>
+    <string name="places_info">정보</string>
+    <string name="places_hours">영업시간</string>
+    <string name="places_phone">전화</string>
+    <string name="places_website">홈페이지</string>
+    <string name="places_budget">예산</string>
+    <string name="places_closed_days">쉬는 날</string>
+    <string name="places_open_hotpepper">Hot Pepper에서 보기</string>
+    <string name="places_google_rating">평점</string>
+    <plurals name="places_google_reviews">
+        <item quantity="other">후기 %1$d건</item>
+    </plurals>
+    <string name="places_now">지금</string>
+    <string name="places_open">영업 중</string>
+    <string name="places_closed">영업 종료</string>
+    <string name="places_open_google">Google Maps에서 보기</string>
+    <string name="places_source_overture">© Overture Maps Foundation</string>
+    <string name="places_source_osm">© OpenStreetMap contributors</string>
+    <string name="places_source_tourapi">한국관광공사</string>
+    <string name="places_source_road_station">국토교통성</string>
+    <string name="places_source_hotpepper">Powered by ホットペッパーグルメ Webサービス</string>
+    <string name="places_source_google">Google Maps</string>
+
+    <!-- 충돌과 거절 -->
+    <string name="places_conflict">두 사람이 같은 내용을 다르게 고쳤습니다</string>
+    <string name="places_conflict_mine">내 값</string>
+    <string name="places_conflict_theirs">상대의 값</string>
+    <string name="places_conflict_keep_mine">내 값으로 저장</string>
+    <string name="places_conflict_use_theirs">상대의 값 사용</string>
+    <string name="places_blank">비어 있음</string>
+    <string name="places_rejected">저장하지 못한 변경이 있습니다</string>
+    <string name="places_rejected_discard">변경 버리기</string>
+
+    <!-- 방문 평가 -->
+    <string name="places_rating_title">방문 평가</string>
+    <string name="places_rating_mine">내 평가</string>
+    <string name="places_rating_partner">상대의 평가</string>
+    <string name="places_rating_dishes">먹은 메뉴</string>
+    <string name="places_comment">한마디</string>
+    <string name="places_visit_missing">방문 기록을 찾을 수 없습니다</string>
+    <string name="places_visit_unplaced">장소를 정하지 않은 방문</string>
+    <string name="places_dish_add">메뉴 추가</string>
+    <string name="places_dish_none">적어 둔 메뉴가 없습니다</string>
+    <string name="places_dish_name">메뉴 이름</string>
+    <string name="places_dish_price">가격</string>
+    <string name="places_dish_good">좋음</string>
+    <string name="places_dish_bad">아쉬움</string>
+    <string name="places_dish_delete">%1$s 삭제</string>
+    <string name="places_dish_delete_ask">%1$s 메뉴를 삭제할까요?</string>
+
+    <!-- 내 지도 -->
+    <string name="places_country_jp">일본</string>
+    <string name="places_country_kr">한국</string>
+    <string name="places_prefecture">도도부현</string>
+    <string name="places_areas_map">다녀온 시·군·구를 칠한 지도. 같은 내용이 목록에도 있습니다.</string>
+    <string name="places_areas_fit">전체 보기</string>
+    <string name="places_areas_loading">지도를 불러오는 중입니다</string>
+    <string name="places_areas_offline">이 지역의 지도는 인터넷에 연결되면 받습니다</string>
+    <string name="places_areas_failed">지도를 불러오지 못했습니다</string>
+    <plurals name="places_areas_count">
+        <item quantity="other">다녀온 시·군·구 %1$d곳</item>
+    </plurals>
+    <string name="places_areas_total">시·군·구 %2$,d곳 가운데 %1$,d곳</string>
+    <string name="places_areas_list">다녀온 지역</string>
+    <string name="places_areas_empty">이 지도에는 다녀온 곳이 없습니다</string>
+    <string name="places_areas_not_visited">아직 가지 않은 곳입니다</string>
+    <string name="places_areas_first">첫 방문</string>
+    <string name="places_areas_visited">다녀온 곳</string>
+    <string name="places_areas_wished">찜한 곳</string>
+
+    <!-- 기록 제외 구역 -->
+    <string name="places_zones">기록 제외 구역</string>
+    <string name="places_zones_hint">구역 안의 방문과 위치는 기록하지 않습니다. 지도를 길게 누르거나 현재 위치로 추가하세요. 나만 볼 수 있습니다.</string>
+    <string name="places_zones_empty">추가한 구역이 없습니다</string>
+    <string name="places_zone_current">현재 위치로 추가</string>
+    <string name="places_zone_locating">위치를 확인하는 중입니다</string>
+    <string name="places_zone_location_failed">현재 위치를 확인하지 못했습니다. 지도를 길게 눌러 추가하세요</string>
+    <string name="places_zone_new">구역 추가</string>
+    <string name="places_zone_edit">구역 수정</string>
+    <string name="places_zone_label">이름</string>
+    <string name="places_zone_radius">반경</string>
+    <string name="places_zone_radius_of">반경 %1$dm</string>
+    <string name="places_zone_meters">%1$dm</string>
+    <string name="places_zone_delete">%1$s 구역 삭제</string>
+    <string name="places_zone_delete_ask">%1$s 구역을 삭제할까요?</string>
+    <string name="places_zone_delete_body">이후에는 이 구역 안의 방문도 기록합니다.</string>
+
+    <!-- 번호 순서 -->
+    <string-array name="places_prefectures">
+        <item>홋카이도</item>
+        <item>아오모리현</item>
+        <item>이와테현</item>
+        <item>미야기현</item>
+        <item>아키타현</item>
+        <item>야마가타현</item>
+        <item>후쿠시마현</item>
+        <item>이바라키현</item>
+        <item>도치기현</item>
+        <item>군마현</item>
+        <item>사이타마현</item>
+        <item>지바현</item>
+        <item>도쿄도</item>
+        <item>가나가와현</item>
+        <item>니가타현</item>
+        <item>도야마현</item>
+        <item>이시카와현</item>
+        <item>후쿠이현</item>
+        <item>야마나시현</item>
+        <item>나가노현</item>
+        <item>기후현</item>
+        <item>시즈오카현</item>
+        <item>아이치현</item>
+        <item>미에현</item>
+        <item>시가현</item>
+        <item>교토부</item>
+        <item>오사카부</item>
+        <item>효고현</item>
+        <item>나라현</item>
+        <item>와카야마현</item>
+        <item>돗토리현</item>
+        <item>시마네현</item>
+        <item>오카야마현</item>
+        <item>히로시마현</item>
+        <item>야마구치현</item>
+        <item>도쿠시마현</item>
+        <item>가가와현</item>
+        <item>에히메현</item>
+        <item>고치현</item>
+        <item>후쿠오카현</item>
+        <item>사가현</item>
+        <item>나가사키현</item>
+        <item>구마모토현</item>
+        <item>오이타현</item>
+        <item>미야자키현</item>
+        <item>가고시마현</item>
+        <item>오키나와현</item>
+    </string-array>
+
+    <!-- AreaNames.KR_REGIONS의 순서 -->
+    <string-array name="places_kr_regions">
+        <item>서울특별시</item>
+        <item>부산광역시</item>
+        <item>대구광역시</item>
+        <item>인천광역시</item>
+        <item>대전광역시</item>
+        <item>울산광역시</item>
+        <item>세종특별자치시</item>
+        <item>경기도</item>
+        <item>강원특별자치도</item>
+        <item>충청북도</item>
+        <item>충청남도</item>
+        <item>전북특별자치도</item>
+        <item>전남광주통합특별시</item>
+        <item>경상북도</item>
+        <item>경상남도</item>
+        <item>제주특별자치도</item>
+    </string-array>
+</resources>

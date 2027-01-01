@@ -54,6 +54,7 @@ data class PlanCardRow(
     override val geofenceRadiusM: Int,
     override val bookingRef: String?,
     val payload: String,
+    override val externalProvider: String? = null, // 좌표의 출처. `PlaceZones.coordinateSource`의 값
 ) : CardInfo
 
 @Entity(tableName = "checklist", indices = [Index("tripId", "groupName", "sortOrder")])

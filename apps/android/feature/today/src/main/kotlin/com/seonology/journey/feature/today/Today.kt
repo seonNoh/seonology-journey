@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +37,7 @@ import com.seonology.journey.core.designsystem.EmptyState
 import com.seonology.journey.core.designsystem.JourneyButton
 import com.seonology.journey.core.designsystem.JourneyCard
 import com.seonology.journey.core.designsystem.JourneyIcon
+import com.seonology.journey.core.designsystem.JourneyIconButton
 import com.seonology.journey.core.designsystem.JourneyIcons
 import com.seonology.journey.core.designsystem.JourneySpace
 import com.seonology.journey.core.designsystem.JourneyTheme
@@ -84,7 +86,7 @@ data class TodayState(
     val reauth: Boolean = false,
     val waiting: Int = 0,
     val problems: Int = 0,
-    /** 확인할 지출. 없으면 카드를 보여 주지 않는다. */
+    /** 확인할 항목. 없으면 카드를 보여 주지 않는다. */
     val review: ReviewCounts = ReviewCounts(),
 )
 
@@ -143,6 +145,7 @@ class TodayViewModel @Inject constructor(
  * @param onLogin 「다시 로그인」. `:app`이 로그인 화면을 연다.
  * @param onOpenTrips 여행 목록
  * @param onOpenReview 확인함. `:app`이 `ReviewKey`를 연다.
+ * @param onOpenSettings 설정. 600dp 미만의 아래 막대에는 설정이 없어 머리글의 프로필로 연다.
  */
 @Composable
 fun TodayRoute(
@@ -151,10 +154,16 @@ fun TodayRoute(
     onOpenTrips: () -> Unit = {},
     onLogin: () -> Unit = {},
     onOpenReview: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    state?.let { TodayScreen(it, onOpenTrip = onOpenTrip, onOpenCard = onOpenCard, onOpenTrips = onOpenTrips, onLogin = onLogin, onOpenReview = onOpenReview) }
+    state?.let {
+        TodayScreen(
+            it, onOpenTrip = onOpenTrip, onOpenCard = onOpenCard, onOpenTrips = onOpenTrips, onLogin = onLogin, onOpenReview = onOpenReview,
+            onOpenSettings = onOpenSettings,
+        )
+    }
 }
 
 /** 다음 일정, 다가오는 여행, 출발까지 남은 날. 넓은 화면에서는 일정과 여행을 나란히 둔다. */
@@ -167,13 +176,14 @@ fun TodayScreen(
     onOpenTrips: () -> Unit = {},
     onLogin: () -> Unit = {},
     onOpenReview: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val wide = currentWindowAdaptiveInfoV2().windowSizeClass.isWidthAtLeastBreakpoint(600)
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(JourneySpace.page).padding(bottom = LocalFloatingSpace.current),
         verticalArrangement = Arrangement.spacedBy(JourneySpace.section),
     ) {
-        TodayHeader(state)
+        TodayHeader(state, onOpenSettings.takeIf { !wide })
         if (!state.online) OfflineBanner(waiting = state.waiting)
         if (state.reauth) ReauthCard(onLogin)
         if (wide) {
@@ -194,14 +204,21 @@ fun TodayScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TodayHeader(state: TodayState) {
+private fun TodayHeader(state: TodayState, onOpenSettings: (() -> Unit)?) {
     val c = JourneyTheme.colors
     val locale = LocalConfiguration.current.locales[0]
     val sameYear = state.date.year == LocalDate.now().year
     val pattern = stringResource(if (sameYear) R.string.today_date_pattern else R.string.today_date_pattern_year)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(state.date.format(DateTimeFormatter.ofPattern(pattern, locale)), color = c.textSub, style = JourneyType.sub)
-        Text(stringResource(Design.string.nav_today), Modifier.semantics { heading() }, color = c.text, style = JourneyType.titleLg)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(state.date.format(DateTimeFormatter.ofPattern(pattern, locale)), color = c.textSub, style = JourneyType.sub)
+                Text(stringResource(Design.string.nav_today), Modifier.semantics { heading() }, color = c.text, style = JourneyType.titleLg)
+            }
+            if (onOpenSettings != null) {
+                JourneyIconButton(JourneyIcons.User, stringResource(Design.string.nav_settings), onOpenSettings, Modifier.testTag("today-settings"))
+            }
+        }
         // 인터넷이 없을 때의 대기 건수는 바로 아래의 안내에 나온다.
         val waiting = if (state.online) state.waiting else 0
         if (waiting > 0 || state.problems > 0) {
@@ -257,7 +274,7 @@ private fun dayLabel(plan: NextPlan): String = when (plan.inDays) {
     }
 }
 
-/** 확인할 지출의 건수. 누르면 확인함을 연다. */
+/** 확인할 항목의 건수. 누르면 확인함을 연다. */
 @Composable
 private fun ReviewCountCard(review: ReviewCounts, onClick: () -> Unit) {
     val c = JourneyTheme.colors
@@ -271,6 +288,8 @@ private fun ReviewCountCard(review: ReviewCounts, onClick: () -> Unit) {
             listOfNotNull(
                 if (review.receipts > 0) stringResource(R.string.today_review_receipts, review.receipts) else null,
                 if (review.transactions > 0) stringResource(R.string.today_review_transactions, review.transactions) else null,
+                if (review.visits > 0) stringResource(R.string.today_review_visits, review.visits) else null,
+                if (review.cards > 0) stringResource(R.string.today_review_cards, review.cards) else null,
                 if (review.failed > 0) stringResource(R.string.today_review_failed, review.failed) else null,
             ).joinToString(" · "),
             color = c.textSub,

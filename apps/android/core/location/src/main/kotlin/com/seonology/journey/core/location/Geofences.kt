@@ -7,6 +7,7 @@ import android.content.Intent
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
+import com.seonology.journey.core.model.GeofenceKind
 import com.seonology.journey.core.model.GeofenceTarget
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.TimeUnit
@@ -34,17 +35,8 @@ class PlayGeofenceRegistrar @Inject constructor(@ApplicationContext private val 
         clear()
         if (targets.isEmpty()) return true
         val request = GeofencingRequest.Builder()
-            .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER)
-            .addGeofences(
-                targets.map {
-                    Geofence.Builder()
-                        .setRequestId(it.cardId)
-                        .setCircularRegion(it.lat, it.lng, it.radiusM.toFloat())
-                        .setExpirationDuration(EXPIRES_MS)
-                        .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER)
-                        .build()
-                },
-            )
+            .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER or GeofencingRequest.INITIAL_TRIGGER_DWELL)
+            .addGeofences(targets.map(::geofence))
             .build()
         return attempt {
             client.addGeofences(request, receiver).await()
@@ -55,9 +47,20 @@ class PlayGeofenceRegistrar @Inject constructor(@ApplicationContext private val 
     override suspend fun clear() {
         attempt { client.removeGeofences(receiver).await() }
     }
+}
 
-    private companion object {
-        /** 날짜가 바뀌면 다시 등록한다. 그 확인이 늦어져도 비지 않도록 하루보다 길게 둔다. */
-        val EXPIRES_MS = TimeUnit.DAYS.toMillis(2)
-    }
+/** 머무름을 감지하려면 머물 시간을 함께 정해야 한다. 이동 감지는 벗어날 때만 알린다. */
+internal fun geofence(target: GeofenceTarget): Geofence = Geofence.Builder()
+    .setRequestId(target.requestId)
+    .setCircularRegion(target.lat, target.lng, target.radiusM.toFloat())
+    .setExpirationDuration(TimeUnit.DAYS.toMillis(target.kind.keepDays))
+    .setTransitionTypes(transitions(target))
+    .apply { target.dwellMinutes?.let { setLoiteringDelay(TimeUnit.MINUTES.toMillis(it.toLong()).toInt()) } }
+    .build()
+
+internal fun transitions(target: GeofenceTarget): Int {
+    if (target.kind == GeofenceKind.MOVE) return Geofence.GEOFENCE_TRANSITION_EXIT
+    val enter = if (target.kind.onEnter) Geofence.GEOFENCE_TRANSITION_ENTER else 0
+    val dwell = if (target.dwellMinutes != null) Geofence.GEOFENCE_TRANSITION_DWELL else 0
+    return enter or dwell
 }

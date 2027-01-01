@@ -63,9 +63,11 @@ class LedgerSyncTest {
             UserSettingsStore(db.userSettings()), NotificationStore(db.notifications()), HouseholdSettingsStore(db.householdSettings()),
             LedgerAccountStore(db.accounts()), CategoryStore(db.categories()), MerchantStore(db.merchants()), CategoryRuleStore(db.categoryRules()),
             BudgetStore(db.budgets()), ReceiptScanStore(db.receiptScans()), ReceiptStore(db.receipts()),
+            PlaceStore(db.places()), PlaceProfileStore(db.placeProfiles()), VisitStore(db.visits(), db.places(), db.userSettings()),
+            VisitDishStore(db.visitDishes(), db.userSettings()), WishPlaceStore(db.wishPlaces(), db.userSettings()), PrivateZoneStore(db.privateZones()),
         )
         engine = SyncModule.engine(
-            Transactor { block -> db.withWriteTransaction { block() } }, db.outbox(), db.sync(), db.uploads(), db.receiptUploads(),
+            Transactor { block -> db.withWriteTransaction { block() } }, db.outbox(), db.sync(), db.uploads(), db.receiptUploads(), db.visitBatches(),
             SyncModule.api(client, base, stores), stores,
         )
     }
@@ -331,15 +333,20 @@ class LedgerSyncTest {
     }
 
     @Test
-    fun `저장소 17종의 이름이 openapi와 같고 모두 Hilt에 등록되어 있다`() {
+    fun `저장소 23종의 이름이 openapi와 같고 순서가 서버와 같으며 모두 Hilt에 등록되어 있다`() {
         val names = stores.map { it.entity }
-        assertEquals(17, names.toSet().size)
+        assertEquals(23, names.toSet().size)
         assertEquals(emptyList<String>(), names - SyncEntity.entries.map { it.value }.toSet())
         val constants = Entities::class.java.declaredFields.filter { it.type == String::class.java }.map { it.get(null) as String }
         assertEquals(constants.toSet(), names.toSet())
+        // `syncer.go`의 `entities`. 서버는 처음 받기를 이 순서로 보내고 새 종류는 끝에만 추가한다.
         assertEquals(
-            listOf("household_settings", "account", "category", "merchant", "category_rule", "budget", "receipt_scan", "receipt"),
-            constants.takeLast(8),
+            listOf(
+                "trip", "trip_day", "plan_card", "checklist", "checklist_template", "media", "user_settings", "notification",
+                "household_settings", "account", "category", "merchant", "category_rule", "budget", "transaction", "receipt_scan", "receipt",
+                "place", "place_profile", "visit", "visit_dish", "wish_place", "private_zone",
+            ),
+            constants,
         )
         val bound = SyncModule::class.java.declaredMethods.filter { it.returnType == EntityStore::class.java }.map { it.parameterTypes.single() }
         assertEquals(stores.map { it.javaClass }.toSet(), bound.toSet())

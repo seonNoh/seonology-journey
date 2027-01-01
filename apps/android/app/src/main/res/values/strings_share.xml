@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_kind_place">장소</string>
+    <string name="share_place_notice">저장을 누르면 장소를 찾습니다. 사진은 올리지 않습니다.</string>
+</resources>

@@ -48,7 +48,7 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
-        <!-- 다른 앱에서 공유한 사진, 동영상, PDF를 영수증과 여행 사진으로 나눠 저장한다. 복사하는 동안 화면을 돌려도 처음부터 다시 하지 않는다. -->
+        <!-- 다른 앱에서 공유한 사진, 동영상, PDF를 영수증과 여행 사진으로 나눠 저장하고, 지도 앱이 공유한 글에서 장소를 찾는다. 복사하는 동안 화면을 돌려도 처음부터 다시 하지 않는다. -->
         <activity
             android:name=".ShareReceiverActivity"
             android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
@@ -61,6 +61,7 @@
                 <data android:mimeType="image/*" />
                 <data android:mimeType="video/*" />
                 <data android:mimeType="application/pdf" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />

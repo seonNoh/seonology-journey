@@ -183,4 +183,26 @@ class ReviewModelTest {
         assertNull(subjectOf(null))
         assertNotNull(ReviewModel.decode(fixtures.receipt()))
     }
+
+    @Test
+    fun `방문은 저장할 수 있는 후보만 세 곳까지 보여 주고 첫 후보를 고른다`() {
+        val entry = ReviewModel.entries(ReviewSource(visits = listOf(fixtures.visitRow()))).single()
+        assertEquals(listOf(fixtures.PLACE, fixtures.OTHER_PLACE), entry.visit?.places?.map { it.id }) // Google에만 있는 곳은 뺀다
+        assertEquals("12:30" to "2027-01-05", entry.visit?.time to entry.date)
+        assertEquals(fixtures.PLACE, entry.place(ReviewChoice())?.id)
+        assertNull(entry.title)
+        val known = ReviewModel.entries(ReviewSource(visits = listOf(fixtures.visitRow(fixtures.visit(placeId = "known", placeName = "단골집"), "known", "단골집")))).single()
+        assertEquals("known", known.place(ReviewChoice())?.id)
+        assertEquals(3, known.visit?.places?.size)
+        val empty = ReviewModel.entries(ReviewSource(visits = listOf(fixtures.visitRow(fixtures.visit(candidates = false))))).single()
+        assertNull(empty.place(ReviewChoice()))
+    }
+
+    @Test
+    fun `장소를 못 찾은 일정은 현지 날짜로 보여 주고 장소를 정하면 뺀다`() {
+        val entry = ReviewModel.entries(ReviewSource(cards = listOf(fixtures.cardPlace()))).single()
+        assertEquals(listOf(ReviewType.CARD_PLACE, "바닷가 점심", "2027-01-11", "trip"), listOf(entry.type, entry.title, entry.date, entry.tripId))
+        assertFalse(entry.canConfirm)
+        assertTrue(ReviewModel.entries(ReviewSource(cards = listOf(fixtures.cardPlace(lat = 30.0)))).isEmpty())
+    }
 }

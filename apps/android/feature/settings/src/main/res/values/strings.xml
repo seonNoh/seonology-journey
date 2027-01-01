@@ -57,6 +57,12 @@
     <string name="permission_continue">계속</string>
     <string name="permission_granted">허용됨</string>
 
+    <string name="settings_places">장소</string>
+    <string name="settings_zones">기록 제외 구역</string>
+    <string name="settings_zones_hint">집과 직장처럼 방문과 위치를 남기지 않을 곳을 정합니다</string>
+    <string name="settings_history">지난 기록 가져오기</string>
+    <string name="settings_history_hint">휴대폰의 사진에서 다녀온 곳을 찾습니다. 사진은 보내지 않습니다.</string>
+
     <string name="trip_title">대상 여행</string>
     <string name="trip_hint">캘린더 동기화와 실패한 작업에 적용됩니다</string>
     <string name="trip_change">변경</string>
@@ -128,6 +134,7 @@
     <string name="signout_unsent_changes">변경 %1$d건</string>
     <string name="signout_unsent_uploads">사진과 동영상 %1$d개</string>
     <string name="signout_unsent_receipts">영수증 %1$d장</string>
+    <string name="signout_unsent_visits">지난 방문 %1$d건</string>
     <string name="signout_unsent_message">버리고 로그아웃하면 이 내용은 되돌릴 수 없습니다.</string>
     <string name="signout_blocked">이 가운데 %1$d건은 확인이 필요해 보낼 수 없습니다.</string>
     <string name="signout_offline">서버에 연결하지 못해 보내지 못했습니다.</string>

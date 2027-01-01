@@ -26,16 +26,37 @@ object Channels {
 
     /** 가계부: 예산, 정기 지출, 카드 대금 */
     const val LEDGER = "ledger"
+
+    /** 추천과 요약: 주말 추천 */
+    const val DIGEST = "digest"
     const val UPLOAD = "upload"
     const val SHARING = "sharing"
 }
 
-/** 알림을 눌렀을 때 열 화면. 푸시의 `tripId`, `cardId`와 이름이 같아, 시스템이 표시한 푸시를 눌렀을 때도 같은 이름으로 읽는다. */
-data class NotificationTarget(val tab: String, val tripId: String? = null, val cardId: String? = null) {
+/** 서버가 보내는 푸시의 종류(`data.kind`)와, 그 알림의 채널과 열 화면. 여기에 없는 종류는 여정 소식으로 다룬다. */
+enum class PushKind(val value: String, val channel: String, val tab: String) {
+    /** 목요일 저녁의 주말 추천 */
+    WEEKEND("weekend", Channels.DIGEST, NotificationTarget.TAB_WEEKEND),
+
+    /** 확인할 방문이 있음 */
+    VISIT_REVIEW("visit_review", Channels.REVIEW, NotificationTarget.TAB_REVIEW),
+    ;
+
+    companion object {
+        const val EXTRA = "kind"
+        fun of(value: String?): PushKind? = entries.find { it.value == value }
+    }
+}
+
+/**
+ * 알림을 눌렀을 때 열 화면. 푸시의 `tripId`, `cardId`, `placeId`, `kind`와 이름이 같아, 시스템이 표시한 푸시를 눌렀을 때도 같은 이름으로 읽는다.
+ */
+data class NotificationTarget(val tab: String, val tripId: String? = null, val cardId: String? = null, val placeId: String? = null) {
     companion object {
         const val EXTRA_TAB = "tab"
         const val EXTRA_TRIP = "tripId"
         const val EXTRA_CARD = "cardId"
+        const val EXTRA_PLACE = "placeId"
 
         const val TAB_NEARBY = "nearby"
         const val TAB_SCHEDULE = "schedule"
@@ -44,12 +65,30 @@ data class NotificationTarget(val tab: String, val tripId: String? = null, val c
         const val TAB_REVIEW = "review"
         const val TAB_LEDGER = "ledger"
 
+        /** 장소. [placeId]가 있으면 그 장소의 상세를 연다. */
+        const val TAB_PLACES = "places"
+
+        /** 장소의 이번 주말 */
+        const val TAB_WEEKEND = "weekend"
+
         /** 앱을 연 Intent에서 읽는다. 알림으로 열지 않았으면 null이다. */
         fun from(intent: Intent?): NotificationTarget? {
-            val trip = intent?.getStringExtra(EXTRA_TRIP)
-            val tab = intent?.getStringExtra(EXTRA_TAB) ?: if (trip != null) TAB_SCHEDULE else return null
-            return NotificationTarget(tab, trip, intent.getStringExtra(EXTRA_CARD))
+            if (intent == null) return null
+            val trip = intent.getStringExtra(EXTRA_TRIP)
+            val place = intent.getStringExtra(EXTRA_PLACE)
+            val tab = intent.getStringExtra(EXTRA_TAB) ?: tab(intent.getStringExtra(PushKind.EXTRA), trip, place) ?: return null
+            return NotificationTarget(tab, trip, intent.getStringExtra(EXTRA_CARD), place)
         }
+
+        /** 푸시로 받은 값에서 읽는다. 열 화면을 알 수 없으면 null이다. */
+        fun from(data: Map<String, String>): NotificationTarget? {
+            val trip = data[EXTRA_TRIP]
+            val place = data[EXTRA_PLACE]
+            return tab(data[PushKind.EXTRA], trip, place)?.let { NotificationTarget(it, trip, data[EXTRA_CARD], place) }
+        }
+
+        private fun tab(kind: String?, trip: String?, place: String?): String? =
+            PushKind.of(kind)?.tab ?: if (trip != null) TAB_SCHEDULE else if (place != null) TAB_PLACES else null
     }
 }
 
@@ -79,6 +118,7 @@ class Notifier @Inject constructor(@ApplicationContext private val context: Cont
             Triple(Channels.PUSH, R.string.channel_push, NotificationManager.IMPORTANCE_DEFAULT),
             Triple(Channels.REVIEW, R.string.channel_review, NotificationManager.IMPORTANCE_DEFAULT),
             Triple(Channels.LEDGER, R.string.channel_ledger, NotificationManager.IMPORTANCE_DEFAULT),
+            Triple(Channels.DIGEST, R.string.channel_digest, NotificationManager.IMPORTANCE_DEFAULT),
             Triple(Channels.UPLOAD, R.string.channel_upload, NotificationManager.IMPORTANCE_LOW),
             Triple(Channels.SHARING, R.string.channel_sharing, NotificationManager.IMPORTANCE_LOW),
         )
@@ -96,6 +136,7 @@ class Notifier @Inject constructor(@ApplicationContext private val context: Cont
             intent.putExtra(NotificationTarget.EXTRA_TAB, target.tab)
             target.tripId?.let { intent.putExtra(NotificationTarget.EXTRA_TRIP, it) }
             target.cardId?.let { intent.putExtra(NotificationTarget.EXTRA_CARD, it) }
+            target.placeId?.let { intent.putExtra(NotificationTarget.EXTRA_PLACE, it) }
         }
         // 붙인 값은 PendingIntent를 구별하지 않으므로 요청 번호로 나눈다.
         return PendingIntent.getActivity(context, target?.hashCode() ?: 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

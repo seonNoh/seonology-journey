@@ -60,6 +60,7 @@ data class FrameSpace(val bottom: Dp, val floating: Boolean)
 
 /**
  * 메뉴와 기록 버튼. 600dp 미만은 아래에 떠 있는 막대, 그 이상은 왼쪽 메뉴이고 840dp부터 이름을 함께 쓴다.
+ * 아래 막대에는 다섯 칸만 들어가므로 설정을 빼고, 설정을 보는 동안에는 그 화면을 여는 오늘을 고른 것으로 표시한다. [hidden]의 메뉴는 숨긴다.
  * [fullScreen]이면(촬영) 둘 다 숨긴다. 기록 버튼을 길게 누르면 [onLongCapture]를 바로 실행한다.
  */
 @Composable
@@ -70,6 +71,7 @@ fun AppFrame(
     modifier: Modifier = Modifier,
     onLongCapture: (() -> Unit)? = null,
     fullScreen: Boolean = false,
+    hidden: Set<AppTab> = emptySet(),
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     content: @Composable (FrameSpace) -> Unit,
 ) {
@@ -77,7 +79,7 @@ fun AppFrame(
     val rail = window.isWidthAtLeastBreakpoint(600)
     val density = LocalDensity.current
     val typing = WindowInsets.ime.getBottom(density) > 0
-    val items = AppTab.entries.map { JourneyNavItem(it.name, stringResource(it.label), it.icon) }
+    val items = AppTab.entries.filter { it !in hidden && (rail || it != AppTab.SETTINGS) }.map { JourneyNavItem(it.name, stringResource(it.label), it.icon) }
     fun select(item: JourneyNavItem) = onSelect(AppTab.valueOf(item.key))
     val capture = @Composable { place: Modifier ->
         CaptureFab(actions, place, onLongClickLabel = stringResource(R.string.capture_receipt).takeIf { onLongCapture != null }, onLongClick = onLongCapture)
@@ -110,7 +112,7 @@ fun AppFrame(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     capture(Modifier.align(Alignment.End))
-                    MenuText { JourneyNavBar(items, selected.name, ::select) }
+                    MenuText { JourneyNavBar(items, (if (selected == AppTab.SETTINGS) AppTab.TODAY else selected).name, ::select) }
                 }
             }
             JourneySnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = space.bottom))

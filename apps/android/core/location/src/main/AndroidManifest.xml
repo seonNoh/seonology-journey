@@ -7,18 +7,27 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Play 서비스의 자료 삭제 방송을 받으려면 그 패키지가 보여야 한다. -->
+    <queries>
+        <package android:name="com.google.android.gms" />
+    </queries>
+
     <application>
         <receiver
             android:name=".GeofenceReceiver"
             android:exported="false" />
 
-        <!-- 휴대폰을 다시 켜거나 앱을 업데이트하면 등록한 지오펜스가 사라진다. -->
+        <!-- 휴대폰을 다시 켜거나 앱을 업데이트하거나 Play 서비스의 자료를 지우면 등록한 지오펜스가 사라진다. -->
         <receiver
             android:name=".GeofenceBootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_DATA_CLEARED" />
+                <data android:scheme="package" />
             </intent-filter>
         </receiver>
 

@@ -8,6 +8,7 @@ android { namespace = "com.seonology.journey.core.location" }
 
 dependencies {
     api(project(":core:notify"))
+    implementation(project(":core:designsystem")) // 금액 표시
     implementation(libs.core.ktx)
     implementation(libs.play.location)
     implementation(libs.work.runtime)

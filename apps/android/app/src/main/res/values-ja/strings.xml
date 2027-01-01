@@ -10,6 +10,7 @@
 
     <string name="capture_receipt">レシートを撮る</string>
     <string name="capture_expense">支出を入力</string>
+    <string name="capture_place">場所を記録</string>
     <string name="shortcut_nearby">周辺</string>
     <string name="shortcut_today">今日の予定</string>
 

@@ -1,14 +1,24 @@
 package com.seonology.journey.feature.today.review
 
+import com.seonology.journey.api.model.CountryCode
+import com.seonology.journey.api.model.PlaceCandidate
 import com.seonology.journey.api.model.Receipt
 import com.seonology.journey.api.model.ReceiptCheck
+import com.seonology.journey.api.model.ReviewItem
+import com.seonology.journey.api.model.SavedPlace
+import com.seonology.journey.api.model.Visit
 import com.seonology.journey.core.database.CategoryRow
 import com.seonology.journey.core.database.MerchantRow
+import com.seonology.journey.core.database.PlanCardRow
 import com.seonology.journey.core.database.ReceiptRow
 import com.seonology.journey.core.database.ReceiptScanRow
 import com.seonology.journey.core.database.ReceiptUploadPageRow
 import com.seonology.journey.core.database.TransactionRow
+import com.seonology.journey.core.database.VisitRow
 import com.seonology.journey.core.model.Money
+import com.seonology.journey.core.model.PlaceCategory
+import com.seonology.journey.core.model.TimeText
+import com.seonology.journey.core.model.VisitSource
 import com.seonology.journey.core.network.ApiJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -20,11 +30,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.util.Base64
 import kotlin.math.abs
 
-/** 확인함의 종류. 결제 알림(`capture`)과 방문(`visit`)은 뒤 단계에서 추가한다. */
-enum class ReviewType { RECEIPT, FAILED, TRANSACTION }
+/** 확인함의 종류. [CARD_PLACE]는 장소를 확실하게 찾지 못한 일정 카드이다. 결제 알림(`capture`)은 뒤 단계에서 추가한다. */
+enum class ReviewType { RECEIPT, FAILED, TRANSACTION, VISIT, CARD_PLACE }
 
 /** 읽기 어려웠거나 계산이 맞지 않아 사람이 볼 칸 */
 enum class Suspect { MERCHANT, DATE, CURRENCY, TOTAL, ITEMS, TAX, PAYMENT }
@@ -35,6 +46,20 @@ data class ReviewImage(val data: Any, val cacheKey: String)
 /** 같은 결제로 보이는 거래. 연결하지 않고 확정하면 거래가 둘이 된다. */
 data class ReviewMatch(val transactionId: String, val merchant: String?, val date: String)
 
+/** 방문한 곳의 후보 */
+data class ReviewPlace(
+    val id: String,
+    val name: String,
+    val nameKo: String? = null,
+    val nameJa: String? = null,
+    val address: String? = null,
+    /** 휴대폰에 없는 장소의 행. 확정할 때 함께 저장하지 않으면 동기화될 때까지 방문에 이전 이름이 남는다. */
+    val row: JsonObject? = null,
+)
+
+/** 확인할 방문. [time]은 방문한 곳의 시각이다. */
+data class ReviewVisit(val time: String?, val source: VisitSource?, val placeId: String?, val places: List<ReviewPlace>)
+
 data class ReviewEntry(
     val type: ReviewType,
     val id: String,
@@ -42,6 +67,7 @@ data class ReviewEntry(
     val createdAt: Long,
     val title: String? = null,
     val titleKo: String? = null,
+    val titleJa: String? = null,
     val amount: Money? = null,
     /** 외화 거래의 엔 금액 */
     val jpy: Money? = null,
@@ -68,18 +94,22 @@ data class ReviewEntry(
     val partner: String? = null,
     /** 상대가 나에게 물어본 거래 */
     val askedMe: Boolean = false,
+    val visit: ReviewVisit? = null,
 ) {
     val key: String = "${type.name}:$id"
 
-    /** 합계나 통화를 읽지 못한 영수증은 고친 뒤에 확정한다. */
-    val canConfirm: Boolean get() = type == ReviewType.TRANSACTION || type == ReviewType.RECEIPT && amount != null
+    /** 합계나 통화를 읽지 못한 영수증은 고친 뒤에 확정한다. 방문은 장소까지 골라야 한다([place]). */
+    val canConfirm: Boolean get() = type == ReviewType.TRANSACTION || type == ReviewType.RECEIPT && amount != null || type == ReviewType.VISIT
+
+    /** 확정할 방문의 장소. 고르지 않았으면 첫 후보이고, 후보가 없으면 null이다. */
+    fun place(choice: ReviewChoice): ReviewPlace? = choice.place ?: visit?.places?.firstOrNull()
 
     /** 분류를 고르지 않았을 때 저장될 분류 */
     val defaultCategory: String? get() = categories.firstOrNull().takeIf { ownCategories > 0 && !splitByItem }
 }
 
-/** 카드에서 고른 값. [categoryId]가 없으면 제안한 분류를 쓴다. */
-data class ReviewChoice(val categoryId: String? = null, val link: Boolean = true)
+/** 카드에서 고른 값. [categoryId]가 없으면 제안한 분류를, [place]가 없으면 방문의 첫 후보를 쓴다. */
+data class ReviewChoice(val categoryId: String? = null, val link: Boolean = true, val place: ReviewPlace? = null)
 
 /** 확인함을 만드는 데 쓰는 휴대폰의 자료 */
 class ReviewSource(
@@ -96,7 +126,14 @@ class ReviewSource(
     val files: Map<String, List<ReceiptUploadPageRow>> = emptyMap(),
     /** `/review`가 알려 준 인식 실패와 사진 주소. 인터넷이 없으면 비어 있다. */
     val failures: Map<String, String?> = emptyMap(),
+    /** 확인 전(`suggested`)인 방문 */
+    val visits: List<VisitRow> = emptyList(),
+    /** `/review`가 알려 준 일정 카드와 휴대폰에 저장된 그 카드. 인터넷이 없으면 비어 있다. */
+    val cards: List<ReviewCardPlace> = emptyList(),
 )
+
+/** 장소를 확실하게 찾지 못한 일정 카드. 이 종류는 휴대폰의 자료로 구분할 수 없어 `/review?kind=card_place`로 받는다. */
+data class ReviewCardPlace(val item: ReviewItem, val card: PlanCardRow)
 
 object ReviewModel {
     const val CANDIDATES = 3
@@ -113,7 +150,9 @@ object ReviewModel {
             transaction(row, if (row.type == "income") income else expense, merchants, source)
         }
         val failed = source.scans.filter { it.state == "failed" || it.id in source.failures }.map { failure(it, source) }
-        return (receipts + transactions + failed).sortedWith(compareBy({ it.createdAt }, { it.id }))
+        val visits = source.visits.map(::visit)
+        val cards = source.cards.filter { it.card.lat == null }.map(::cardPlace) // 그사이에 장소를 정한 카드는 뺀다
+        return (receipts + transactions + failed + visits + cards).sortedWith(compareBy({ it.createdAt }, { it.id }))
     }
 
     private fun receipt(row: ReceiptRow, usable: Set<String>, frequent: List<String>): ReviewEntry {
@@ -200,6 +239,54 @@ object ReviewModel {
             tripId = row.tripId,
         )
     }
+
+    /** 이미 정해진 장소가 있으면 첫 후보로 둔다. Google에만 있는 후보는 저장할 수 없으므로 뺀다. */
+    private fun visit(row: VisitRow): ReviewEntry {
+        val visit = runCatching { ApiJson.decodeFromString(Visit.serializer(), row.payload) }.getOrNull()
+        val known = row.placeId?.takeIf { row.placeName.isNotBlank() }?.let { ReviewPlace(it, row.placeName) }
+        val candidates = visit?.candidates.orEmpty().mapNotNull { place(it, row.areaCode) }
+        val places = (listOfNotNull(known) + candidates).distinctBy { it.id }.take(CANDIDATES)
+        return ReviewEntry(
+            type = ReviewType.VISIT,
+            id = row.id,
+            version = visit?.version ?: 0,
+            createdAt = row.arrivedAtMs,
+            title = row.placeName.ifBlank { null },
+            date = row.visitedOn,
+            tripId = row.tripId,
+            visit = ReviewVisit(visit?.let { TimeText.hourMinute(it.arrivedAt, it.timezone) }, VisitSource.of(row.source), row.placeId, places),
+        )
+    }
+
+    /** 장소 자료에 있는 후보. [areaCode]는 방문한 시·군·구이며 나라를 정하는 데 쓴다. */
+    fun place(candidate: PlaceCandidate, areaCode: String? = null): ReviewPlace? {
+        val id = candidate.catalogId ?: return null
+        val country = when {
+            areaCode == null -> CountryCode.OTHER
+            areaCode.startsWith("KR-") -> CountryCode.KR
+            else -> CountryCode.JP
+        }
+        // 버전이 0이므로 서버가 보낸 장소로 바뀐다. 후보에는 자료의 출처가 없어 `source`는 자리를 채우는 값이다.
+        val row = candidate.geom?.let { geom ->
+            SavedPlace(
+                id = id, source = SavedPlace.Source.OVERTURE, name = candidate.name, category = candidate.category ?: PlaceCategory.OTHER, countryCode = country, geom = geom,
+                tags = emptyList(), hidden = false, visitCount = 0, againBy = emptyList(), wished = false, version = 0, address = candidate.address,
+            )
+        }
+        return ReviewPlace(
+            id, candidate.name.original, candidate.name.ko, candidate.name.ja, candidate.address, row?.let { ApiJson.encodeToJsonElement(SavedPlace.serializer(), it).jsonObject },
+        )
+    }
+
+    private fun cardPlace(source: ReviewCardPlace) = ReviewEntry(
+        type = ReviewType.CARD_PLACE,
+        id = source.card.id,
+        version = source.item.version,
+        createdAt = millis(source.item.createdAt) ?: 0,
+        title = source.card.title.ifBlank { source.item.title },
+        date = source.card.startAt?.let { start -> runCatching { OffsetDateTime.parse(start).atZoneSameInstant(ZoneId.of(source.card.timezone)).toLocalDate().toString() }.getOrNull() },
+        tripId = source.card.tripId,
+    )
 
     /** 품목마다 나눠 저장할 때의 분류. 분류가 없는 품목은 제안한 분류로 저장한다. */
     private fun savedCategories(receipt: Receipt): List<String> {

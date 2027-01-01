@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discover_nearby_title">지금 주변</string>
+    <string name="discover_weekend_title">이번 주말</string>
+    <string name="discover_revisit_title">다시 갈 곳</string>
+
+    <string name="discover_travel_walk">걸어서 %1$d분</string>
+    <string name="discover_travel_car">차로 %1$d분</string>
+    <string name="discover_mood_meal">식사</string>
+    <string name="discover_mood_rest">쉬기</string>
+    <string name="discover_mood_play">놀기</string>
+    <string name="discover_mood_rain">비 오는 날</string>
+
+    <string name="discover_group_revisit">다녀온 곳</string>
+    <string name="discover_group_wished">찜한 곳</string>
+    <string name="discover_group_new">새로운 곳</string>
+    <string name="discover_group_saved">가까운 저장한 장소</string>
+
+    <string name="discover_locate">현재 위치 새로고침</string>
+    <string name="discover_locating">현재 위치를 찾는 중입니다</string>
+    <string name="discover_no_location">현재 위치를 찾지 못했습니다. 휴대폰의 위치 설정을 확인한 뒤 새로고침해 주세요.</string>
+    <string name="discover_permission">가까운 곳을 찾으려면 위치 권한이 필요합니다. 위치는 약 100m 단위로 줄여서 보냅니다.</string>
+    <string name="discover_permission_allow">위치 허용</string>
+    <string name="discover_permission_settings">휴대폰 설정 열기</string>
+    <string name="discover_loading">추천을 불러오는 중입니다</string>
+    <string name="discover_retry">다시 시도</string>
+    <string name="discover_failed">추천을 새로 받지 못했습니다</string>
+    <string name="discover_failed_saved">추천을 받지 못해 저장한 장소를 가까운 순서로 표시합니다</string>
+    <string name="discover_nearby_empty">조건에 맞는 곳이 없습니다. 이동 시간이나 분류를 바꿔 보세요.</string>
+    <string name="discover_saved_empty">조건에 맞는 저장한 장소가 가까이에 없습니다</string>
+    <string name="discover_not_fetched">저장된 추천이 없습니다. 인터넷에 연결되면 불러옵니다.</string>
+    <string name="discover_weather_today">오늘 날씨: %1$s</string>
+    <string name="discover_open_place">장소 상세 보기</string>
+    <string name="discover_open_google">Google 지도에서 열기</string>
+    <string name="discover_stars">별점 %1$s</string>
+    <string name="discover_visits">%1$d번 방문</string>
+    <string name="discover_wished">찜한 곳</string>
+    <string name="discover_google_rating">Google 평점 %1$s</string>
+    <string name="discover_google_rating_count">Google 평점 %1$s (%2$d)</string>
+    <string name="discover_google_open">영업 중</string>
+    <string name="discover_google_closed">영업 종료</string>
+
+    <string name="discover_dismiss">%1$s 추천에서 빼기</string>
+    <string name="discover_dismissed">14일 동안 추천하지 않습니다: %1$s</string>
+    <string name="discover_dismiss_failed">추천에서 빼지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.</string>
+
+    <string name="discover_reason_near_walk">걸어서 %1$d분</string>
+    <string name="discover_reason_near_car">차로 %1$d분</string>
+    <string name="discover_reason_open_now">%1$s까지 영업</string>
+    <string name="discover_reason_rain_indoor">비가 와도 괜찮은 실내</string>
+    <string name="discover_reason_within_budget">오늘 남은 예산 안</string>
+    <string name="discover_reason_wish">%1$s님이 찜한 곳</string>
+    <string name="discover_reason_both_again">둘 다 또 가고 싶다고 한 곳</string>
+    <string name="discover_reason_long_ago">%1$d개월 전에 다녀온 곳</string>
+    <string name="discover_reason_season_sakura">벚꽃이 피는 때</string>
+    <string name="discover_reason_season_maple">단풍이 드는 때</string>
+    <string name="discover_reason_new_area">처음 가는 지역</string>
+    <string name="discover_reason_road_station">아직 스탬프가 없는 도로 휴게소</string>
+    <string name="discover_reason_snow_warning">주말 예상 강설 %1$dcm. 도로 상황 확인 필요</string>
+    <string name="discover_reason_snow_excluded">주말 예상 강설 %1$dcm</string>
+
+    <string name="discover_nights_0">당일</string>
+    <string name="discover_nights_1">1박</string>
+    <string name="discover_drive_minutes">차로 %1$d분</string>
+    <string name="discover_drive_hours">차로 %1$d시간</string>
+    <string name="discover_drive_hours_minutes">차로 %1$d시간 %2$d분</string>
+    <string name="discover_course">반나절 코스</string>
+    <string name="discover_course_item">%1$d. %2$s</string>
+    <string name="discover_estimated">예상 비용</string>
+    <string name="discover_make_trip">일정으로 만들기</string>
+    <string name="discover_open_trip">만든 여행 열기</string>
+    <string name="discover_trip_title">%1$s 나들이</string>
+    <string name="discover_excluded">큰눈 예보로 뺀 지역</string>
+    <string name="discover_weekend_empty">이번 주말에 추천할 지역이 없습니다</string>
+    <string name="discover_weekend_empty_message">집 위치가 없거나 아직 계산하지 않았습니다. 추천은 목요일 18시에 계산합니다.</string>
+
+    <string name="discover_revisit_empty">지금 다시 갈 곳이 없습니다</string>
+    <string name="discover_revisit_empty_message">다녀온 곳에 별점을 남기면 다시 갈 때에 맞춰 추천합니다.</string>
+    <string name="discover_last_visit">지난번: %1$s</string>
+    <string name="discover_more_dishes">메뉴 %1$d개 더 있음</string>
+    <string name="discover_spent">쓴 돈</string>
+    <string name="discover_me">나</string>
+    <string name="discover_partner">상대</string>
+    <string name="discover_rating">%1$s: %2$s</string>
+    <string name="discover_not_rated">평가 없음</string>
+    <string name="discover_again_yes">또 가고 싶음</string>
+    <string name="discover_again_maybe">보통</string>
+    <string name="discover_again_no">그만</string>
+
+    <string name="discover_basis">%1$s 기준</string>
+    <string name="discover_date_pattern">M월 d일 EEEE</string>
+    <string name="discover_time_pattern">M월 d일 HH:mm</string>
+    <string name="discover_rain_prob">비 올 확률 %1$d%%</string>
+    <string name="discover_snow_cm">예상 강설 %1$dcm</string>
+    <string name="discover_sky_clear">맑음</string>
+    <string name="discover_sky_partly_cloudy">구름 조금</string>
+    <string name="discover_sky_cloudy">흐림</string>
+    <string name="discover_sky_fog">안개</string>
+    <string name="discover_sky_rain">비</string>
+    <string name="discover_sky_snow">눈</string>
+    <string name="discover_sky_thunder">뇌우</string>
+
+    <string name="discover_source_road_station">국토교통성</string>
+    <string name="discover_source_tourapi">한국관광공사</string>
+
+    <string name="discover_category_restaurant">음식점</string>
+    <string name="discover_category_cafe">카페</string>
+    <string name="discover_category_bakery">빵집</string>
+    <string name="discover_category_bar">술집</string>
+    <string name="discover_category_grocery">식료품점</string>
+    <string name="discover_category_shopping">쇼핑</string>
+    <string name="discover_category_onsen">온천</string>
+    <string name="discover_category_park">공원</string>
+    <string name="discover_category_viewpoint">전망대</string>
+    <string name="discover_category_museum">박물관</string>
+    <string name="discover_category_attraction">관광지</string>
+    <string name="discover_category_shrine_temple">신사와 절</string>
+    <string name="discover_category_aquarium_zoo">동물원과 수족관</string>
+    <string name="discover_category_ski">스키장</string>
+    <string name="discover_category_camp">캠핑장</string>
+    <string name="discover_category_waterside">물가</string>
+    <string name="discover_category_activity">체험</string>
+    <string name="discover_category_lodging">숙소</string>
+    <string name="discover_category_station">역</string>
+    <string name="discover_category_road_station">도로 휴게소</string>
+    <string name="discover_category_clinic">병원</string>
+    <string name="discover_category_other">기타</string>
+
+    <string name="discover_map_no_key">지도 키가 없는 빌드라 지도를 표시하지 않습니다</string>
+    <string name="discover_map_no_service">Google Play 서비스를 쓸 수 없어 지도를 표시하지 않습니다</string>
+    <string name="discover_map_offline">인터넷에 연결되면 지도를 표시합니다</string>
+    <string name="discover_map_me">현재 위치</string>
+</resources>

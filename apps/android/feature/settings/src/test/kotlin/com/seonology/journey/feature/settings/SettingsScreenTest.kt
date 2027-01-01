@@ -174,6 +174,26 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun `기록 제외 구역과 지난 기록 가져오기를 열고 오늘로 돌아간다`() {
+        compose.setContent {
+            JourneyTestContent {
+                SettingsScreen(
+                    sampleState(), samplePermissions, actions, onBack = { log("back") }, onOpenZones = { log("zones") }, onOpenHistory = { log("history") },
+                )
+            }
+        }
+        listOf("settings-back", "open-zones", "open-history").forEach(::tap)
+        assertEquals(listOf("back", "zones", "history"), calls)
+    }
+
+    @Test
+    fun `장소 기능이 없으면 장소의 설정을 숨긴다`() {
+        show()
+        compose.onNodeWithTag("places").assertDoesNotExist()
+        compose.onNodeWithTag("settings-back").assertDoesNotExist()
+    }
+
+    @Test
     fun `로그아웃 버튼은 바로 지우지 않고 먼저 묻는다`() {
         show()
         tap("sign-out")

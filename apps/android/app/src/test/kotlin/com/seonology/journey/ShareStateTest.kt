@@ -2,6 +2,7 @@ package com.seonology.journey
 
 import android.app.Application
 import android.net.Uri
+import com.seonology.journey.feature.ledger.receipt.RecognizedText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,5 +35,13 @@ class ShareStateTest {
         val state = ShareState(listOf(ShareItem(a, "application/pdf", kind = ShareKind.BOOKING)))
         assertFalse(state.ready)
         assertTrue(state.choose(a, ShareKind.RECEIPT).ready)
+    }
+
+    @Test
+    fun `읽은 글은 사람이 먼저 종류를 골라도 남는다`() {
+        val text = RecognizedText(japanese = "波カフェ")
+        val state = ShareState(listOf(ShareItem(a, "image/png"))).choose(a, ShareKind.PLACE).recognized(a, ShareKind.PHOTO, text)
+        assertEquals(ShareKind.PLACE to text, state.items.single().let { it.kind to it.text })
+        assertTrue(state.ready)
     }
 }

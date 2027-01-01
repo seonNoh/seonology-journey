@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="today_review">確認する支出</string>
+    <string name="today_review">確認する項目</string>
     <string name="today_review_count">%1$d件</string>
     <string name="today_review_receipts">レシート %1$d</string>
     <string name="today_review_transactions">取引 %1$d</string>
     <string name="today_review_failed">読み取り失敗 %1$d</string>
+    <string name="today_review_visits">訪問 %1$d</string>
+    <string name="today_review_cards">予定の場所 %1$d</string>
 
     <string name="review_title">確認ボックス</string>
     <string name="review_left">残り%1$d件</string>
@@ -61,6 +63,25 @@
     <string name="review_need_total">合計または通貨を読み取れませんでした。修正から入力してください。</string>
     <string name="review_need_online_confirm">取引の確定にはインターネット接続が必要です。</string>
     <string name="review_need_online_retry">読み取りのやり直しにはインターネット接続が必要です。</string>
+
+    <string name="review_kind_visit">訪問</string>
+    <string name="review_kind_card">場所が見つからない予定</string>
+    <string name="review_source_manual">手入力</string>
+    <string name="review_source_photo">写真</string>
+    <string name="review_source_arrival">到着のお知らせ</string>
+    <string name="review_source_timeline">位置の記録</string>
+    <string name="review_source_card">予定</string>
+    <string name="review_visit_unknown">場所がわからない訪問</string>
+    <string name="review_visit_places">行った場所</string>
+    <string name="review_visit_other">別の場所</string>
+    <string name="review_visit_reject">訪問ではない</string>
+    <string name="review_need_place">行った場所を選んでください。</string>
+    <string name="review_card_notice">予定の場所が見つかりませんでした。予定から場所を決めてください。</string>
+    <string name="review_card_open">予定を開く</string>
+    <string name="review_place_query">名前、電話番号、地図のURL</string>
+    <string name="review_place_find">検索</string>
+    <string name="review_place_finding">場所を探しています</string>
+    <string name="review_place_none">該当する場所がありません。一覧にない場所は「場所を記録」から登録できます。</string>
 
     <string name="review_did_confirm">確定: %1$s</string>
     <string name="review_did_total">合計だけ保存: %1$s</string>

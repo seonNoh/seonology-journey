@@ -6,6 +6,12 @@
     <string name="departure_platform">のりば %1$s</string>
     <string name="nearby_title">近く：%1$s</string>
     <string name="nearby_distance">%1$dm</string>
+    <string name="nearby_wish">お気に入りの場所</string>
+    <string name="nearby_revisit">また行きたい場所</string>
+    <string name="nearby_road_station">道の駅</string>
+    <string name="nearby_road_station_new">スタンプがまだない道の駅</string>
+    <string name="nearby_last_visit">前回の訪問 %1$s</string>
+    <string name="nearby_last_spent">支払額 %1$s</string>
     <string name="booking_ref">予約番号 %1$s</string>
     <string name="sharing_title">位置情報を共有中</string>
     <string name="sharing_text">相手に現在地を送信しています</string>

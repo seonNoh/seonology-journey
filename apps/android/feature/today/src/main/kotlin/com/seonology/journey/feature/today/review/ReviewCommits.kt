@@ -11,11 +11,16 @@ import com.seonology.journey.core.database.OutboxEntry
 import com.seonology.journey.core.database.ReceiptDao
 import com.seonology.journey.core.database.ReceiptScanDao
 import com.seonology.journey.core.database.TransactionDao
+import com.seonology.journey.core.database.VisitDao
+import com.seonology.journey.core.database.VisitRow
+import com.seonology.journey.core.model.VisitState
 import com.seonology.journey.core.network.ApiJson
 import com.seonology.journey.core.network.LedgerApi
 import com.seonology.journey.core.network.patchBody
 import com.seonology.journey.core.sync.Entities
 import com.seonology.journey.core.sync.LedgerEdits
+import com.seonology.journey.core.sync.PlaceEdits
+import com.seonology.journey.core.sync.PlaceStore
 import com.seonology.journey.core.sync.SyncEngine
 import com.seonology.journey.core.sync.SyncTrigger
 import kotlinx.coroutines.CancellationException
@@ -52,7 +57,7 @@ class ReviewException(val problem: ReviewProblem) : Exception(problem.name)
 
 /**
  * 되돌리기 시간이 지난 뒤에 실제로 저장하는 일.
- * 영수증의 확정과 제외, 상대에게 묻기, 거래 삭제는 전송 대기열에 넣으므로 인터넷이 없어도 된다.
+ * 영수증과 방문의 확정과 제외, 상대에게 묻기, 거래 삭제는 전송 대기열에 넣으므로 인터넷이 없어도 된다.
  * 거래의 확정은 여러 건 처리 주소로만 보낼 수 있어 인터넷이 있어야 한다.
  */
 class ReviewCommits @Inject constructor(
@@ -62,14 +67,30 @@ class ReviewCommits @Inject constructor(
     private val receipts: ReceiptDao,
     private val scans: ReceiptScanDao,
     private val transactions: TransactionDao,
+    private val visits: VisitDao,
+    private val places: PlaceStore,
     private val api: LedgerApi,
 ) {
     /** [byItem]이 false이면 합계만 저장한다. */
     suspend fun confirm(entry: ReviewEntry, choice: ReviewChoice, byItem: Boolean) = when (entry.type) {
         ReviewType.RECEIPT -> confirmReceipt(entry, choice, byItem)
         ReviewType.TRANSACTION -> confirmTransaction(entry, choice)
-        ReviewType.FAILED -> throw ReviewException(ReviewProblem.FAILED)
+        ReviewType.VISIT -> confirmVisit(entry, choice)
+        ReviewType.FAILED, ReviewType.CARD_PLACE -> throw ReviewException(ReviewProblem.FAILED)
     }
+
+    /** 고른 곳으로 방문을 확정한다. 처음 보는 장소는 휴대폰에 먼저 넣어 방문에 이전 이름이 남지 않게 한다. */
+    private suspend fun confirmVisit(entry: ReviewEntry, choice: ReviewChoice) {
+        val place = entry.place(choice) ?: throw ReviewException(ReviewProblem.FAILED)
+        val visit = suggested(entry)
+        place.row?.let { places.remember(it) }
+        engine.save(PlaceEdits.confirmVisit(entry.id, place.id.takeIf { it != visit.placeId }))
+        trigger.request()
+    }
+
+    /** 카드를 본 뒤에 상대가 확정했거나 제외했거나 사진이 합쳐진 방문이면 다시 확인하게 한다. */
+    private suspend fun suggested(entry: ReviewEntry): VisitRow =
+        visits.find(entry.id)?.takeIf { it.state == VisitState.SUGGESTED.value && parse(it.payload).version() == entry.version } ?: throw ReviewException(ReviewProblem.CHANGED)
 
     private suspend fun confirmReceipt(entry: ReviewEntry, choice: ReviewChoice, byItem: Boolean) {
         val receipt = unchanged(entry)
@@ -107,7 +128,7 @@ class ReviewCommits @Inject constructor(
         }
     }
 
-    /** 영수증은 가계부에서 빼고, 실패한 인식은 지우고, 거래는 휴지통으로 보낸다. */
+    /** 영수증은 가계부에서 빼고, 실패한 인식은 지우고, 거래는 휴지통으로 보낸다. 방문은 「방문 아님」으로 남겨 같은 신호로 다시 제안하지 않게 한다. */
     suspend fun reject(entry: ReviewEntry) {
         when (entry.type) {
             ReviewType.RECEIPT -> {
@@ -123,6 +144,13 @@ class ReviewCommits @Inject constructor(
                 if (parse(row.payload).version() != entry.version) throw ReviewException(ReviewProblem.CHANGED)
                 engine.save(LedgerEdits.deleteTransaction(entry.id))
             }
+
+            ReviewType.VISIT -> {
+                val _ = suggested(entry)
+                engine.save(PlaceEdits.rejectVisit(entry.id))
+            }
+
+            ReviewType.CARD_PLACE -> throw ReviewException(ReviewProblem.FAILED)
         }
         trigger.request()
     }

@@ -10,6 +10,7 @@ dependencies {
     api(project(":core:model"))
     api(project(":core:database"))
     api(project(":core:network"))
+    implementation(libs.core.ktx)
     implementation(libs.work.runtime)
     implementation(libs.hiltx.work)
     implementation(libs.serialization.json)

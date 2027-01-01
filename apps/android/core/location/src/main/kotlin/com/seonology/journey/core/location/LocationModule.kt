@@ -18,8 +18,17 @@ abstract class LocationModule {
     abstract fun here(source: ApiHereSource): HereSource
 
     @Binds
+    abstract fun fences(source: ApiFenceSource): FenceSource
+
+    @Binds
     abstract fun geofences(registrar: PlayGeofenceRegistrar): GeofenceRegistrar
 
     @Binds
     abstract fun checks(checks: WorkDepartureChecks): DepartureChecks
+
+    @Binds
+    abstract fun daily(daily: WorkDailyRefresh): DailyRefresh
+
+    @Binds
+    abstract fun visits(visits: SyncVisitSink): VisitSink
 }

@@ -22,6 +22,7 @@ class TripRulesTest {
         override val lng: Double?,
         override val geofenceRadiusM: Int,
         override val bookingRef: String?,
+        override val externalProvider: String? = null,
     ) : CardInfo
 
     private fun trip(id: String, status: TripStatus, start: String, end: String) = TestTrip(id, status.value, start, end)
@@ -35,7 +36,12 @@ class TripRulesTest {
         startAt: String? = null,
         bookingRef: String? = null,
         radius: Int = 350,
-    ) = TestCard(id, dayId, category.value, status.value, startAt, lat, lat?.let { 139.0 }, radius, bookingRef)
+        provider: String? = null,
+    ) = TestCard(id, dayId, category.value, status.value, startAt, lat, lat?.let { 139.0 }, radius, bookingRef, provider)
+
+    private data class TestZone(override val lat: Double, override val lng: Double, override val radiusM: Int) : ZoneInfo
+
+    private fun fence(kind: GeofenceKind, id: String, lat: Double = 35.0) = GeofenceTarget(kind, id, id, lat, 139.0)
 
     @Test
     fun `활성 여정은 진행 중, 다가오는 계획, 최근 순으로 고른다`() {
@@ -51,36 +57,83 @@ class TripRulesTest {
     }
 
     @Test
-    fun `지오펜스는 당일 카드와 미방문 후보만, 숙소·예약은 200m`() {
+    fun `지오펜스는 끝나지 않은 당일 카드와 방문 후보만`() {
         val today = LocalDate.parse("2026-12-03")
-        val days = listOf(
-            TestDay("d1", "2026-12-02"),
-            TestDay("d2", "2026-12-03"),
-        )
+        val days = listOf(TestDay("d1", "2026-12-02"), TestDay("d2", "2026-12-03"))
         val cards = listOf(
             card("yesterday", CardCategory.SCHEDULE, dayId = "d1"),
             card("hotel", CardCategory.LODGING, dayId = "d2"),
-            card("lunch", CardCategory.DINING, dayId = "d2", bookingRef = "R1"),
+            card("eaten", CardCategory.DINING, dayId = "d2", status = CardStatus.COMPLETED),
             card("museum", CardCategory.SCHEDULE, dayId = "d2", radius = 500),
             card("cand", CardCategory.VISIT_CANDIDATE),
             card("done", CardCategory.VISIT_CANDIDATE, status = CardStatus.COMPLETED),
-            card("nogeom", CardCategory.VISIT_CANDIDATE, lat = null),
+            card("skipped", CardCategory.VISIT_CANDIDATE, status = CardStatus.SKIPPED),
+            card("unscheduled", CardCategory.SCHEDULE),
         )
-        val plan = GeofencePlanner.plan(cards, days, today, null).associateBy { it.cardId }
-        assertEquals(setOf("hotel", "lunch", "museum", "cand"), plan.keys)
-        assertEquals(200, plan["hotel"]!!.radiusM)
-        assertEquals(200, plan["lunch"]!!.radiusM)
-        assertEquals(500, plan["museum"]!!.radiusM)
-        assertEquals(350, plan["cand"]!!.radiusM)
+        assertEquals(listOf("hotel", "museum", "cand"), GeofencePlanner.open(cards, days, today).map { it.id })
     }
 
     @Test
-    fun `지오펜스는 50개를 넘으면 가까운 순으로 자른다`() {
-        val cards = (0 until 80).map { i -> card("c$i", CardCategory.VISIT_CANDIDATE, lat = 35.0 + i * 0.01) }
-        val plan = GeofencePlanner.plan(cards, emptyList(), LocalDate.now(), 35.0 to 139.0)
-        assertEquals(50, plan.size)
-        assertEquals("c0", plan.first().cardId)
-        assertFalse(plan.any { it.cardId == "c79" })
+    fun `좌표가 없거나 Google과 카카오에서 받은 카드는 지오펜스로 등록하지 않는다`() {
+        fun usable(provider: String?, lat: Double? = 35.0) = GeofencePlanner.usable(card("c", CardCategory.VISIT_CANDIDATE, lat = lat, provider = provider))
+        for (allowed in listOf(null, "", "user", "overture", "osm", "tourapi", "road_station")) assertTrue(usable(allowed), "$allowed")
+        for (blocked in listOf("google", "google_places", "kakao", "kakao_local", "provider", "unknown")) assertFalse(usable(blocked), blocked)
+        assertFalse(usable("user", lat = null))
+    }
+
+    @Test
+    fun `구역은 모두 96개이고 종류마다 정해진 수와 반경을 쓴다`() {
+        assertEquals(96, GeofencePlanner.MAX_ACTIVE)
+        val many = GeofenceKind.entries.flatMap { kind -> (0 until 50).map { fence(kind, "$kind-$it", 35.0 + it * 0.01) } }
+        val chosen = GeofencePlanner.select(many.shuffled(), emptyList(), 35.0 to 139.0)
+        assertEquals(96, chosen.size)
+        assertEquals(
+            mapOf(GeofenceKind.TODAY to 30, GeofenceKind.WISH to 30, GeofenceKind.REVISIT to 20, GeofenceKind.ROAD_STATION to 15, GeofenceKind.MOVE to 1),
+            chosen.groupingBy { it.kind }.eachCount(),
+        )
+        assertEquals((0 until 30).map { "WISH-$it" }, chosen.filter { it.kind == GeofenceKind.WISH }.map { it.refId })
+        assertEquals(listOf(150, 200, 150, 200, 5_000), GeofenceKind.entries.map { it.radiusM })
+    }
+
+    @Test
+    fun `같은 구역은 먼저 넣은 것만 남기고, 위치를 모르면 받은 순서대로 고른다`() {
+        val chosen = GeofencePlanner.select(listOf(fence(GeofenceKind.TODAY, "a", 36.0), fence(GeofenceKind.TODAY, "b"), fence(GeofenceKind.TODAY, "a")), emptyList(), null)
+        assertEquals(listOf("a" to 36.0, "b" to 35.0), chosen.map { it.refId to it.lat })
+        // 찜한 곳이 오늘 일정에도 있으면 번호가 같아도 종류가 달라 둘 다 등록한다.
+        assertEquals(2, GeofencePlanner.select(listOf(fence(GeofenceKind.WISH, "a"), fence(GeofenceKind.REVISIT, "a")), emptyList(), null).size)
+    }
+
+    @Test
+    fun `기록 제외 구역 안에는 이동 감지만 등록한다`() {
+        val home = TestZone(35.0, 139.0, 200)
+        val targets = listOf(fence(GeofenceKind.WISH, "옆집 카페", 35.001), fence(GeofenceKind.WISH, "먼 카페", 35.01), fence(GeofenceKind.MOVE, "here"))
+        assertEquals(listOf("먼 카페", "here"), GeofencePlanner.select(targets, listOf(home), null).map { it.refId })
+    }
+
+    @Test
+    fun `지오펜스의 번호에서 종류를 읽고, 종류가 없는 이전 번호는 null이다`() {
+        assertEquals("road_station:p1", fence(GeofenceKind.ROAD_STATION, "p1").requestId)
+        for (kind in GeofenceKind.entries) assertEquals(kind, GeofenceTarget.kindOf(fence(kind, "p1").requestId))
+        assertNull(GeofenceTarget.kindOf("0190c0de-0000-7000-8000-000000000001"))
+    }
+
+    @Test
+    fun `머무름은 음식점과 카페 10분, 관광지 15분, 도로 휴게소 5분`() {
+        assertEquals(listOf(10, 10, 15, 5, 15), listOf(PlaceCategory.RESTAURANT, PlaceCategory.CAFE, PlaceCategory.ATTRACTION, PlaceCategory.ROAD_STATION, null).map(StayRules::dwellMinutes))
+        assertEquals(10, StayRules.dwellMinutes(card("lunch", CardCategory.DINING)))
+        assertEquals(15, StayRules.dwellMinutes(card("museum", CardCategory.VISIT_CANDIDATE)))
+        assertNull(StayRules.dwellMinutes(card("train", CardCategory.TRANSIT)))
+    }
+
+    @Test
+    fun `일정의 시각 앞뒤 60분 안에 머물러야 그 일정의 방문이다`() {
+        fun on(at: String, start: String? = "2026-12-03T12:00:00+09:00", end: String? = null) = StayRules.onSchedule(start, end, Instant.parse(at))
+        assertTrue(on("2026-12-03T02:00:00Z"))
+        assertTrue(on("2026-12-03T04:00:00Z"))
+        assertFalse(on("2026-12-03T01:59:59Z"))
+        assertFalse(on("2026-12-03T04:00:01Z"))
+        assertTrue(on("2026-12-03T06:00:00Z", end = "2026-12-03T14:00:00+09:00"))
+        assertFalse(on("2026-12-03T03:00:00Z", start = null))
     }
 
     @Test
@@ -108,6 +161,14 @@ class TripRulesTest {
         val result = NearbyLocal.within(listOf(far, edge, hotel, near), days, today, 35.0, 139.0)
         assertEquals(listOf("near", "edge"), result.map { it.first.id })
         assertTrue(result.first().second in 100.0..120.0)
+    }
+
+    @Test
+    fun `「주변」 화면에는 지오펜스로 등록할 수 없는 좌표의 카드도 나온다`() {
+        val cards = listOf("google_places", "kakao", "user").map { card(it, CardCategory.VISIT_CANDIDATE, provider = it) }
+        val result = NearbyLocal.within(cards, emptyList(), LocalDate.parse("2026-12-03"), 35.0, 139.0)
+        assertEquals(setOf("google_places", "kakao", "user"), result.map { it.first.id }.toSet())
+        assertEquals(listOf("user"), cards.filter(GeofencePlanner::usable).map { it.id })
     }
 
     @Test

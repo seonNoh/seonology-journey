@@ -17,6 +17,14 @@ internal val MIGRATION_1_2 = object : Migration(1, 2) {
     override suspend fun migrate(connection: SQLiteConnection) = LEDGER_TABLES.forEach { connection.execSQL(it) }
 }
 
+/**
+ * 1.17.0에서 1.18.0으로. 장소와 방문의 테이블을 더하고 일정 카드에 좌표의 출처를 추가한다.
+ * 출처는 저장된 JSON에서 바로 채운다. 비워 두면 다시 받기 전까지 Google과 카카오의 좌표가 직접 찍은 핀으로 보여 지오펜스에 등록된다.
+ */
+internal val MIGRATION_2_3 = object : Migration(2, 3) {
+    override suspend fun migrate(connection: SQLiteConnection) = PLACE_TABLES.forEach { connection.execSQL(it) }
+}
+
 private val LEDGER_TABLES = listOf(
     "ALTER TABLE `transactions` ADD COLUMN `currency` TEXT NOT NULL DEFAULT 'JPY'",
     "ALTER TABLE `transactions` ADD COLUMN `totalMinor` INTEGER NOT NULL DEFAULT 0",
@@ -121,4 +129,64 @@ private val LEDGER_TABLES = listOf(
       `kind` TEXT NOT NULL, `key` TEXT NOT NULL, `payload` TEXT NOT NULL, `localSpentMinorJpy` INTEGER NOT NULL, `fetchedAt` INTEGER NOT NULL,
       PRIMARY KEY(`kind`, `key`))
     """,
+)
+
+private val PLACE_TABLES = listOf(
+    "ALTER TABLE `plan_card` ADD COLUMN `externalProvider` TEXT",
+    "UPDATE `plan_card` SET `externalProvider` = json_extract(`payload`, '$.external_provider')",
+    """
+    CREATE TABLE IF NOT EXISTS `place` (
+      `id` TEXT NOT NULL, `source` TEXT NOT NULL, `name` TEXT NOT NULL, `nameKo` TEXT, `nameJa` TEXT, `searchText` TEXT NOT NULL,
+      `category` TEXT NOT NULL, `countryCode` TEXT NOT NULL, `areaCode` TEXT, `lat` REAL NOT NULL, `lng` REAL NOT NULL, `openingHours` TEXT,
+      `googlePlaceId` TEXT, `payload` TEXT NOT NULL, PRIMARY KEY(`id`))
+    """,
+    "CREATE INDEX IF NOT EXISTS `index_place_category` ON `place` (`category`)",
+    "CREATE INDEX IF NOT EXISTS `index_place_areaCode` ON `place` (`areaCode`)",
+    """
+    CREATE TABLE IF NOT EXISTS `place_profile` (
+      `id` TEXT NOT NULL, `alias` TEXT, `memo` TEXT, `hidden` INTEGER NOT NULL, `payload` TEXT NOT NULL, PRIMARY KEY(`id`))
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS `visit` (
+      `id` TEXT NOT NULL, `placeId` TEXT, `placeName` TEXT NOT NULL, `tripId` TEXT, `cardId` TEXT, `state` TEXT NOT NULL,
+      `source` TEXT NOT NULL, `arrivedAtMs` INTEGER NOT NULL, `visitedOn` TEXT NOT NULL, `areaCode` TEXT, `lat` REAL, `lng` REAL,
+      `spentMinorJpy` INTEGER, `payload` TEXT NOT NULL, PRIMARY KEY(`id`))
+    """,
+    "CREATE INDEX IF NOT EXISTS `index_visit_placeId_arrivedAtMs` ON `visit` (`placeId`, `arrivedAtMs`)",
+    "CREATE INDEX IF NOT EXISTS `index_visit_visitedOn` ON `visit` (`visitedOn`)",
+    "CREATE INDEX IF NOT EXISTS `index_visit_state_arrivedAtMs` ON `visit` (`state`, `arrivedAtMs`)",
+    "CREATE INDEX IF NOT EXISTS `index_visit_tripId` ON `visit` (`tripId`)",
+    """
+    CREATE TABLE IF NOT EXISTS `visit_dish` (
+      `id` TEXT NOT NULL, `visitId` TEXT NOT NULL, `name` TEXT NOT NULL, `nameKo` TEXT, `priceMinor` INTEGER, `currency` TEXT,
+      `payload` TEXT NOT NULL, PRIMARY KEY(`id`))
+    """,
+    "CREATE INDEX IF NOT EXISTS `index_visit_dish_visitId` ON `visit_dish` (`visitId`)",
+    """
+    CREATE TABLE IF NOT EXISTS `wish_place` (
+      `id` TEXT NOT NULL, `placeId` TEXT NOT NULL, `tripId` TEXT, `notifyNearby` INTEGER NOT NULL, `archived` INTEGER NOT NULL,
+      `createdAtMs` INTEGER NOT NULL, `payload` TEXT NOT NULL, PRIMARY KEY(`id`))
+    """,
+    "CREATE INDEX IF NOT EXISTS `index_wish_place_placeId` ON `wish_place` (`placeId`)",
+    """
+    CREATE TABLE IF NOT EXISTS `private_zone` (
+      `id` TEXT NOT NULL, `label` TEXT NOT NULL, `lat` REAL NOT NULL, `lng` REAL NOT NULL, `radiusM` INTEGER NOT NULL,
+      `payload` TEXT NOT NULL, PRIMARY KEY(`id`))
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS `geofence_item` (
+      `id` TEXT NOT NULL, `kind` TEXT NOT NULL, `refId` TEXT NOT NULL, `name` TEXT NOT NULL, `lat` REAL NOT NULL, `lng` REAL NOT NULL,
+      `radiusM` INTEGER NOT NULL, `transition` TEXT NOT NULL, `dwellMinutes` INTEGER, `expiresAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))
+    """,
+    "CREATE INDEX IF NOT EXISTS `index_geofence_item_kind` ON `geofence_item` (`kind`)",
+    """
+    CREATE TABLE IF NOT EXISTS `discover_snapshot` (
+      `kind` TEXT NOT NULL, `key` TEXT NOT NULL, `payload` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`kind`, `key`))
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS `visit_batch` (
+      `id` TEXT NOT NULL, `body` TEXT NOT NULL, `count` INTEGER NOT NULL, `state` TEXT NOT NULL, `attempts` INTEGER NOT NULL,
+      `nextAttemptAt` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))
+    """,
+    "CREATE INDEX IF NOT EXISTS `index_visit_batch_state_createdAt` ON `visit_batch` (`state`, `createdAt`)",
 )

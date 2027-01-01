@@ -94,7 +94,8 @@ object LedgerEdits {
 
     fun deleteScan(id: String) = LocalChange.Delete(Entities.RECEIPT_SCAN, id, "receipt-scans/$id")
 
-    private fun create(entity: String, id: String, path: String, fields: JsonObject, defaults: JsonObjectBuilder.() -> Unit): LocalChange.Create {
+    /** 본문에 번호를 넣어 보내는 만들기 요청. 장소의 항목(`PlaceEdits`)도 쓴다. */
+    internal fun create(entity: String, id: String, path: String, fields: JsonObject, defaults: JsonObjectBuilder.() -> Unit): LocalChange.Create {
         val now = OffsetDateTime.now(ZoneOffset.UTC).toString()
         return LocalChange.Create(
             entity, id, path, JsonObject(fields + ("id" to JsonPrimitive(id))),

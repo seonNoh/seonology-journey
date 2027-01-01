@@ -31,7 +31,7 @@ class NotifierTest {
     private fun Notification.title() = extras.getCharSequence(Notification.EXTRA_TITLE).toString()
 
     @Test
-    fun `1_15_1의 채널 네 개를 유지하고 확인할 것, 가계부, 사진 전송을 더한다`() {
+    fun `1_15_1의 채널 네 개를 유지하고 확인할 것, 가계부, 추천과 요약, 사진 전송을 더한다`() {
         notifier().createChannels()
         assertEquals(
             mapOf(
@@ -40,6 +40,7 @@ class NotifierTest {
                 "push" to NotificationManager.IMPORTANCE_DEFAULT,
                 "review" to NotificationManager.IMPORTANCE_DEFAULT,
                 "ledger" to NotificationManager.IMPORTANCE_DEFAULT,
+                "digest" to NotificationManager.IMPORTANCE_DEFAULT,
                 "upload" to NotificationManager.IMPORTANCE_LOW,
                 "sharing" to NotificationManager.IMPORTANCE_LOW,
             ),
@@ -126,6 +127,11 @@ class NotifierTest {
             NotificationTarget(NotificationTarget.TAB_SCHEDULE, "trip-1", "card-1"),
             NotificationTarget.from(Intent().putExtra("tripId", "trip-1").putExtra("cardId", "card-1")),
         )
+        val place = NotificationTarget(NotificationTarget.TAB_PLACES, placeId = "place-1")
+        assertEquals(place, NotificationTarget.from(shadowOf(notifier().openApp(place)).savedIntent))
+        assertEquals(place, NotificationTarget.from(Intent().putExtra("placeId", "place-1")))
+        assertEquals(NotificationTarget(NotificationTarget.TAB_WEEKEND), NotificationTarget.from(Intent().putExtra("kind", "weekend")))
+        assertEquals(NotificationTarget(NotificationTarget.TAB_REVIEW), NotificationTarget.from(Intent().putExtra("kind", "visit_review")))
     }
 
     @Test
@@ -147,5 +153,17 @@ class NotifierTest {
         assertEquals(0, synced)
         assertEquals(setOf("공항행 열차", "제목"), shown().map { it.title() }.toSet())
         assertTrue(shown().all { it.channelId == Channels.PUSH })
+    }
+
+    @Test
+    fun `주말 추천과 방문 확인은 정해진 채널로 표시하고, 모르는 종류는 여정 소식으로 표시한다`() = runBlocking {
+        val messages = PushMessages(SyncSignalHandler { }, notifier())
+        messages.received("m-1", mapOf("kind" to "weekend", "saturday" to "2027-01-09", "nights" to "0"), "이번 주말 나들이", "가 볼 만한 지역 3곳")
+        messages.received("m-2", mapOf("kind" to "visit_review"), "확인할 방문", "2곳")
+        messages.received("m-3", mapOf("kind" to "new_kind"), "새 소식", "내용")
+        assertEquals(
+            mapOf("이번 주말 나들이" to Channels.DIGEST, "확인할 방문" to Channels.REVIEW, "새 소식" to Channels.PUSH),
+            shown().associate { it.title() to it.channelId },
+        )
     }
 }
