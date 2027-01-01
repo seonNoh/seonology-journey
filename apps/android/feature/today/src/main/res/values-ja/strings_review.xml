@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_review">確認する支出</string>
+    <string name="today_review_count">%1$d件</string>
+    <string name="today_review_receipts">レシート %1$d</string>
+    <string name="today_review_transactions">取引 %1$d</string>
+    <string name="today_review_failed">読み取り失敗 %1$d</string>
+
+    <string name="review_title">確認ボックス</string>
+    <string name="review_left">残り%1$d件</string>
+    <string name="review_left_later">後回し%1$d件</string>
+    <string name="review_waiting">確認待ちの一覧</string>
+    <string name="review_empty">確認する項目はありません</string>
+    <string name="review_only_later">後回しにした%1$d件が残っています</string>
+    <string name="review_show_later">後回し分をもう一度見る</string>
+
+    <string name="review_kind_receipt">レシート</string>
+    <string name="review_kind_transaction">取引</string>
+    <string name="review_failed_title">読み取れなかったレシート</string>
+    <string name="review_no_merchant">店名なし</string>
+    <string name="review_items">品目 %1$d点</string>
+    <string name="review_refund">返金</string>
+    <string name="review_total_saved">合計だけ保存済み</string>
+    <string name="review_asked">相手から確認の依頼</string>
+    <string name="review_image">レシートの原本</string>
+    <string name="review_image_missing">原本を読み込めません</string>
+    <string name="review_image_hidden">金額を隠しているため原本も非表示</string>
+    <string name="review_no_receipt">レシートのない取引です</string>
+
+    <string name="review_failure_model">読み取りサービスが応答しませんでした</string>
+    <string name="review_failure_image">写真がぼやけているか暗すぎます</string>
+    <string name="review_failure_other">読み取れませんでした</string>
+
+    <string name="review_suspects">確認が必要な項目</string>
+    <string name="review_field_merchant">店</string>
+    <string name="review_field_date">日付</string>
+    <string name="review_field_currency">通貨</string>
+    <string name="review_field_total">合計</string>
+    <string name="review_field_items">品目</string>
+    <string name="review_field_tax">税金</string>
+    <string name="review_field_payment">支払い金額</string>
+    <string name="review_gap">計算の差</string>
+    <string name="review_duplicate">重複の可能性</string>
+
+    <string name="review_match">同じ支払いと思われる取引</string>
+    <string name="review_link">%1$s · %2$sに紐付け</string>
+    <string name="review_link_none">新しい取引として保存</string>
+    <string name="review_category">分類</string>
+    <string name="review_category_split">分類は品目ごとに分ける</string>
+
+    <string name="review_confirm">確定</string>
+    <string name="review_edit">修正</string>
+    <string name="review_total_only">合計だけ保存</string>
+    <string name="review_reject">除外</string>
+    <string name="review_later">後で</string>
+    <string name="review_ask">相手に聞く</string>
+    <string name="review_retry">もう一度読み取る</string>
+    <string name="review_retake">撮り直す</string>
+    <string name="review_enter">手入力</string>
+
+    <string name="review_need_total">合計または通貨を読み取れませんでした。修正から入力してください。</string>
+    <string name="review_need_online_confirm">取引の確定にはインターネット接続が必要です。</string>
+    <string name="review_need_online_retry">読み取りのやり直しにはインターネット接続が必要です。</string>
+
+    <string name="review_did_confirm">確定: %1$s</string>
+    <string name="review_did_total">合計だけ保存: %1$s</string>
+    <string name="review_did_reject">除外: %1$s</string>
+    <string name="review_did_ask">相手に確認を依頼: %1$s</string>
+    <string name="review_did_later">後で: %1$s</string>
+
+    <string name="review_problem_offline">インターネットに接続してからやり直してください</string>
+    <string name="review_problem_changed">内容が変更されました。もう一度確認してください。</string>
+    <string name="review_problem_unsent">先に保存した変更を送信中です。しばらくしてからやり直してください。</string>
+    <string name="review_problem_failed">処理できませんでした。もう一度お試しください。</string>
+</resources>

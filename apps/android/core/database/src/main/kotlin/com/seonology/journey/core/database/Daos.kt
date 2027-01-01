@@ -2,6 +2,7 @@ package com.seonology.journey.core.database
 
 import androidx.room3.Dao
 import androidx.room3.Query
+import androidx.room3.Transaction
 import androidx.room3.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -85,27 +86,165 @@ interface SyncDao {
     suspend fun deleteAliases(before: Long)
 }
 
+/**
+ * 합계는 지출과 환불만 더한다. 이체, 수입, 잔액 조정과 취소하거나 휴지통에 넣은 거래는 뺀다.
+ * 분류별 금액(`transaction_splits`)은 환불이 이미 음수이므로 부호를 바꾸지 않는다.
+ */
 @Dao
 interface TransactionDao {
     @Upsert
     suspend fun save(row: TransactionRow)
 
+    @Upsert
+    suspend fun saveEntries(rows: List<TransactionEntryRow>)
+
+    @Upsert
+    suspend fun saveSplits(rows: List<TransactionSplitRow>)
+
+    /** 거래와 그 계정별, 분류별 금액을 함께 바꾼다. */
+    @Transaction
+    suspend fun replace(row: TransactionRow, entries: List<TransactionEntryRow>, splits: List<TransactionSplitRow>) {
+        save(row)
+        deleteEntries(row.id)
+        deleteSplits(row.id)
+        saveEntries(entries)
+        saveSplits(splits)
+    }
+
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun find(id: String): TransactionRow?
 
-    @Query("DELETE FROM transactions WHERE id = :id")
-    suspend fun delete(id: String)
+    @Query("SELECT * FROM transaction_entries WHERE transactionId = :id ORDER BY position")
+    suspend fun entries(id: String): List<TransactionEntryRow>
 
-    @Query("SELECT * FROM transactions WHERE bookedOn BETWEEN :from AND :to ORDER BY bookedOn DESC, id DESC")
+    @Query("SELECT * FROM transaction_splits WHERE transactionId = :id ORDER BY position")
+    suspend fun splits(id: String): List<TransactionSplitRow>
+
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteRow(id: String)
+
+    @Query("DELETE FROM transaction_entries WHERE transactionId = :id")
+    suspend fun deleteEntries(id: String)
+
+    @Query("DELETE FROM transaction_splits WHERE transactionId = :id")
+    suspend fun deleteSplits(id: String)
+
+    @Transaction
+    suspend fun delete(id: String) {
+        deleteRow(id)
+        deleteEntries(id)
+        deleteSplits(id)
+    }
+
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    fun observeOne(id: String): Flow<TransactionRow?>
+
+    @Query("SELECT * FROM transactions WHERE bookedOn BETWEEN :from AND :to AND NOT hidden ORDER BY bookedOn DESC, id DESC")
     fun observe(from: String, to: String): Flow<List<TransactionRow>>
+
+    @Query("SELECT * FROM transactions WHERE tripId = :tripId AND NOT hidden ORDER BY bookedOn DESC, id DESC")
+    fun observeTrip(tripId: String): Flow<List<TransactionRow>>
+
+    /** 나눈 분류 가운데 하나라도 [categoryId]인 거래 */
+    @Query(
+        """
+        SELECT * FROM transactions t WHERE t.bookedOn BETWEEN :from AND :to AND NOT t.hidden
+          AND EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transactionId = t.id AND s.categoryId = :categoryId)
+        ORDER BY t.bookedOn DESC, t.id DESC
+        """,
+    )
+    fun observeCategory(categoryId: String, from: String, to: String): Flow<List<TransactionRow>>
+
+    @Query(
+        """
+        SELECT * FROM transactions t WHERE t.bookedOn BETWEEN :from AND :to AND NOT t.hidden
+          AND EXISTS (SELECT 1 FROM transaction_entries e WHERE e.transactionId = t.id AND e.accountId = :accountId)
+        ORDER BY t.bookedOn DESC, t.id DESC
+        """,
+    )
+    fun observeAccount(accountId: String, from: String, to: String): Flow<List<TransactionRow>>
+
+    /** 확인함에 넣을 거래. 오래된 것부터 */
+    @Query("SELECT * FROM transactions WHERE reviewState = 'needs_review' AND status <> 'voided' AND NOT hidden ORDER BY bookedOn, id")
+    fun observeNeedsReview(): Flow<List<TransactionRow>>
+
+    /** 가게 이름과 메모에서 찾는다. */
+    @Query(
+        """
+        SELECT * FROM transactions WHERE NOT hidden
+          AND (instr(lower(merchant), lower(:text)) OR instr(lower(json_extract(payload, '$.note')), lower(:text))
+            OR instr(lower(json_extract(payload, '$.merchant_name_ko')), lower(:text)))
+        ORDER BY bookedOn DESC, id DESC LIMIT :limit
+        """,
+    )
+    fun search(text: String, limit: Int): Flow<List<TransactionRow>>
 
     @Query(
         """
         SELECT coalesce(sum(CASE type WHEN 'refund' THEN -baseMinorJpy ELSE baseMinorJpy END), 0) FROM transactions
-        WHERE type IN ('expense', 'refund') AND status <> 'voided' AND bookedOn BETWEEN :from AND :to
+        WHERE type IN ('expense', 'refund') AND status <> 'voided' AND NOT hidden AND bookedOn BETWEEN :from AND :to
         """,
     )
     fun observeSpent(from: String, to: String): Flow<Long>
+
+    @Query(
+        """
+        SELECT coalesce(sum(baseMinorJpy), 0) FROM transactions
+        WHERE type = 'income' AND status <> 'voided' AND NOT hidden AND bookedOn BETWEEN :from AND :to
+        """,
+    )
+    fun observeIncome(from: String, to: String): Flow<Long>
+
+    @Query(
+        """
+        SELECT s.categoryId AS categoryId, sum(s.baseMinorJpy) AS spentMinorJpy, count(DISTINCT t.id) AS count
+        FROM transaction_splits s JOIN transactions t ON t.id = s.transactionId
+        WHERE t.type IN ('expense', 'refund') AND t.status <> 'voided' AND NOT t.hidden AND t.bookedOn BETWEEN :from AND :to
+        GROUP BY s.categoryId ORDER BY spentMinorJpy DESC, s.categoryId
+        """,
+    )
+    fun observeCategoryTotals(from: String, to: String): Flow<List<CategoryTotal>>
+
+    @Query(
+        """
+        SELECT s.categoryId AS categoryId, sum(s.baseMinorJpy) AS spentMinorJpy, count(DISTINCT t.id) AS count
+        FROM transaction_splits s JOIN transactions t ON t.id = s.transactionId
+        WHERE t.type IN ('expense', 'refund') AND t.status <> 'voided' AND NOT t.hidden AND t.tripId = :tripId
+        GROUP BY s.categoryId ORDER BY spentMinorJpy DESC, s.categoryId
+        """,
+    )
+    fun observeTripCategoryTotals(tripId: String): Flow<List<CategoryTotal>>
+
+    @Query(
+        """
+        SELECT bookedOn AS date, sum(CASE type WHEN 'refund' THEN -baseMinorJpy ELSE baseMinorJpy END) AS spentMinorJpy FROM transactions
+        WHERE type IN ('expense', 'refund') AND status <> 'voided' AND NOT hidden AND bookedOn BETWEEN :from AND :to
+        GROUP BY bookedOn ORDER BY bookedOn
+        """,
+    )
+    fun observeDayTotals(from: String, to: String): Flow<List<DayTotal>>
+
+    /** 여행에서 쓴 돈의 통화별 합계. 환불은 뺀다. */
+    @Query(
+        """
+        SELECT currency, sum(CASE type WHEN 'refund' THEN -totalMinor ELSE totalMinor END) AS totalMinor,
+          sum(CASE type WHEN 'refund' THEN -baseMinorJpy ELSE baseMinorJpy END) AS baseMinorJpy FROM transactions
+        WHERE type IN ('expense', 'refund') AND status <> 'voided' AND NOT hidden AND tripId = :tripId
+        GROUP BY currency ORDER BY baseMinorJpy DESC
+        """,
+    )
+    fun observeTripTotals(tripId: String): Flow<List<CurrencyTotal>>
+
+    /** `BudgetInput`의 `variable`과 `fixed`. 고정비 분류, 여행 지출, 일회성 큰 지출은 `fixed`에 들어간다. */
+    @Query(
+        """
+        SELECT coalesce(sum(CASE WHEN NOT t.oneOff AND t.tripId IS NULL AND coalesce(c.costType, 'variable') = 'variable' THEN s.baseMinorJpy ELSE 0 END), 0) AS variable,
+          coalesce(sum(CASE WHEN NOT t.oneOff AND t.tripId IS NULL AND coalesce(c.costType, 'variable') = 'variable' THEN 0 ELSE s.baseMinorJpy END), 0) AS fixed
+        FROM transaction_splits s JOIN transactions t ON t.id = s.transactionId LEFT JOIN categories c ON c.id = s.categoryId
+        WHERE t.type IN ('expense', 'refund') AND t.status <> 'voided' AND NOT t.hidden AND t.bookedOn BETWEEN :from AND :to
+        """,
+    )
+    fun observeSpending(from: String, to: String): Flow<Spending>
 }
 
 @Dao

@@ -6,11 +6,4 @@
     <style name="Theme.Journey" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
     </style>
-
-    <!-- 공유 받기. 창을 그리지 않고 대기열에 넣은 뒤 닫는다. -->
-    <style name="Theme.Journey.Transparent">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:backgroundDimEnabled">false</item>
-    </style>
 </resources>

@@ -32,6 +32,15 @@ object Entities {
     const val MEDIA = "media"
     const val USER_SETTINGS = "user_settings"
     const val NOTIFICATION = "notification"
+    const val TRANSACTION = "transaction"
+    const val HOUSEHOLD_SETTINGS = "household_settings"
+    const val ACCOUNT = "account"
+    const val CATEGORY = "category"
+    const val MERCHANT = "merchant"
+    const val CATEGORY_RULE = "category_rule"
+    const val BUDGET = "budget"
+    const val RECEIPT_SCAN = "receipt_scan"
+    const val RECEIPT = "receipt"
 }
 
 class TripStore @Inject constructor(private val dao: TripDao) : EntityStore {

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_review">확인할 지출</string>
+    <string name="today_review_count">%1$d건</string>
+    <string name="today_review_receipts">영수증 %1$d</string>
+    <string name="today_review_transactions">거래 %1$d</string>
+    <string name="today_review_failed">인식 실패 %1$d</string>
+
+    <string name="review_title">확인함</string>
+    <string name="review_left">남은 %1$d건</string>
+    <string name="review_left_later">미룬 %1$d건</string>
+    <string name="review_waiting">확인할 목록</string>
+    <string name="review_empty">확인할 항목이 없습니다</string>
+    <string name="review_only_later">미룬 %1$d건이 남았습니다</string>
+    <string name="review_show_later">미룬 것 다시 보기</string>
+
+    <string name="review_kind_receipt">영수증</string>
+    <string name="review_kind_transaction">거래</string>
+    <string name="review_failed_title">읽지 못한 영수증</string>
+    <string name="review_no_merchant">가게 이름 없음</string>
+    <string name="review_items">품목 %1$d개</string>
+    <string name="review_refund">환불</string>
+    <string name="review_total_saved">합계만 저장됨</string>
+    <string name="review_asked">상대가 물어본 거래</string>
+    <string name="review_image">영수증 원본</string>
+    <string name="review_image_missing">원본을 불러올 수 없음</string>
+    <string name="review_image_hidden">금액을 숨겨 원본을 가림</string>
+    <string name="review_no_receipt">영수증이 없는 거래입니다</string>
+
+    <string name="review_failure_model">인식 서비스가 응답하지 않았습니다</string>
+    <string name="review_failure_image">사진이 흐리거나 어둡습니다</string>
+    <string name="review_failure_other">인식하지 못했습니다</string>
+
+    <string name="review_suspects">확인이 필요한 칸</string>
+    <string name="review_field_merchant">가게</string>
+    <string name="review_field_date">날짜</string>
+    <string name="review_field_currency">통화</string>
+    <string name="review_field_total">합계</string>
+    <string name="review_field_items">품목</string>
+    <string name="review_field_tax">세금</string>
+    <string name="review_field_payment">결제 금액</string>
+    <string name="review_gap">계산 차이</string>
+    <string name="review_duplicate">중복 영수증 후보</string>
+
+    <string name="review_match">같은 결제로 보이는 거래</string>
+    <string name="review_link">%1$s · %2$s에 연결</string>
+    <string name="review_link_none">새 거래로 저장</string>
+    <string name="review_category">분류</string>
+    <string name="review_category_split">분류는 품목마다 나눔</string>
+
+    <string name="review_confirm">확정</string>
+    <string name="review_edit">수정</string>
+    <string name="review_total_only">합계만 저장</string>
+    <string name="review_reject">제외</string>
+    <string name="review_later">나중에</string>
+    <string name="review_ask">상대에게 묻기</string>
+    <string name="review_retry">다시 읽기</string>
+    <string name="review_retake">다시 찍기</string>
+    <string name="review_enter">직접 입력</string>
+
+    <string name="review_need_total">합계나 통화를 읽지 못했습니다. 수정에서 입력해 주세요.</string>
+    <string name="review_need_online_confirm">거래는 인터넷에 연결되면 확정할 수 있습니다.</string>
+    <string name="review_need_online_retry">인터넷에 연결되면 다시 읽을 수 있습니다.</string>
+
+    <string name="review_did_confirm">확정: %1$s</string>
+    <string name="review_did_total">합계만 저장: %1$s</string>
+    <string name="review_did_reject">제외: %1$s</string>
+    <string name="review_did_ask">상대에게 물음: %1$s</string>
+    <string name="review_did_later">나중에: %1$s</string>
+
+    <string name="review_problem_offline">인터넷에 연결한 뒤 다시 시도해 주세요</string>
+    <string name="review_problem_changed">그사이 내용이 바뀌었습니다. 다시 확인해 주세요.</string>
+    <string name="review_problem_unsent">먼저 저장한 수정을 보내는 중입니다. 잠시 뒤 다시 시도해 주세요.</string>
+    <string name="review_problem_failed">처리하지 못했습니다. 다시 시도해 주세요.</string>
+</resources>

@@ -41,9 +41,16 @@ import com.seonology.journey.core.designsystem.JourneyTheme
 import com.seonology.journey.core.designsystem.JourneyType
 import com.seonology.journey.core.designsystem.ListRow
 import com.seonology.journey.core.model.GoogleMapsLinks
+import com.seonology.journey.core.model.Money
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.net.URLEncoder
 import com.seonology.journey.core.designsystem.R as Design
+
+/** 일정 카드의 비용(API의 소수)을 최소 단위 정수로 바꾼다. 지출은 이 변환을 쓰지 않는다. */
+private fun cardCost(amount: Number, currency: String): Money =
+    Money(BigDecimal(amount.toString()).movePointRight(Money.exponent(currency)).setScale(0, RoundingMode.HALF_UP).longValueExact(), currency)
 
 object CardLinks {
     /**
@@ -160,7 +167,7 @@ internal fun CardView(
             }
             val amount = card.costAmount
             if (amount != null) {
-                ListRow(stringResource(R.string.card_cost), trailing = { AmountText(ExpenseLoader.money(amount, card.costCurrency ?: "JPY")) })
+                ListRow(stringResource(R.string.card_cost), trailing = { AmountText(cardCost(amount, card.costCurrency ?: "JPY")) })
             }
             card.notes?.takeIf { it.isNotBlank() }?.let { Info(R.string.field_notes, it) }
         }

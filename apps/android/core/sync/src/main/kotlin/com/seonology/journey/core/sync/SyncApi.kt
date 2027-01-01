@@ -89,7 +89,10 @@ class HttpSyncApi(
         else -> SendResult.Rejected(reply.text.take(2_000))
     }
 
-    /** 충돌한 항목의 최신 값. 카드, 준비물, 사진은 한 건을 읽는 주소가 서버에 없어(405, 501) 여행의 목록에서 찾는다. */
+    /**
+     * 충돌한 항목의 최신 값. 카드, 준비물, 사진은 한 건을 읽는 주소가 서버에 없어(405, 501) 여행의 목록에서 찾는다.
+     * 계정, 분류, 가게, 분류 규칙도 전체 목록에서 찾는다.
+     */
     private suspend fun current(entry: OutboxEntry, resource: String): SendResult {
         val list = when (entry.entity) {
             Entities.PLAN_CARD -> "cards"
@@ -98,6 +101,11 @@ class HttpSyncApi(
                 val trip = tripOf(entry.entity, entry.entityId)
                 return find(entry.entityId, url("media").newBuilder().apply { trip?.let { addQueryParameter("tripId", it) } }.build())
             }
+            // 닫은 계정도 고칠 수 있다.
+            Entities.ACCOUNT -> return find(entry.entityId, url("ledger/accounts").newBuilder().addQueryParameter("include_closed", "true").build())
+            Entities.CATEGORY -> return find(entry.entityId, url("ledger/categories"))
+            Entities.MERCHANT -> return find(entry.entityId, url("ledger/merchants"))
+            Entities.CATEGORY_RULE -> return find(entry.entityId, url("ledger/rules"))
             else -> {
                 val reply = call(Request.Builder().url(url(resource)).build())
                 if (reply.code != 200) return failure(reply)

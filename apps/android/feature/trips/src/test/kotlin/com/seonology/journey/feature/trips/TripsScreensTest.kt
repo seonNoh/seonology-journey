@@ -16,14 +16,15 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasTestTag
-import com.seonology.journey.api.model.Currency
-import com.seonology.journey.api.model.Expense
 import com.seonology.journey.api.model.LocationPresenceData
 import com.seonology.journey.api.model.PartnerPresenceData
 import com.seonology.journey.api.model.Username
+import com.seonology.journey.core.database.CategoryRow
+import com.seonology.journey.core.database.CategoryTotal
 import com.seonology.journey.core.database.ChecklistRow
+import com.seonology.journey.core.database.CurrencyTotal
+import com.seonology.journey.core.database.TransactionRow
 import com.seonology.journey.core.designsystem.LocalAmountsHidden
-import com.seonology.journey.core.model.Money
 import com.seonology.journey.core.testing.DeviceCase
 import com.seonology.journey.core.testing.DeviceRule
 import com.seonology.journey.core.testing.Devices
@@ -96,16 +97,24 @@ private class Sample(private val ja: Boolean = false) {
         ),
     )
     val expenses = TripExpensesState(
-        trip.title, "Asia/Tokyo",
-        ExpensesContent.Loaded(
-            TripExpenses(
-                listOf(
-                    Expense("e1", "t1", "meal", t("골목 식당", "路地裏の食堂"), 3_400.0, Currency.JPY, "card", "2020-12-24T12:10:00+09:00", "u", 1),
-                    Expense("e2", "t1", "transport", t("공항 특급", "空港特急"), 2_100.0, Currency.JPY, "ic", "2020-12-24T09:00:00+09:00", "u", 1),
-                ),
-                Money(5_500, "JPY"), Money(0, "KRW"),
+        "t1", trip.title,
+        rows = listOf(
+            TransactionRow(
+                "e1", "expense", "posted", "2020-12-24", 3_400, t("골목 식당", "路地裏の食堂"), "food", "t1", false, "{}", totalMinor = 3_400, occurredAt = "2020-12-24T12:10:00+09:00",
+            ),
+            TransactionRow(
+                "e2", "expense", "posted", "2020-12-24", 2_100, t("공항 특급", "空港特急"), "move", "t1", false, "{}", "KRW", 19_950, estimated = true,
+                occurredAt = "2020-12-24T09:00:00+09:00",
             ),
         ),
+        currencies = listOf(CurrencyTotal("JPY", 3_400, 3_400), CurrencyTotal("KRW", 19_950, 2_100)),
+        categories = listOf(CategoryTotal("food", 3_400, 1), CategoryTotal("move", 2_100, 1)),
+        names = listOf(
+            CategoryRow("food", null, "food", "식비", "食費", "expense", "variable", "utensils", 0, false, "{}"),
+            CategoryRow("move", null, "move", "교통", "交通", "expense", "variable", "train-front", 1, false, "{}"),
+        ).associateBy { it.id },
+        budget = TripBudget(limit = 120_000, spent = 5_500, reserved = 48_000),
+        fetchedAt = Instant.parse("2020-12-24T03:00:00Z").toEpochMilli(),
     )
     val calendar = listOf(
         Fixtures.row("t1", "2020-12-24", "2020-12-26", trip.title), Fixtures.row("t4", "2020-12-05", "2020-12-08", t("시골 여행", "田舎の旅")),
@@ -279,7 +288,18 @@ class TripsScreensTest {
         }
         compose.onAllNodesWithText("5,500", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("3,400", substring = true).assertCountEquals(0)
+        compose.onNodeWithTag("trip-expenses").performScrollToNode(hasTestTag("expense-e1"))
         compose.onNodeWithText("골목 식당").assertIsDisplayed()
+    }
+
+    @Test
+    fun `지출 입력과 거래 상세를 연다`() {
+        val opened = mutableListOf<String>()
+        compose.setContent { JourneyTestContent { TripExpensesScreen(sample.expenses, onAdd = { opened += "new" }, onOpen = { opened += it }) } }
+        compose.onNodeWithTag("expense-add").performClick()
+        compose.onNodeWithTag("trip-expenses").performScrollToNode(hasTestTag("expense-e2"))
+        compose.onNodeWithTag("expense-e2").performClick()
+        assertEquals(listOf("new", "e2"), opened)
     }
 
     @Test

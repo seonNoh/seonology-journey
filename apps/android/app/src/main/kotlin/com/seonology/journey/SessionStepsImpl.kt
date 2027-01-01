@@ -12,6 +12,7 @@ import com.seonology.journey.core.notify.PushRegistrar
 import com.seonology.journey.core.sync.RealtimeTripClient
 import com.seonology.journey.core.sync.SyncEngine
 import com.seonology.journey.core.sync.SyncSocket
+import com.seonology.journey.feature.ledger.receipt.ReceiptQueueController
 import com.seonology.journey.feature.settings.AccountStore
 import com.seonology.journey.feature.settings.SyncStatus
 import com.seonology.journey.feature.settings.TripTrash
@@ -32,6 +33,8 @@ class SessionStepsImpl @Inject constructor(
     private val push: PushRegistrar,
     private val notifier: Notifier,
     private val uploads: UploadQueue,
+    private val receipts: ReceiptQueueController,
+    private val lock: LedgerLockController,
     private val engine: SyncEngine,
     private val db: JourneyDatabase,
     private val trips: TripsLocalData,
@@ -57,8 +60,13 @@ class SessionStepsImpl @Inject constructor(
     /** 전송과 동기화를 멈춘 뒤에 DB를 비운다. DB를 비우지 못해도 나머지는 지우고, 실패는 부른 쪽에 알린다. */
     override suspend fun clearData() {
         try {
-            uploads.clear { engine.clear { db.wipe() } } // files/uploads도 지운다
+            try {
+                receipts.clearAll() // files/receipts와 영수증 대기열. 전송을 멈춘 뒤에 DB를 비운다
+            } finally {
+                uploads.clear { engine.clear { db.wipe() } } // files/uploads도 지운다
+            }
         } finally {
+            lock.lock()
             trips.clear() // files/vouchers와 저장된 지도도 지운다
             trash.clear()
             preferences.forgetUnsent()

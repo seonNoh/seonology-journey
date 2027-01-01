@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="receipt_title">영수증 확인</string>
+    <string name="receipt_loading">영수증을 불러오는 중</string>
+    <string name="receipt_missing">영수증을 찾을 수 없습니다</string>
+
+    <!-- 촬영 -->
+    <string name="receipt_capture_title">영수증 촬영</string>
+    <string name="receipt_capture_done">완료</string>
+    <string name="receipt_scanner_opening">스캐너를 여는 중</string>
+    <string name="receipt_camera_permission">카메라 권한이 필요합니다</string>
+    <string name="receipt_camera_permission_detail">권한이 없어도 갤러리의 사진은 올릴 수 있습니다.</string>
+    <string name="receipt_camera_allow">권한 허용</string>
+    <string name="receipt_camera_settings">설정 열기</string>
+    <string name="receipt_camera_open_failed">카메라를 열 수 없습니다. 갤러리에서 사진을 골라 주세요.</string>
+    <string name="receipt_camera_capture_failed">촬영하지 못했습니다. 다시 찍어 주세요.</string>
+    <string name="receipt_camera_taken">사진 %1$d장 촬영</string>
+    <string name="receipt_shutter">촬영</string>
+    <string name="receipt_gallery">갤러리에서 고르기</string>
+    <string name="receipt_continue">이어서 찍기</string>
+    <string name="receipt_shoot_more">계속 찍기</string>
+    <string name="receipt_shoot_again">다시 찍기</string>
+    <string name="receipt_join">앞 영수증에 잇기</string>
+    <string name="receipt_draft_title">촬영한 영수증 %1$d장</string>
+    <string name="receipt_importing">사진을 저장하는 중</string>
+    <string name="receipt_unreadable">사진 %1$d장을 열 수 없습니다</string>
+    <string name="receipt_reading">글자를 읽는 중</string>
+    <string name="receipt_provisional">임시</string>
+    <string name="receipt_provisional_detail">임시 값은 서버가 읽은 값으로 바뀝니다. 고친 칸은 그대로 둡니다.</string>
+    <string name="receipt_phone">전화번호</string>
+    <string name="receipt_reg_no">등록번호 %1$s</string>
+    <string name="receipt_discard">삭제</string>
+    <string name="receipt_discard_detail">촬영한 영수증이 사라집니다.</string>
+    <string name="receipt_resend">다시 보내기</string>
+    <string name="receipt_send_anyway">그래도 보내기</string>
+
+    <!-- 인식 상태 -->
+    <string name="receipt_scan_waiting">전송 대기 중</string>
+    <string name="receipt_scan_reading">읽는 중</string>
+    <string name="receipt_scan_done">영수증을 읽었습니다</string>
+    <string name="receipt_scan_booking">예약 확인서입니다. 여행의 일정 카드에서 등록해 주세요.</string>
+    <string name="receipt_scan_nothing">영수증을 찾지 못했습니다</string>
+    <string name="receipt_scan_read_failed">읽지 못한 영수증</string>
+    <string name="receipt_scan_send_failed">보내지 못한 영수증</string>
+    <string name="receipt_scan_open">영수증 %1$d</string>
+    <string name="receipt_retry">다시 읽기</string>
+    <string name="receipt_manual">직접 입력</string>
+    <string name="receipt_failure_model">인식 서비스가 응답하지 않았습니다</string>
+    <string name="receipt_failure_image">사진이 흐리거나 어둡습니다</string>
+    <string name="receipt_failure_other">인식하지 못했습니다</string>
+    <string name="receipt_failure_duplicate">이미 등록한 파일입니다</string>
+
+    <!-- 원본 -->
+    <string name="receipt_original">영수증 원본</string>
+    <string name="receipt_original_page">영수증 원본 %1$d쪽</string>
+    <string name="receipt_show_original">원본 보기</string>
+    <string name="receipt_no_original">원본이 없습니다</string>
+    <string name="receipt_position_approx">줄 위치는 대략적입니다</string>
+    <string name="receipt_open_pdf">PDF 열기</string>
+    <string name="receipt_zoom">%1$d%%</string>
+
+    <!-- 가게와 날짜 -->
+    <string name="receipt_merchant">가게</string>
+    <string name="receipt_no_merchant">가게 이름 없음</string>
+    <string name="receipt_date">산 날짜</string>
+    <string name="receipt_pick_date">날짜 고르기</string>
+    <string name="receipt_first_visit">첫 방문</string>
+    <string name="receipt_visits">%1$d번째 방문</string>
+    <string name="receipt_cut_off">영수증 일부가 잘렸습니다. 원본과 비교해 주세요.</string>
+    <string name="receipt_handwritten">손글씨 영수증입니다. 원본과 비교해 주세요.</string>
+    <string name="receipt_open_transaction">거래 보기</string>
+    <string name="receipt_state_auto">자동 저장됨</string>
+    <string name="receipt_state_total_only">합계만 저장됨</string>
+    <string name="receipt_state_confirmed">저장됨</string>
+    <string name="receipt_state_duplicate">중복</string>
+    <string name="receipt_state_rejected">제외됨</string>
+    <string name="receipt_kind_refund">환불</string>
+    <string name="receipt_kind_void">취소</string>
+    <string name="receipt_kind_deposit">보증금</string>
+    <string name="receipt_duplicate_title">중복 영수증 후보</string>
+    <string name="receipt_duplicate_detail">같은 영수증이면 이 영수증을 제외하세요. 다르면 그대로 저장하면 됩니다.</string>
+    <string name="receipt_duplicate_this">이 영수증</string>
+    <string name="receipt_duplicate_old">먼저 등록한 영수증</string>
+    <string name="receipt_duplicate_same">같은 영수증</string>
+    <string name="receipt_duplicate_open">먼저 등록한 영수증 보기</string>
+
+    <!-- 검산 -->
+    <string name="receipt_check_this">확인 필요</string>
+    <string name="receipt_check_ok">검산 일치</string>
+    <string name="receipt_check_off">계산 불일치</string>
+    <string name="receipt_check_unknown">검산할 값 없음</string>
+    <string name="receipt_gap_less">합계보다 적은 금액</string>
+    <string name="receipt_gap_more">합계보다 많은 금액</string>
+    <string name="receipt_off_items">수량과 단가를 곱한 값이 금액과 다릅니다</string>
+    <string name="receipt_off_subtotal">품목의 합이 소계와 다릅니다</string>
+    <string name="receipt_off_rates">세율로 계산한 세액이 인쇄된 세액과 다릅니다</string>
+    <string name="receipt_off_rate_total">세율별 금액의 합이 합계와 다릅니다</string>
+    <string name="receipt_off_payments">결제한 금액이 합계와 다릅니다</string>
+    <string name="receipt_off_korea">공급가액과 부가세의 합이 합계와 다릅니다</string>
+
+    <!-- 품목 -->
+    <string name="receipt_items">품목 %1$d개</string>
+    <string name="receipt_item_name">인쇄된 이름</string>
+    <string name="receipt_item_no_name">이름 없는 품목</string>
+    <string name="receipt_item_new">추가한 품목</string>
+    <string name="receipt_item_amount">금액</string>
+    <string name="receipt_item_discount">할인</string>
+    <string name="receipt_item_quantity">수량</string>
+    <string name="receipt_item_price">단가</string>
+    <string name="receipt_item_ours">우리 부담에 포함</string>
+    <string name="receipt_item_not_ours">우리 부담 아님</string>
+    <string name="receipt_item_split">품목 나누기</string>
+    <string name="receipt_item_remove">품목 삭제</string>
+    <string name="receipt_item_add">품목 추가</string>
+    <string name="receipt_price_same">지난번과 같은 가격</string>
+    <string name="receipt_price_up">지난번보다 비쌈</string>
+    <string name="receipt_price_down">지난번보다 쌈</string>
+    <string name="receipt_category">분류</string>
+    <string name="receipt_no_category">분류 없음</string>
+
+    <!-- 금액 -->
+    <string name="receipt_subtotal">소계</string>
+    <string name="receipt_tax">세금 %1$s%%</string>
+    <string name="receipt_tax_included">포함된 세금 %1$s%%</string>
+    <string name="receipt_tax_total">세금</string>
+    <string name="receipt_points">포인트 사용</string>
+    <string name="receipt_total">합계</string>
+    <string name="receipt_last4">끝자리 %1$s</string>
+    <string name="receipt_method_cash">현금</string>
+    <string name="receipt_method_credit">신용카드</string>
+    <string name="receipt_method_debit">체크카드</string>
+    <string name="receipt_method_e_money">전자화폐</string>
+    <string name="receipt_method_qr">QR 결제</string>
+    <string name="receipt_method_transit">교통카드</string>
+    <string name="receipt_method_gift">상품권</string>
+    <string name="receipt_method_other">기타 결제</string>
+
+    <!-- 저장할 내용 -->
+    <string name="receipt_match_title">같은 결제로 보이는 거래</string>
+    <string name="receipt_match_none">새 거래로 저장</string>
+    <string name="receipt_main_category">대표 분류</string>
+    <string name="receipt_account">결제 계정</string>
+    <string name="receipt_pick_account">계정 선택</string>
+    <string name="receipt_trip">여행</string>
+    <string name="receipt_no_trip">여행 없음</string>
+    <string name="receipt_scope">분담</string>
+    <string name="receipt_scope_shared">우리</string>
+    <string name="receipt_scope_mine">나</string>
+    <string name="receipt_visibility">공개 범위</string>
+    <string name="receipt_visible_both">둘 다 보기</string>
+    <string name="receipt_private">나만 보기</string>
+    <string name="receipt_our_share">우리 부담</string>
+    <string name="receipt_our_share_detail">우리 부담만 거래 금액으로 저장합니다.</string>
+    <string name="receipt_share_too_big">우리 부담이 합계보다 큽니다</string>
+    <string name="receipt_save">저장하기</string>
+    <string name="receipt_save_total">합계만 저장</string>
+    <string name="receipt_exclude">제외</string>
+    <string name="receipt_detach">거래 분리</string>
+    <string name="receipt_detach_title">이 영수증을 새 거래로 나눌까요?</string>
+    <string name="receipt_detach_detail">지금 연결된 거래는 남고, 이 영수증으로 거래를 하나 더 만듭니다.</string>
+    <string name="receipt_total_detail">가계부에 저장할 금액</string>
+    <string name="receipt_need_total">합계를 입력해 주세요</string>
+    <string name="receipt_need_date">날짜를 입력해 주세요</string>
+    <string name="receipt_need_account">결제 계정을 골라 주세요</string>
+    <string name="receipt_need_items">품목의 이름과 금액을 채워 주세요</string>
+
+    <!-- 결과 -->
+    <string name="receipt_saved">가계부에 저장했습니다</string>
+    <string name="receipt_saved_total">합계만 저장했습니다</string>
+    <string name="receipt_detached">새 거래로 나눴습니다</string>
+    <string name="receipt_excluded">가계부에서 제외했습니다</string>
+    <string name="receipt_saved_waiting">연결되면 가계부에 반영합니다</string>
+    <string name="receipt_edits_waiting">고친 내용만 휴대폰에 저장했습니다. 연결된 뒤에 다시 저장해 주세요.</string>
+    <string name="receipt_conflict">다른 기기에서 바뀐 영수증입니다. 최신 내용을 확인한 뒤 다시 저장해 주세요.</string>
+    <string name="receipt_failed">처리하지 못했습니다. 다시 시도해 주세요.</string>
+    <string name="receipt_offline">인터넷에 연결되어 있지 않습니다</string>
+</resources>

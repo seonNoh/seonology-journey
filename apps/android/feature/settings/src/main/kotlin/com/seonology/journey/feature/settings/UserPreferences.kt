@@ -56,8 +56,8 @@ data class NotifySettings(val kinds: Map<String, Boolean> = emptyMap(), val quie
 }
 
 /**
- * 화면 모드, 금액 숨김, 알림 설정. 계정의 설정(`user_settings`)을 따르고, 받기 전에는 휴대폰에 남긴 값(`journey_ui`)을 쓴다.
- * 화면 모드와 금액 숨김은 휴대폰에도 남겨, 앱을 켤 때 다른 모드로 깜빡이거나 숨긴 금액이 잠깐 보이지 않게 한다.
+ * 화면 모드, 금액 숨김, 가계부 잠금, 알림 설정. 계정의 설정(`user_settings`)을 따르고, 받기 전에는 휴대폰에 남긴 값(`journey_ui`)을 쓴다.
+ * 앞의 세 값은 휴대폰에도 남겨, 앱을 켤 때 다른 모드로 깜빡이거나 숨긴 금액과 잠근 가계부가 잠깐 보이지 않게 한다.
  */
 @Singleton
 class UserPreferences internal constructor(
@@ -72,10 +72,16 @@ class UserPreferences internal constructor(
     constructor(@ApplicationContext context: Context, dao: UserSettingsDao, outbox: OutboxDao, engine: SyncEngine, trigger: SyncTrigger) :
         this(context, dao, outbox, engine, trigger, CoroutineScope(SupervisorJob() + Dispatchers.IO))
 
-    private data class Local(val theme: ThemeMode, val hideAmounts: Boolean)
+    private data class Local(val theme: ThemeMode, val hideAmounts: Boolean, val ledgerLock: Boolean)
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val local = MutableStateFlow(Local(ThemeMode.of(prefs.getString(KEY_THEME, null)) ?: ThemeMode.SYSTEM, prefs.getBoolean(KEY_HIDE, false)))
+    private val local = MutableStateFlow(
+        Local(
+            ThemeMode.of(prefs.getString(KEY_THEME, null)) ?: ThemeMode.SYSTEM,
+            hideAmounts = prefs.getBoolean(KEY_HIDE, false),
+            ledgerLock = prefs.getBoolean(KEY_LOCK, false),
+        ),
+    )
     private val lock = Mutex()
 
     private val settings = dao.observe().map { row -> row?.let(::parse) }
@@ -85,6 +91,10 @@ class UserPreferences internal constructor(
 
     val hideAmounts: StateFlow<Boolean> = combine(settings, local) { saved, own -> saved?.hideAmounts ?: own.hideAmounts }
         .stateIn(scope, SharingStarted.Eagerly, local.value.hideAmounts)
+
+    /** 가계부를 열 때 생체 인증이나 화면 잠금을 요구하는지 */
+    val ledgerLock: StateFlow<Boolean> = combine(settings, local) { saved, own -> saved?.ledgerLock ?: own.ledgerLock }
+        .stateIn(scope, SharingStarted.Eagerly, local.value.ledgerLock)
 
     /** 계정의 설정을 아직 받지 못했으면 null이다. 그동안은 고칠 수 없다. */
     val notify: StateFlow<NotifySettings?> = settings.map { it?.let { saved -> NotifySettings(saved.notify, saved.quietFrom, saved.quietTo) } }
@@ -97,6 +107,7 @@ class UserPreferences internal constructor(
 
     suspend fun setTheme(mode: ThemeMode) = save("theme" to JsonPrimitive(mode.value))
     suspend fun setHideAmounts(hide: Boolean) = save("hide_amounts" to JsonPrimitive(hide))
+    suspend fun setLedgerLock(on: Boolean) = save("ledger_lock" to JsonPrimitive(on))
 
     /** 서버가 이 사람에게 보낼 문구의 언어. 화면의 언어는 [AppLanguage]가 바꾼다. */
     suspend fun setLocale(language: AppLanguage) = save("locale" to JsonPrimitive(language.tag))
@@ -111,7 +122,7 @@ class UserPreferences internal constructor(
     /** 둘 다 null이면 조용한 시간을 끈다. */
     suspend fun setQuiet(from: LocalTime?, to: LocalTime?) = save("quiet_from" to time(from), "quiet_to" to time(to))
 
-    /** 로그아웃한 뒤에 부른다. 화면 모드와 금액 숨김은 휴대폰의 설정으로 남긴다. */
+    /** 로그아웃한 뒤에 부른다. 화면 모드, 금액 숨김, 가계부 잠금은 휴대폰의 설정으로 남긴다. */
     fun forgetUnsent() = prefs.edit(commit = true) { remove(KEY_UNSENT) }
 
     private fun time(value: LocalTime?) = value?.let { JsonPrimitive(it.format(HOUR_MINUTE)) } ?: JsonNull
@@ -165,13 +176,17 @@ class UserPreferences internal constructor(
 
     private fun keep(fields: JsonObject) {
         val theme = ThemeMode.of((fields["theme"] as? JsonPrimitive)?.content) ?: local.value.theme
-        val hide = (fields["hide_amounts"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: local.value.hideAmounts
+        val hide = fields.flag("hide_amounts") ?: local.value.hideAmounts
+        val ledgerLock = fields.flag("ledger_lock") ?: local.value.ledgerLock
         prefs.edit {
             putString(KEY_THEME, theme.value)
             putBoolean(KEY_HIDE, hide)
+            putBoolean(KEY_LOCK, ledgerLock)
         }
-        local.value = Local(theme, hide)
+        local.value = Local(theme, hide, ledgerLock)
     }
+
+    private fun JsonObject.flag(key: String): Boolean? = (this[key] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
 
     private fun unsent(): JsonObject = prefs.getString(KEY_UNSENT, null)?.let { ApiJson.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
 
@@ -182,6 +197,7 @@ class UserPreferences internal constructor(
         const val PREFS = "journey_ui"
         const val KEY_THEME = "theme_mode"
         const val KEY_HIDE = "hide_amounts"
+        const val KEY_LOCK = "ledger_lock"
         const val KEY_UNSENT = "unsent"
         const val KEY_MOVED = "theme_moved"
         val HOUR_MINUTE: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")

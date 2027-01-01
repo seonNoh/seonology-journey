@@ -2,10 +2,14 @@ package com.seonology.journey
 
 import androidx.compose.runtime.mutableStateOf
 import com.seonology.journey.core.notify.NotificationTarget
+import com.seonology.journey.feature.ledger.ExpenseEntryKey
+import com.seonology.journey.feature.ledger.LedgerKey
+import com.seonology.journey.feature.ledger.ReceiptCaptureKey
 import com.seonology.journey.feature.media.CaptureKey
 import com.seonology.journey.feature.media.GalleryKey
 import com.seonology.journey.feature.settings.SettingsKey
 import com.seonology.journey.feature.today.TodayKey
+import com.seonology.journey.feature.today.review.ReviewKey
 import com.seonology.journey.feature.trips.NearbyKey
 import com.seonology.journey.feature.trips.TripExpensesKey
 import com.seonology.journey.feature.trips.TripPlanKey
@@ -19,8 +23,8 @@ class AppNavigationTest {
     private fun keys(tab: AppTab) = nav.stacks.getValue(tab).toList()
 
     @Test
-    fun `2단계의 메뉴는 오늘, 여행, 사진, 설정 네 개이다`() =
-        assertEquals(listOf(TodayKey, TripsKey, GalleryKey(), SettingsKey), AppTab.entries.map { it.root })
+    fun `3단계의 메뉴는 오늘, 여행, 사진, 가계부, 설정 다섯 개이다`() =
+        assertEquals(listOf(TodayKey, TripsKey, GalleryKey(), LedgerKey, SettingsKey), AppTab.entries.map { it.root })
 
     @Test
     fun `메뉴를 바꿨다가 돌아와도 보던 화면이 남고 다시 누르면 첫 화면으로 간다`() {
@@ -73,6 +77,36 @@ class AppNavigationTest {
         assertEquals(GalleryKey(), nav.top)
         nav.open(NotificationTarget("settings"), null)
         assertEquals(SettingsKey, nav.top)
+    }
+
+    @Test
+    fun `바로가기는 촬영과 지출 입력을 오늘 위에 놓는다`() {
+        nav.select(AppTab.TRIPS)
+        nav.open(AppShortcut.RECEIPT, null)
+        assertEquals(listOf(TodayKey, ReceiptCaptureKey()), keys(AppTab.TODAY))
+        assertEquals(true, nav.top.fullScreen)
+        nav.open(AppShortcut.EXPENSE, null)
+        assertEquals("앞의 촬영 화면은 닫는다", listOf(TodayKey, ExpenseEntryKey()), keys(AppTab.TODAY))
+        nav.back()
+        assertEquals("잠긴 가계부를 거치지 않는다", TodayKey, nav.top)
+    }
+
+    @Test
+    fun `바로가기로 근처와 오늘 일정을 연다`() {
+        nav.open(AppShortcut.NEARBY, "active")
+        assertEquals(listOf(TripsKey, TripPlanKey("active"), NearbyKey("active")), keys(AppTab.TRIPS))
+        nav.open(AppShortcut.NEARBY, null)
+        assertEquals("여행이 없으면 목록을 연다", TripsKey, nav.top)
+        nav.open(AppShortcut.TODAY, null)
+        assertEquals(TodayKey, nav.top)
+    }
+
+    @Test
+    fun `확인할 것과 가계부 알림은 그 화면을 연다`() {
+        nav.open(NotificationTarget(NotificationTarget.TAB_REVIEW), null)
+        assertEquals(listOf(TodayKey, ReviewKey), keys(AppTab.TODAY))
+        nav.open(NotificationTarget(NotificationTarget.TAB_LEDGER), null)
+        assertEquals(LedgerKey, nav.top)
     }
 
     @Test

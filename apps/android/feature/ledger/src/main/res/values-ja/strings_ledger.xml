@@ -1,0 +1,314 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 공통 -->
+    <string name="ledger_all">すべて</string>
+    <string name="ledger_me">自分</string>
+    <string name="ledger_partner">相手</string>
+    <string name="ledger_shared">共同</string>
+    <string name="ledger_scope_ours">ふたり</string>
+    <string name="ledger_scope_me">自分</string>
+    <string name="ledger_private">自分だけに表示</string>
+    <string name="ledger_private_hint">オンにすると、相手に取引の内容が表示されません。</string>
+    <string name="ledger_visible_both">ふたりに表示</string>
+    <string name="ledger_private_account">個人の口座</string>
+    <string name="ledger_no_category">カテゴリなし</string>
+    <string name="ledger_category_more">%1$s ほか%2$d件</string>
+    <string name="ledger_no_trip">旅行なし</string>
+    <string name="ledger_all_trips">すべての旅行</string>
+    <string name="ledger_choose">選択</string>
+    <string name="ledger_unset">なし</string>
+    <string name="ledger_on">オン</string>
+    <string name="ledger_off">オフ</string>
+    <string name="ledger_count">%1$d件</string>
+    <string name="ledger_previous">前へ</string>
+    <string name="ledger_next">次へ</string>
+    <string name="ledger_retry">もう一度試す</string>
+    <string name="ledger_loading">読み込み中</string>
+    <string name="ledger_load_failed">読み込めませんでした</string>
+    <string name="ledger_online_only">インターネットに接続すると使えます</string>
+    <string name="ledger_saved">保存しました。</string>
+    <string name="ledger_save_failed">保存できませんでした。もう一度お試しください。</string>
+    <string name="ledger_needs_review">要確認</string>
+    <string name="ledger_one_off">一時的な支出</string>
+    <string name="ledger_status_pending">支払い待ち</string>
+    <string name="ledger_status_voided">取り消し済み</string>
+    <string name="ledger_removed">「%1$s」の取引を削除しました。</string>
+    <string name="ledger_removed_count">取引%1$d件を削除しました。</string>
+
+    <!-- 날짜와 시각 -->
+    <string name="ledger_date_pattern">M月d日(E)</string>
+    <string name="ledger_date_pattern_year">yyyy年M月d日</string>
+    <string name="ledger_time_pattern">M月d日 HH:mm</string>
+    <string name="ledger_as_of">%1$s時点</string>
+    <string name="ledger_as_of_never">サーバーの集計をまだ受け取っていません</string>
+    <string name="ledger_year_month">%1$d年%2$d月</string>
+    <string name="ledger_year">%1$d年</string>
+    <string name="ledger_today">今日</string>
+    <string name="ledger_yesterday">昨日</string>
+
+    <!-- 칸 이름 -->
+    <string name="ledger_amount">金額</string>
+    <string name="ledger_merchant">店</string>
+    <string name="ledger_category">カテゴリ</string>
+    <string name="ledger_account">口座</string>
+    <string name="ledger_share">分担</string>
+    <string name="ledger_occurred">日時</string>
+    <string name="ledger_date">日付</string>
+    <string name="ledger_time">時刻</string>
+    <string name="ledger_trip">旅行</string>
+    <string name="ledger_note">メモ</string>
+    <string name="ledger_visibility">公開範囲</string>
+    <string name="ledger_name">名前</string>
+    <string name="ledger_currency">通貨</string>
+    <string name="ledger_field_other">その他の項目</string>
+    <string name="ledger_type_expense">支出</string>
+    <string name="ledger_type_income">収入</string>
+    <string name="ledger_type_transfer">振替</string>
+    <string name="ledger_type_refund">返金</string>
+    <string name="ledger_type_adjustment">残高調整</string>
+    <string name="ledger_type_opening">開始残高</string>
+
+    <!-- 첫 화면 -->
+    <string name="ledger_search">店・メモを検索</string>
+    <string name="ledger_spent_in">%1$d月に使ったお金</string>
+    <string name="ledger_show_amounts">金額を表示</string>
+    <string name="ledger_hide_amounts">金額を隠す</string>
+    <string name="ledger_budget_none">今月の予算がありません</string>
+    <string name="ledger_budget_used_left">予算の%1$d%%を使用・残り%2$s</string>
+    <string name="ledger_budget_used_over">予算の%1$d%%を使用・%2$s超過</string>
+    <string name="ledger_receipt">レシート</string>
+    <string name="ledger_recent">最近の取引</string>
+    <string name="ledger_see_all">すべて見る</string>
+    <string name="ledger_empty_first">記録した取引がありません</string>
+    <string name="ledger_empty_first_action">レシートを撮る</string>
+    <string name="ledger_hidden_count">相手の個人取引%1$d件を除く</string>
+    <string name="ledger_review">確認ボックス</string>
+    <string name="ledger_problem_conflict">相手が先に変更した取引</string>
+    <string name="ledger_problem_rejected">保存できなかった取引</string>
+    <string name="ledger_manage">管理</string>
+    <string name="ledger_accounts">口座</string>
+    <string name="ledger_rules">カテゴリのルール</string>
+    <string name="ledger_prices">価格の履歴</string>
+    <string name="ledger_household">世帯の設定</string>
+
+    <!-- 충돌과 거절 -->
+    <string name="ledger_conflict">相手が同じ項目を先に変更しました。保存する値を選んでください。</string>
+    <string name="ledger_conflict_mine">自分の値</string>
+    <string name="ledger_conflict_theirs">相手の値</string>
+    <string name="ledger_conflict_keep_mine">自分の値で保存</string>
+    <string name="ledger_conflict_use_theirs">相手の値で保存</string>
+    <string name="ledger_rejected">サーバーで変更を保存できませんでした。</string>
+    <string name="ledger_rejected_missing">別の端末ですでに削除された項目です。</string>
+    <string name="ledger_rejected_discard">変更を取り消す</string>
+
+    <!-- 거래 목록 -->
+    <string name="ledger_transactions">取引</string>
+    <string name="ledger_view_day">日</string>
+    <string name="ledger_view_week">週</string>
+    <string name="ledger_view_month">月</string>
+    <string name="ledger_view_year">年</string>
+    <string name="ledger_spent">使ったお金</string>
+    <string name="ledger_empty">取引がありません</string>
+    <string name="ledger_empty_hint">期間や条件を変えてみてください。</string>
+    <string name="ledger_select">複数選択</string>
+    <string name="ledger_select_end">選択を終了</string>
+    <string name="ledger_selected">%1$d件を選択中</string>
+    <string name="ledger_choose_transaction">取引を選ぶと詳細が表示されます</string>
+
+    <!-- 거래 상세 -->
+    <string name="ledger_detail_title">取引の詳細</string>
+    <string name="ledger_missing">削除されたか、表示できない取引です</string>
+    <string name="ledger_removing">削除した取引です</string>
+    <string name="ledger_splits">カテゴリ別の金額</string>
+    <string name="ledger_entries">支払い</string>
+    <string name="ledger_shares">負担額</string>
+    <string name="ledger_local_amount">現地の金額</string>
+    <string name="ledger_rate">1 %1$s = %2$s円・%3$s時点</string>
+    <string name="ledger_open_receipt">レシートを開く</string>
+    <string name="ledger_receipt_no">レシート%1$d</string>
+    <string name="ledger_open_trip">旅行を開く</string>
+    <string name="ledger_part">カテゴリ%1$d</string>
+    <string name="ledger_part_add">カテゴリを分ける</string>
+    <string name="ledger_part_remove">カテゴリ%1$dを削除</string>
+    <string name="ledger_part_rest">残りの金額</string>
+    <string name="ledger_learn">この店は今後もこのカテゴリで保存</string>
+    <string name="ledger_from_account">送る口座</string>
+    <string name="ledger_to_account">受け取る口座</string>
+    <string name="ledger_my_share">自分の負担（%）</string>
+    <string name="ledger_partner_share">相手の負担 %1$s%%</string>
+    <string name="ledger_percent_invalid">0から100まで、小数第2位までで入力してください。</string>
+
+    <!-- 지출 입력 -->
+    <string name="ledger_entry_title">支出を入力</string>
+    <string name="ledger_key_back">1文字消す</string>
+    <string name="ledger_key_plus">足す</string>
+    <string name="ledger_key_minus">引く</string>
+    <string name="ledger_key_point">小数点</string>
+    <string name="ledger_yen">円換算額</string>
+    <string name="ledger_yen_hint">%1$sは基準レートがありません。円の口座を選び、円の金額を入力してください。</string>
+    <string name="ledger_no_rate">為替レートがないため、保存後に換算します。</string>
+    <string name="ledger_problem_amount">0より大きい金額を入力してください。</string>
+    <string name="ledger_problem_account">口座を選んでください。</string>
+    <string name="ledger_problem_category">カテゴリを選んでください。</string>
+    <string name="ledger_problem_yen">円換算額を入力してください。</string>
+    <string name="ledger_problem_yen_account">先に円の口座を追加してください。</string>
+
+    <!-- 예산 -->
+    <string name="ledger_budget_title">予算</string>
+    <string name="ledger_budget_whole">全体の予算</string>
+    <string name="ledger_budget_by_category">カテゴリ別の予算</string>
+    <string name="ledger_budget_set">予算を決める</string>
+    <string name="ledger_budget_add">予算を追加</string>
+    <string name="ledger_budget_amount">予算額</string>
+    <string name="ledger_budget_mine">%1$s（自分用）</string>
+    <string name="ledger_budget_of">%1$sのうち%2$s</string>
+    <string name="ledger_budget_left">残り%1$s</string>
+    <string name="ledger_budget_over">%1$s超過</string>
+    <string name="ledger_budget_fixed_left">残りの定期支出と予約金</string>
+    <string name="ledger_budget_forecast">月末の見込み</string>
+    <string name="ledger_budget_over_on">超過見込み日</string>
+    <string name="ledger_budget_not_over">超過なし</string>
+    <string name="ledger_budget_allowance">1日の目安</string>
+    <string name="ledger_budget_today">今日使ったお金</string>
+    <string name="ledger_budget_carried">先月からの繰り越し</string>
+    <string name="ledger_budget_carried_of">繰り越し%1$s</string>
+    <string name="ledger_budget_rollover">残額の繰り越し</string>
+    <string name="ledger_rollover_none">繰り越さない</string>
+    <string name="ledger_rollover_surplus">残額だけ繰り越す</string>
+    <string name="ledger_rollover_both">残額と超過分を繰り越す</string>
+    <string name="ledger_budget_following">以降の11か月にも今月の予算全体を保存</string>
+    <string name="ledger_budget_duplicate">すでに予算があるカテゴリです。</string>
+    <string name="ledger_budget_online_only">予算はインターネットに接続しているときだけ保存できます。</string>
+    <string name="ledger_budget_copy">先月をコピー</string>
+    <string name="ledger_budget_median">過去3か月の中央値</string>
+    <string name="ledger_budget_overwrite">置き換える</string>
+    <string name="ledger_budget_copy_ask">先月の予算に置き換えますか？</string>
+    <string name="ledger_budget_copy_body">今月の予算が先月の予算に変わります。</string>
+    <string name="ledger_budget_copied">先月の予算をコピーしました。</string>
+    <string name="ledger_budget_copy_nothing">先月の予算がありません。</string>
+    <string name="ledger_budget_median_ask">過去3か月の中央値に置き換えますか？</string>
+    <string name="ledger_budget_median_body">今月の予算額が変わります。自分用の予算はそのままです。</string>
+    <string name="ledger_budget_median_filled">過去3か月の中央値を入力しました。</string>
+    <string name="ledger_budget_median_nothing">過去3か月に記録した支出がありません。</string>
+    <string name="ledger_budget_saved">予算を保存しました。</string>
+    <string name="ledger_budget_deleted">予算を削除しました。</string>
+    <string name="ledger_budget_empty">カテゴリ別の予算がありません</string>
+    <string name="ledger_budget_empty_body">先月の予算をコピーするか、カテゴリを選んで追加してください。</string>
+
+    <!-- 정산 -->
+    <string name="ledger_settlement_title">精算</string>
+    <string name="ledger_from">開始日</string>
+    <string name="ledger_to">終了日</string>
+    <string name="ledger_settlement_sends">%1$s → %2$s</string>
+    <string name="ledger_settlement_even">精算する金額なし</string>
+    <string name="ledger_settlement_estimated">為替レートで推定した取引%1$d件を含む</string>
+    <string name="ledger_settlement_paid">支払った金額</string>
+    <string name="ledger_settlement_owed">負担する金額</string>
+    <string name="ledger_settlement_sent">送った精算</string>
+    <string name="ledger_settlement_received">受け取った精算</string>
+    <string name="ledger_settlement_finish">精算を完了</string>
+    <string name="ledger_settlement_done">精算を完了しました。</string>
+    <string name="ledger_settlement_accounts_hint">2つの口座を選ぶと、振替の取引としても記録します。</string>
+    <string name="ledger_settlement_from_account">送った口座（%1$s）</string>
+    <string name="ledger_settlement_to_account">受け取った口座（%1$s）</string>
+    <string name="ledger_settlement_no_record">振替を記録しない</string>
+    <string name="ledger_settlement_both_accounts">送った口座と受け取った口座を両方選んでください。</string>
+    <string name="ledger_settlement_history">過去の精算</string>
+    <string name="ledger_settlement_no_history">過去の精算がありません</string>
+
+    <!-- 계정 -->
+    <string name="ledger_account_add">口座を追加</string>
+    <string name="ledger_account_empty">口座がありません</string>
+    <string name="ledger_account_empty_body">よく使うカードや口座を追加してください。</string>
+    <string name="ledger_account_show_closed">利用終了した口座を表示</string>
+    <string name="ledger_account_kind">種類</string>
+    <string name="ledger_account_opening">開始残高</string>
+    <string name="ledger_account_issuer">発行会社</string>
+    <string name="ledger_account_mask">下の番号</string>
+    <string name="ledger_account_mask_invalid">下2～4桁だけ入力してください。</string>
+    <string name="ledger_account_closing_day">締め日</string>
+    <string name="ledger_account_payment_day">支払日</string>
+    <string name="ledger_account_day_invalid">1から31までで入力してください。</string>
+    <string name="ledger_account_payment_month">支払う月</string>
+    <string name="ledger_month_this">当月</string>
+    <string name="ledger_month_next">翌月</string>
+    <string name="ledger_month_after_next">翌々月</string>
+    <string name="ledger_account_settle">引き落とし口座</string>
+    <string name="ledger_account_fee">海外決済手数料（%）</string>
+    <string name="ledger_account_point_rate">1ポイントの価値（円）</string>
+    <string name="ledger_account_net_worth">純資産に含める</string>
+    <string name="ledger_account_closed">利用終了</string>
+    <string name="ledger_account_balance_only">残高だけ公開</string>
+    <string name="ledger_account_shared_hint">取引と残高が相手に表示されます。</string>
+    <string name="ledger_account_balance_only_hint">名前と残高だけが相手に表示されます。</string>
+    <string name="ledger_account_private_hint">口座が相手に表示されません。</string>
+    <string name="ledger_account_adjust">残高を合わせる</string>
+    <string name="ledger_account_current">計算上の残高</string>
+    <string name="ledger_account_actual">実際の残高</string>
+    <string name="ledger_account_negative">マイナス残高</string>
+    <string name="ledger_account_adjust_hint">差額は残高調整の取引として保存します。</string>
+    <string name="ledger_account_balanced">残高を合わせました。</string>
+    <string name="ledger_kind_cash">現金</string>
+    <string name="ledger_kind_bank">銀行口座</string>
+    <string name="ledger_kind_credit_card">クレジットカード</string>
+    <string name="ledger_kind_debit_card">デビットカード</string>
+    <string name="ledger_kind_transit_card">交通系カード</string>
+    <string name="ledger_kind_e_money">電子マネー</string>
+    <string name="ledger_kind_points">ポイント</string>
+    <string name="ledger_kind_investment">投資</string>
+    <string name="ledger_kind_loan">ローン</string>
+    <string name="ledger_kind_receivable">受け取るお金</string>
+
+    <!-- 분류 규칙 -->
+    <string name="ledger_rule_hint">条件に合う新しい取引と品目のカテゴリを自動で決めます。</string>
+    <string name="ledger_rule_empty">カテゴリのルールがありません</string>
+    <string name="ledger_rule_add">ルールを追加</string>
+    <string name="ledger_rule_edit">ルールを編集</string>
+    <string name="ledger_rule_field">対象</string>
+    <string name="ledger_rule_field_item">品目</string>
+    <string name="ledger_rule_field_reg_no">登録番号</string>
+    <string name="ledger_rule_operator">条件</string>
+    <string name="ledger_rule_equals">完全一致</string>
+    <string name="ledger_rule_prefix">前方一致</string>
+    <string name="ledger_rule_contains">部分一致</string>
+    <string name="ledger_rule_value">値</string>
+    <string name="ledger_rule_any_scope">変更しない</string>
+    <string name="ledger_rule_personal">個人</string>
+    <string name="ledger_rule_learned">修正から学習</string>
+    <string name="ledger_rule_off">無効</string>
+    <string name="ledger_rule_enabled">有効</string>
+    <string name="ledger_rule_hits">%1$d回適用</string>
+    <string name="ledger_rule_past">過去の取引にも適用</string>
+    <string name="ledger_rule_delete_ask">ルールを削除しますか？</string>
+    <string name="ledger_rule_delete_body">保存済みの取引のカテゴリは変わりません。</string>
+
+    <!-- 가격 이력 -->
+    <string name="ledger_prices_search">品目名で検索</string>
+    <string name="ledger_prices_prompt">品目名で検索してください</string>
+    <string name="ledger_prices_prompt_body">レシートの品目を購入日と価格で比べます。</string>
+    <string name="ledger_prices_empty">見つかった品目がありません</string>
+    <string name="ledger_prices_lowest">最安値</string>
+    <string name="ledger_prices_lowest_of">最安値 %1$s・%2$s</string>
+    <string name="ledger_prices_per">%1$sあたり%2$s</string>
+    <string name="ledger_prices_each">1個あたり%1$s</string>
+
+    <!-- 가구 설정 -->
+    <string name="ledger_household_unsynced">世帯の設定をまだ受け取っていません</string>
+    <string name="ledger_household_start_day">月の開始日</string>
+    <string name="ledger_household_day">%1$d日</string>
+    <string name="ledger_household_start_day_hint">給料日に合わせると、その日から1か月として計算します。</string>
+    <string name="ledger_household_currency">基準通貨</string>
+    <string name="ledger_household_mode">分担方法</string>
+    <string name="ledger_mode_equal">半分ずつ</string>
+    <string name="ledger_mode_income">収入に比例</string>
+    <string name="ledger_mode_custom">割合を指定</string>
+    <string name="ledger_mode_equal_hint">共同の支出を50%ずつ分けます。</string>
+    <string name="ledger_mode_income_hint">直近3か月の手取り収入の割合で分けます。</string>
+    <string name="ledger_mode_custom_hint">決めた割合で分けます。</string>
+    <string name="ledger_household_income">収入の基準</string>
+    <string name="ledger_household_gross">額面の収入を基準にする</string>
+    <string name="ledger_income_net">手取り</string>
+    <string name="ledger_income_gross">額面</string>
+    <string name="ledger_household_ratio">現在の分担割合</string>
+    <string name="ledger_household_past_hint">分担方法を変えても、過去の取引の負担額はそのままです。</string>
+</resources>

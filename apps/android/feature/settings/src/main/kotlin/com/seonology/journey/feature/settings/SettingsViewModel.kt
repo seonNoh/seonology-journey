@@ -85,6 +85,7 @@ data class SettingsState(
     val account: Account? = null,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val hideAmounts: Boolean = false,
+    val ledgerLock: Boolean = false,
     val notify: NotifySettings? = null,
     val push: PushState = PushState.Waiting,
     val trips: List<TripOption> = emptyList(),
@@ -105,6 +106,7 @@ data class SettingsState(
 interface SettingsActions {
     fun setTheme(mode: ThemeMode) = Unit
     fun setHideAmounts(hide: Boolean) = Unit
+    fun setLedgerLock(on: Boolean) = Unit
     fun setNotify(kind: String, on: Boolean) = Unit
     fun setQuiet(from: LocalTime?, to: LocalTime?) = Unit
     fun selectTrip(id: String) = Unit
@@ -158,9 +160,9 @@ class SettingsViewModel @Inject constructor(
         chosen?.takeIf { id -> rows.any { it.id == id } } ?: ActiveTrip.select(rows, LocalDate.now())?.id
     }.distinctUntilChanged()
 
-    private data class Own(val account: Account?, val theme: ThemeMode, val hideAmounts: Boolean, val notify: NotifySettings?)
+    private data class Own(val account: Account?, val theme: ThemeMode, val hideAmounts: Boolean, val ledgerLock: Boolean, val notify: NotifySettings?)
 
-    private val own = combine(accounts.account, preferences.theme, preferences.hideAmounts, preferences.notify, ::Own)
+    private val own = combine(accounts.account, preferences.theme, preferences.hideAmounts, preferences.ledgerLock, preferences.notify, ::Own)
     private val tripList = combine(options, tripId) { rows, id -> rows.map { TripOption(it.id, it.title, it.startDate, it.endDate) } to id }
 
     private data class Progress(val trash: List<DeletedTrip>, val lastAt: Long?, val waiting: Int)
@@ -172,6 +174,7 @@ class SettingsViewModel @Inject constructor(
             account = own.account,
             theme = own.theme,
             hideAmounts = own.hideAmounts,
+            ledgerLock = own.ledgerLock,
             notify = own.notify,
             push = when {
                 !push.available -> PushState.Unsupported
@@ -241,6 +244,7 @@ class SettingsViewModel @Inject constructor(
 
     override fun setTheme(mode: ThemeMode) = edit { preferences.setTheme(mode) }
     override fun setHideAmounts(hide: Boolean) = edit { preferences.setHideAmounts(hide) }
+    override fun setLedgerLock(on: Boolean) = edit { preferences.setLedgerLock(on) }
     override fun setNotify(kind: String, on: Boolean) = edit {
         preferences.setNotify(kind, on)
         guide.sync() // 근처 알림을 끄면 등록한 지오펜스도 지운다

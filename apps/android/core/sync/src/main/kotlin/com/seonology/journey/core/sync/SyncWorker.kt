@@ -13,6 +13,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.seonology.journey.core.database.OutboxDao
+import com.seonology.journey.core.database.ReceiptUploadDao
 import com.seonology.journey.core.database.SyncDao
 import com.seonology.journey.core.database.Transactor
 import com.seonology.journey.core.database.UploadDao
@@ -107,6 +108,38 @@ abstract class SyncModule {
     @IntoSet
     abstract fun notifications(store: NotificationStore): EntityStore
 
+    @Binds
+    @IntoSet
+    abstract fun householdSettings(store: HouseholdSettingsStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun accounts(store: LedgerAccountStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun categories(store: CategoryStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun merchants(store: MerchantStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun categoryRules(store: CategoryRuleStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun budgets(store: BudgetStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun receiptScans(store: ReceiptScanStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun receipts(store: ReceiptStore): EntityStore
+
     /** `:core:notify`가 푸시 기기를 등록하면 제공한다. 없어도 실시간 연결은 된다. */
     @BindsOptionalOf
     abstract fun pushDevice(): PushDevice
@@ -123,11 +156,17 @@ abstract class SyncModule {
             outbox: OutboxDao,
             sync: SyncDao,
             uploads: UploadDao,
+            receipts: ReceiptUploadDao,
             api: SyncApi,
             stores: Set<@JvmSuppressWildcards EntityStore>,
         ) = SyncEngine(
             transactor, outbox, sync, api, stores,
-            onRenamed = { if (it.entity == Entities.TRIP) uploads.moveTrip(it.temporary, it.id) },
+            onRenamed = {
+                if (it.entity == Entities.TRIP) {
+                    uploads.moveTrip(it.temporary, it.id)
+                    receipts.moveTrip(it.temporary, it.id)
+                }
+            },
         )
 
         @Provides

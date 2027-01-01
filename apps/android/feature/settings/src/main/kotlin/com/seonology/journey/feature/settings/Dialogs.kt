@@ -65,9 +65,10 @@ private fun Counts(unsent: Unsent) {
     val c = JourneyTheme.colors
     if (unsent.allChanges > 0) Text(stringResource(R.string.signout_unsent_changes, unsent.allChanges), color = c.text, style = JourneyType.bodyStrong)
     if (unsent.allUploads > 0) Text(stringResource(R.string.signout_unsent_uploads, unsent.allUploads), color = c.text, style = JourneyType.bodyStrong)
+    if (unsent.allReceipts > 0) Text(stringResource(R.string.signout_unsent_receipts, unsent.allReceipts), color = c.text, style = JourneyType.bodyStrong)
 }
 
-/** 보내지 않은 변경이나 사진이 있으면 건수를 보여 주고 「보낸 뒤 로그아웃」과 「버리고 로그아웃」에서 고르게 한다. */
+/** 보내지 않은 변경, 사진, 영수증이 있으면 건수를 보여 주고 「보낸 뒤 로그아웃」과 「버리고 로그아웃」에서 고르게 한다. */
 @Composable
 internal fun SignOutDialog(state: SignOutState, actions: SettingsActions) {
     val cancel = @Composable {
@@ -90,7 +91,7 @@ internal fun SignOutDialog(state: SignOutState, actions: SettingsActions) {
             stringResource(R.string.signout_unsent_title),
             message = {
                 Counts(state.unsent)
-                val stuck = state.unsent.blocked + state.unsent.failedUploads
+                val stuck = state.unsent.stuck
                 val problem = when (state.problem) {
                     SendProblem.Offline -> stringResource(R.string.signout_offline)
                     SendProblem.LoginExpired -> stringResource(R.string.signout_login_expired)

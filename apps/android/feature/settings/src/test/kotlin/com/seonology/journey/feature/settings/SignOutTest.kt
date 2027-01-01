@@ -55,6 +55,20 @@ class SignOutTest {
     }
 
     @Test
+    fun `보내지 못한 영수증도 건수에 넣고 모두 보낼 때까지 기다린다`() = runBlocking {
+        uploads.counts.value = UploadCounts(receipts = 2, failedReceipts = 1)
+        val unsent = signOut.unsent().first()
+        assertEquals(Unsent(receipts = 2, failedReceipts = 1), unsent)
+        assertFalse(unsent.isEmpty)
+        assertEquals(3, unsent.allReceipts)
+        val result = async { signOut.send() }
+        delay(300)
+        assertFalse(result.isCompleted)
+        uploads.counts.value = UploadCounts(failedReceipts = 1)
+        assertEquals("실패한 영수증은 확인이 필요하다", SendProblem.Blocked, result.await())
+    }
+
+    @Test
     fun `모두 보낼 때까지 기다린다`() = runBlocking {
         edit("a")
         uploads.counts.value = UploadCounts(waiting = 1)

@@ -14,6 +14,7 @@ import mockwebserver3.RecordedRequest
 /**
  * 운영 서버의 계약 가운데 동기화에 필요한 부분만 메모리로 흉내 낸다.
  * 만들 때 새 ID를 발급하고(요청의 `id`는 무시), 카드·준비물의 단건 조회는 405, 사진의 단건 조회는 501, `limit`이 100을 넘으면 400이다.
+ * 가계부는 요청의 `id`를 그대로 쓰고, 거래와 영수증만 단건을 조회할 수 있다. 거래의 응답에는 `account_id`, `category_id`가 없다.
  */
 class FakeJourneyServer : Dispatcher() {
     /** 종류와 번호로 찾는 현재 값 */
@@ -30,7 +31,7 @@ class FakeJourneyServer : Dispatcher() {
 
     fun store(entity: String, id: String, value: JsonObject): JsonObject {
         val version = (rows[entity to id]?.version() ?: 0) + 1
-        val hasId = entity != Entities.USER_SETTINGS // 설정의 JSON에는 번호가 없다
+        val hasId = entity != Entities.USER_SETTINGS && entity != Entities.HOUSEHOLD_SETTINGS // 설정의 JSON에는 번호가 없다
         val saved = JsonObject(value + mapOf("version" to JsonPrimitive(version)) + if (hasId) mapOf("id" to JsonPrimitive(id)) else emptyMap())
         rows[entity to id] = saved
         changed += entity to id
@@ -75,8 +76,47 @@ class FakeJourneyServer : Dispatcher() {
             path[0] == "cards" -> if (method == "GET") MockResponse(code = 405) else single(method, Entities.PLAN_CARD, path[1], body)
             path[0] == "checklists" -> if (method == "GET") MockResponse(code = 405) else single(method, Entities.CHECKLIST, path[1], body)
             path[0] == "media" -> if (method == "GET") MockResponse(code = 501) else single(method, Entities.MEDIA, path[1], body)
+            path == listOf("household", "settings") -> single(method, Entities.HOUSEHOLD_SETTINGS, "1", body)
+            path[0] == "ledger" && path.size == 2 && path[1] in LEDGER -> {
+                val entity = LEDGER.getValue(path[1])
+                if (method == "GET") list(entity, null, request) else json(201, store(entity, body.text("id")!!, if (entity == Entities.TRANSACTION) ledger(JsonObject(emptyMap()), body) else body))
+            }
+            path[0] == "ledger" && path.size == 3 && path[1] in LEDGER -> {
+                val entity = LEDGER.getValue(path[1])
+                if (method == "GET" && entity != Entities.TRANSACTION) return MockResponse(code = 405)
+                val fields = rows[entity to path[2]]?.takeIf { method == "PATCH" && entity == Entities.TRANSACTION }?.let { ledger(it, body) }
+                single(method, entity, path[2], fields ?: body)
+            }
+            path[0] == "receipts" && path.size == 2 -> single(method, Entities.RECEIPT, path[1], body)
+            path[0] == "receipts" -> single(method, Entities.RECEIPT, path[1], JsonObject(mapOf("version" to body.getValue("version"), "review_state" to JsonPrimitive(path[2] + "ed"))))
             else -> MockResponse(code = 501)
         }
+    }
+
+    /** 엔 거래의 계정별, 분류별 금액을 서버처럼 만든다. 고친 칸만 돌려준다. */
+    private fun ledger(saved: JsonObject, body: JsonObject): JsonObject {
+        val now = JsonObject(saved + body)
+        val total = now.child("total")!!.long("minor")!!
+        val sign = if (now.text("type") == "expense") 1 else -1
+        fun row(key: String, id: String, minor: Long) = buildJsonObject {
+            put("id", Uuid7.next())
+            put(key, id)
+            put("amount_minor", minor)
+            put("base_minor_jpy", minor)
+            if (key == "category_id") put("currency", "JPY") else put("amount_state", "final")
+        }
+        val account = body.text("account_id") ?: saved.children("entries").singleOrNull()?.text("account_id")
+        val category = body.text("category_id") ?: saved.children("splits").singleOrNull()?.text("category_id")
+        return JsonObject(
+            body - "account_id" - "category_id" + buildMap {
+                put("base_minor_jpy", JsonPrimitive(total))
+                put("booked_on", JsonPrimitive(now.text("occurred_at")!!.take(10)))
+                if (account != null) put("entries", JsonArray(listOf(row("account_id", account, -sign * total))))
+                val split = body.children("splits")
+                if (split.isNotEmpty()) put("splits", JsonArray(split.map { row("category_id", it.text("category_id")!!, it.long("amount_minor")!!) }))
+                else if (category != null) put("splits", JsonArray(listOf(row("category_id", category, sign * total))))
+            },
+        )
     }
 
     private fun detail(trip: String) = buildJsonObject {
@@ -127,4 +167,11 @@ class FakeJourneyServer : Dispatcher() {
     }
 
     private fun json(code: Int, body: JsonObject) = MockResponse(code = code, body = body.toString())
+
+    private companion object {
+        val LEDGER = mapOf(
+            "transactions" to Entities.TRANSACTION, "accounts" to Entities.ACCOUNT, "categories" to Entities.CATEGORY,
+            "merchants" to Entities.MERCHANT, "rules" to Entities.CATEGORY_RULE,
+        )
+    }
 }

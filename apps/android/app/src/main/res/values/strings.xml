@@ -8,4 +8,27 @@
     <string name="login_no_browser">로그인에 사용할 브라우저가 없습니다</string>
     <string name="login_connect_failed">로그인 서버에 연결하지 못했습니다</string>
     <string name="login_not_finished">로그인을 마치지 못했습니다</string>
+
+    <string name="capture_receipt">영수증 찍기</string>
+    <string name="capture_expense">지출 입력</string>
+    <string name="shortcut_nearby">근처</string>
+    <string name="shortcut_today">오늘 일정</string>
+
+    <string name="lock_locked_title">가계부가 잠겨 있습니다</string>
+    <string name="lock_locked_hint">지문, 얼굴 또는 화면 잠금으로 열 수 있습니다</string>
+    <string name="lock_unlock">잠금 해제</string>
+    <string name="lock_unlock_title">가계부 잠금 해제</string>
+    <string name="lock_no_screen_lock">휴대폰의 화면 잠금을 먼저 설정해 주세요</string>
+    <string name="lock_open_settings">설정 열기</string>
+
+    <string name="share_title">공유한 파일 저장</string>
+    <string name="share_kind_receipt">영수증</string>
+    <string name="share_kind_photo">여행 사진</string>
+    <string name="share_kind_booking">예약</string>
+    <string name="share_file">파일 %1$d</string>
+    <string name="share_reading">글자를 읽는 중</string>
+    <string name="share_booking_later">예약 문서는 아직 저장할 수 없습니다. 영수증이면 「영수증」을 눌러 주세요.</string>
+    <string name="share_photo_trip">사진은 「%1$s」에 올립니다</string>
+    <string name="share_receipts_added">영수증 %1$d장을 보냅니다</string>
+    <string name="share_receipts_failed">영수증 %1$d장은 열 수 없는 파일입니다</string>
 </resources>

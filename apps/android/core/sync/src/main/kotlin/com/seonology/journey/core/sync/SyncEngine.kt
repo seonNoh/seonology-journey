@@ -25,6 +25,18 @@ interface EntityStore {
     suspend fun get(id: String): JsonObject?
     suspend fun put(id: String, payload: JsonObject)
     suspend fun delete(id: String)
+
+    /**
+     * 서버가 보낸 값을 휴대폰에서 비교하고 저장하는 형식으로 맞춘다. 요청과 응답의 칸이 다른 항목은 요청의 칸을 여기서 채운다.
+     * 채우지 않으면 그 칸의 수정은 기준값도 상대 값도 비어 있어 충돌을 찾지 못한다.
+     */
+    fun normalize(payload: JsonObject): JsonObject = payload
+
+    /** 아직 보내지 않은 수정 [earlier]에 그 뒤의 수정 [later]를 합친다. */
+    fun join(earlier: JsonObject, later: JsonObject): JsonObject = FieldMerge.overlay(earlier, later)
+
+    /** [fields]를 고칠 때 기준값으로 남길 칸. [put]이 다른 칸까지 다시 계산하면 그 칸도 넣어야 수정을 버릴 때 되돌릴 수 있다. */
+    fun baseKeys(fields: Set<String>): Set<String> = fields
 }
 
 /** 화면에서 저장한 변경 1건 */
@@ -97,13 +109,13 @@ class SyncEngine(
                 store.put(change.id, FieldMerge.overlay(before, change.fields))
                 val open = waiting.lastOrNull()?.takeIf { it.notApplied && !it.isAction && it.method != "DELETE" }
                 if (open == null) {
-                    val base = FieldMerge.pick(before, change.fields.keys)
+                    val base = FieldMerge.pick(before, store.baseKeys(change.fields.keys))
                     outbox.save(entry(change, "PATCH", change.path, change.path, before.version(), base, change.fields).copy(parentId = parent))
                 } else {
                     // 내용이 바뀌므로 새 키를 쓴다. 순서는 createdAt이 지킨다.
-                    val base = open.base?.let { FieldMerge.overlay(FieldMerge.pick(before, change.fields.keys), parse(it)) }
+                    val base = open.base?.let { FieldMerge.overlay(FieldMerge.pick(before, store.baseKeys(change.fields.keys)), parse(it)) }
                     outbox.delete(open.opId)
-                    val merged = open.renewed(open.baseVersion, base, FieldMerge.overlay(parse(open.body), change.fields))
+                    val merged = open.renewed(open.baseVersion, base, store.join(parse(open.body), change.fields))
                     // 뒤에 만든 새 항목을 가리키게 됐으면 그 항목보다 나중에 보낸다.
                     outbox.save(if (parent == null || open.isCreate) merged else merged.copy(parentId = parent, createdAt = nextCreatedAt()))
                 }
@@ -227,7 +239,9 @@ class SyncEngine(
         }
     }
 
-    private suspend fun resolve(entry: OutboxEntry, current: JsonObject, related: List<Change>) {
+    private suspend fun resolve(entry: OutboxEntry, latest: JsonObject, related: List<Change>) {
+        val store = stores.getValue(entry.entity)
+        val current = store.normalize(latest)
         outbox.delete(entry.opId)
         if (entry.baseVersion != null && entry.baseVersion == current.version()) {
             // 버전이 같은데도 거절됐다. 합쳐서 다시 보내도 결과가 같으므로 멈춘다.
@@ -240,7 +254,7 @@ class SyncEngine(
             when {
                 merged.conflicts.isNotEmpty() -> outbox.save(entry.copy(state = CONFLICT, theirs = current.toString()))
                 merged.body.isNotEmpty() ->
-                    outbox.save(entry.renewed(current.version(), FieldMerge.pick(current, merged.body.keys), merged.body))
+                    outbox.save(entry.renewed(current.version(), FieldMerge.pick(current, store.baseKeys(merged.body.keys)), merged.body))
             }
         }
         receive(entry.entity, entry.entityId, current)
@@ -266,7 +280,7 @@ class SyncEngine(
         outbox.delete(opId)
         if (keepMine) {
             val mine = parse(entry.body)
-            outbox.save(entry.renewed(theirs.version(), FieldMerge.pick(theirs, mine.keys), mine))
+            outbox.save(entry.renewed(theirs.version(), FieldMerge.pick(theirs, stores.getValue(entry.entity).baseKeys(mine.keys)), mine))
         }
         receive(entry.entity, id, theirs)
     }
@@ -320,19 +334,20 @@ class SyncEngine(
      * 서버 값을 넣되 아직 보내지 않은 내 수정은 그 위에 남긴다.
      * [acknowledged]이면 방금 보낸 내 요청의 응답이다. 그사이 상대가 고친 내용이 없으므로, 서버가 시각의 표기 등을 바꿨어도 충돌로 보지 않는다.
      */
-    private suspend fun receive(entity: String, id: String, payload: JsonObject, generation: Int? = null, acknowledged: Boolean = false) {
+    private suspend fun receive(entity: String, id: String, received: JsonObject, generation: Int? = null, acknowledged: Boolean = false) {
         val store = stores[entity] ?: return // 새 서버가 보낸 모르는 종류
-        var shown = payload
+        val payload = store.normalize(received)
+        var unsent = JsonObject(emptyMap())
         val waiting = outbox.forEntity(id)
         for (entry in waiting.filter { it.method == "PATCH" && !it.isAction }) {
             val mine = parse(entry.body)
             val fresh = entry.state == PENDING && entry.attempts == 0
             if (fresh && (acknowledged || FieldMerge.merge(parse(entry.base), mine, payload).conflicts.isEmpty())) {
-                outbox.save(entry.copy(baseVersion = payload.version(), base = FieldMerge.pick(payload, mine.keys).toString()))
+                outbox.save(entry.copy(baseVersion = payload.version(), base = FieldMerge.pick(payload, store.baseKeys(mine.keys)).toString()))
             }
-            shown = FieldMerge.overlay(shown, mine)
+            unsent = store.join(unsent, mine)
         }
-        if (waiting.none { it.method == "DELETE" }) store.put(id, shown)
+        if (waiting.none { it.method == "DELETE" }) store.put(id, FieldMerge.overlay(payload, unsent))
         sync.saveIndex(SyncIndex(entity, id, payload.version() ?: 0, generation ?: sync.state()?.generation ?: 1))
     }
 

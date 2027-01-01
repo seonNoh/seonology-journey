@@ -11,6 +11,7 @@ internal fun sampleState(device: DeviceCase = DeviceCase()): SettingsState {
         account = Account(say("김여정", "山田花子"), "traveler"),
         theme = if (device.dark) ThemeMode.DARK else ThemeMode.LIGHT,
         hideAmounts = true,
+        ledgerLock = true,
         notify = NotifySettings(mapOf("nearby" to false), "22:00", "07:00"),
         push = PushState.Registered,
         trips = listOf(
@@ -35,7 +36,7 @@ internal fun sampleState(device: DeviceCase = DeviceCase()): SettingsState {
         trash = listOf(DeletedTrip("trip-9", say("취소한 여행", "中止した旅行"), "2026-11-01", "2026-11-03", 1_798_600_000_000, "{}")),
         lastSyncAt = 1_798_600_000_000,
         waiting = 2,
-        version = "1.16.0",
+        version = "1.17.0",
     )
 }
 

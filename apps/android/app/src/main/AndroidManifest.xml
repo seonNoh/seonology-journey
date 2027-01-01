@@ -34,27 +34,40 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- 다른 앱에서 공유한 사진과 동영상을 대기열에 넣는다. 복사하는 동안 화면을 돌려도 처음부터 다시 하지 않는다. -->
+        <!-- 바로가기를 MainActivity로 넘긴다. 작업을 나누지 않으면 바로가기를 누를 때 앱의 화면이 모두 닫힌다. -->
+        <activity
+            android:name=".ShortcutActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- 다른 앱에서 공유한 사진, 동영상, PDF를 영수증과 여행 사진으로 나눠 저장한다. 복사하는 동안 화면을 돌려도 처음부터 다시 하지 않는다. -->
         <activity
             android:name=".ShareReceiverActivity"
             android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:excludeFromRecents="true"
             android:exported="true"
-            android:label="@string/share_target_label"
-            android:theme="@style/Theme.Journey.Transparent">
+            android:label="@string/share_target_label">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="video/*" />
+                <data android:mimeType="application/pdf" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="video/*" />
+                <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
 

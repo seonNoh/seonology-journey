@@ -18,6 +18,9 @@
     <string name="amounts_title">금액 숨김</string>
     <string name="amounts_hint">금액 자리에 •••••를 표시합니다</string>
 
+    <string name="lock_title">가계부 잠금</string>
+    <string name="lock_hint">가계부, 거래, 영수증, 여행 지출을 열 때 지문, 얼굴 또는 화면 잠금을 확인합니다. 앱을 벗어나고 5분이 지나면 다시 잠급니다. 영수증 촬영과 지출 입력은 잠그지 않습니다.</string>
+
     <string name="notify_title">알림</string>
     <string name="notify_hint">휴대폰이 만드는 알림에 바로 적용됩니다. 서버가 보내는 푸시에 적용하는 기능은 준비 중입니다.</string>
     <string name="notify_departure">출발 시각</string>
@@ -124,6 +127,7 @@
     <string name="signout_unsent_title">보내지 않은 내용이 있습니다</string>
     <string name="signout_unsent_changes">변경 %1$d건</string>
     <string name="signout_unsent_uploads">사진과 동영상 %1$d개</string>
+    <string name="signout_unsent_receipts">영수증 %1$d장</string>
     <string name="signout_unsent_message">버리고 로그아웃하면 이 내용은 되돌릴 수 없습니다.</string>
     <string name="signout_blocked">이 가운데 %1$d건은 확인이 필요해 보낼 수 없습니다.</string>
     <string name="signout_offline">서버에 연결하지 못해 보내지 못했습니다.</string>

@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,8 +59,13 @@ data object SettingsKey : NavKey
 /** 사람이 창을 보고 누르기에는 짧은 시간(밀리초) */
 private const val SILENT_MS = 400L
 
+/** [confirmUnlock]은 가계부 잠금을 끄기 전에 부른다. `:app`이 본인 확인을 마친 뒤에 넘겨받은 함수를 실행한다. */
 @Composable
-fun SettingsRoute(modifier: Modifier = Modifier, viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsRoute(
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = hiltViewModel(),
+    confirmUnlock: (onConfirmed: () -> Unit) -> Unit = { it() },
+) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -98,11 +104,18 @@ fun SettingsRoute(modifier: Modifier = Modifier, viewModel: SettingsViewModel = 
     val resources = LocalResources.current
     LaunchedEffect(viewModel, resources) { viewModel.messages.collect { snackbar.showSnackbar(resources.getString(it)) } }
 
+    val confirm by rememberUpdatedState(confirmUnlock)
+    val actions = remember(viewModel) {
+        object : SettingsActions by viewModel {
+            override fun setLedgerLock(on: Boolean) = if (on) viewModel.setLedgerLock(true) else confirm { viewModel.setLedgerLock(false) }
+        }
+    }
+
     Box(modifier.fillMaxSize()) {
         SettingsScreen(
             state = state,
             permissions = permissions,
-            actions = viewModel,
+            actions = actions,
             onLanguage = {
                 viewModel.setLocale(it)
                 if (AppLanguage.apply(context, it)) activity?.recreate()
@@ -153,6 +166,7 @@ fun SettingsScreen(
             LanguageSection(onLanguage)
             ThemeSection(state.theme, actions::setTheme)
             AmountsSection(state.hideAmounts, actions::setHideAmounts)
+            LedgerLockSection(state.ledgerLock, actions::setLedgerLock)
             NotifySection(state.notify, state.push, actions)
             PermissionSection(permissions) { if (it == PermissionKind.BACKGROUND_LOCATION) explaining = true else onRequestPermission(it) }
             TripSection(state.trip) { choosingTrip = true }

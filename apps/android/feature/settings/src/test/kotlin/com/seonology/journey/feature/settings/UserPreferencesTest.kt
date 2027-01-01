@@ -60,8 +60,8 @@ class UserPreferencesTest {
         val preferences = preferences()
         assertEquals(ThemeMode.LIGHT, preferences.theme.value)
         store.put("me", Fixtures.settings())
-        waitUntil("옮긴 값") { waiting() == 1 && preferences.theme.value == ThemeMode.LIGHT }
-        assertEquals("light", prefs.getString("theme_mode", null) ?: "")
+        // 휴대폰의 값은 대기열에 넣은 뒤 DB의 변경을 한 번 더 받아서 새 형식으로 바뀐다.
+        waitUntil("옮긴 값") { waiting() == 1 && preferences.theme.value == ThemeMode.LIGHT && prefs.getString("theme_mode", null) == "light" }
         f.engine.run()
 
         // 그 뒤 웹에서 기기 설정으로 바꾸면 그대로 따른다.
@@ -90,6 +90,19 @@ class UserPreferencesTest {
         waitUntil("보낼 요청") { waiting() == 1 }
         f.engine.run()
         assertEquals(json("""{"theme":"dark","hide_amounts":true}"""), json(f.server.sent.single().body!!))
+    }
+
+    @Test
+    fun `가계부 잠금은 받기 전에 켠 값도 남고 계정에 저장된다`() = runBlocking {
+        val preferences = preferences()
+        assertEquals(false, preferences.ledgerLock.value)
+        preferences.setLedgerLock(true)
+        waitUntil("잠금") { preferences.ledgerLock.value }
+        assertTrue("앱을 다시 켜면 DB를 읽기 전에도 잠근 상태이다", prefs.getBoolean("ledger_lock", false))
+        store.put("me", Fixtures.settings())
+        waitUntil("보낼 요청") { waiting() == 1 && preferences.ledgerLock.value }
+        f.engine.run()
+        assertEquals(json("""{"ledger_lock":true}"""), json(f.server.sent.single().body!!))
     }
 
     @Test

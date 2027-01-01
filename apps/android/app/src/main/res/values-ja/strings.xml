@@ -7,4 +7,27 @@
     <string name="login_no_browser">ログインに使用できるブラウザがありません</string>
     <string name="login_connect_failed">ログインサーバーに接続できませんでした</string>
     <string name="login_not_finished">ログインを完了できませんでした</string>
+
+    <string name="capture_receipt">レシートを撮る</string>
+    <string name="capture_expense">支出を入力</string>
+    <string name="shortcut_nearby">周辺</string>
+    <string name="shortcut_today">今日の予定</string>
+
+    <string name="lock_locked_title">家計簿はロックされています</string>
+    <string name="lock_locked_hint">指紋、顔認証、または画面ロックで開けます</string>
+    <string name="lock_unlock">ロックを解除</string>
+    <string name="lock_unlock_title">家計簿のロックを解除</string>
+    <string name="lock_no_screen_lock">先に端末の画面ロックを設定してください</string>
+    <string name="lock_open_settings">設定を開く</string>
+
+    <string name="share_title">共有したファイルを保存</string>
+    <string name="share_kind_receipt">レシート</string>
+    <string name="share_kind_photo">旅行の写真</string>
+    <string name="share_kind_booking">予約</string>
+    <string name="share_file">ファイル %1$d</string>
+    <string name="share_reading">文字を読み取り中</string>
+    <string name="share_booking_later">予約の書類はまだ保存できません。レシートの場合は「レシート」を押してください。</string>
+    <string name="share_photo_trip">写真は「%1$s」にアップロードします</string>
+    <string name="share_receipts_added">レシート%1$d枚を送信します</string>
+    <string name="share_receipts_failed">レシート%1$d枚は開けないファイルです</string>
 </resources>

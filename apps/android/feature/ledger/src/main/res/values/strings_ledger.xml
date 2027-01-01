@@ -1,0 +1,314 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 공통 -->
+    <string name="ledger_all">전체</string>
+    <string name="ledger_me">나</string>
+    <string name="ledger_partner">상대</string>
+    <string name="ledger_shared">공동</string>
+    <string name="ledger_scope_ours">우리</string>
+    <string name="ledger_scope_me">나</string>
+    <string name="ledger_private">나만 보기</string>
+    <string name="ledger_private_hint">켜면 상대에게 거래 내용이 보이지 않습니다.</string>
+    <string name="ledger_visible_both">둘 다 보기</string>
+    <string name="ledger_private_account">개인 계정</string>
+    <string name="ledger_no_category">분류 없음</string>
+    <string name="ledger_category_more">%1$s 외 %2$d개</string>
+    <string name="ledger_no_trip">여행 없음</string>
+    <string name="ledger_all_trips">모든 여행</string>
+    <string name="ledger_choose">선택</string>
+    <string name="ledger_unset">없음</string>
+    <string name="ledger_on">켜짐</string>
+    <string name="ledger_off">꺼짐</string>
+    <string name="ledger_count">%1$d건</string>
+    <string name="ledger_previous">이전</string>
+    <string name="ledger_next">다음</string>
+    <string name="ledger_retry">다시 시도</string>
+    <string name="ledger_loading">불러오는 중</string>
+    <string name="ledger_load_failed">불러오지 못했습니다</string>
+    <string name="ledger_online_only">인터넷에 연결하면 사용할 수 있습니다</string>
+    <string name="ledger_saved">저장했습니다.</string>
+    <string name="ledger_save_failed">저장하지 못했습니다. 다시 시도해 주세요.</string>
+    <string name="ledger_needs_review">확인 필요</string>
+    <string name="ledger_one_off">일회성</string>
+    <string name="ledger_status_pending">결제 대기</string>
+    <string name="ledger_status_voided">취소됨</string>
+    <string name="ledger_removed">「%1$s」 거래를 삭제했습니다.</string>
+    <string name="ledger_removed_count">거래 %1$d건을 삭제했습니다.</string>
+
+    <!-- 날짜와 시각 -->
+    <string name="ledger_date_pattern">M월 d일 EEEE</string>
+    <string name="ledger_date_pattern_year">yyyy년 M월 d일</string>
+    <string name="ledger_time_pattern">M월 d일 HH:mm</string>
+    <string name="ledger_as_of">%1$s 기준</string>
+    <string name="ledger_as_of_never">서버의 요약을 아직 받지 않았습니다</string>
+    <string name="ledger_year_month">%1$d년 %2$d월</string>
+    <string name="ledger_year">%1$d년</string>
+    <string name="ledger_today">오늘</string>
+    <string name="ledger_yesterday">어제</string>
+
+    <!-- 칸 이름 -->
+    <string name="ledger_amount">금액</string>
+    <string name="ledger_merchant">가게</string>
+    <string name="ledger_category">분류</string>
+    <string name="ledger_account">계정</string>
+    <string name="ledger_share">분담</string>
+    <string name="ledger_occurred">시각</string>
+    <string name="ledger_date">날짜</string>
+    <string name="ledger_time">시간</string>
+    <string name="ledger_trip">여행</string>
+    <string name="ledger_note">메모</string>
+    <string name="ledger_visibility">공개 범위</string>
+    <string name="ledger_name">이름</string>
+    <string name="ledger_currency">통화</string>
+    <string name="ledger_field_other">기타 항목</string>
+    <string name="ledger_type_expense">지출</string>
+    <string name="ledger_type_income">수입</string>
+    <string name="ledger_type_transfer">이체</string>
+    <string name="ledger_type_refund">환불</string>
+    <string name="ledger_type_adjustment">잔액 조정</string>
+    <string name="ledger_type_opening">시작 잔액</string>
+
+    <!-- 첫 화면 -->
+    <string name="ledger_search">가게, 메모 검색</string>
+    <string name="ledger_spent_in">%1$d월에 쓴 돈</string>
+    <string name="ledger_show_amounts">금액 보기</string>
+    <string name="ledger_hide_amounts">금액 숨기기</string>
+    <string name="ledger_budget_none">이번 달 예산이 없습니다</string>
+    <string name="ledger_budget_used_left">예산의 %1$d%% 사용 · %2$s 남음</string>
+    <string name="ledger_budget_used_over">예산의 %1$d%% 사용 · %2$s 초과</string>
+    <string name="ledger_receipt">영수증</string>
+    <string name="ledger_recent">최근 거래</string>
+    <string name="ledger_see_all">전체 보기</string>
+    <string name="ledger_empty_first">기록한 거래가 없습니다</string>
+    <string name="ledger_empty_first_action">영수증 찍기</string>
+    <string name="ledger_hidden_count">상대의 개인 거래 %1$d건 제외</string>
+    <string name="ledger_review">확인함</string>
+    <string name="ledger_problem_conflict">상대가 먼저 고친 거래</string>
+    <string name="ledger_problem_rejected">저장되지 않은 거래</string>
+    <string name="ledger_manage">관리</string>
+    <string name="ledger_accounts">계정</string>
+    <string name="ledger_rules">분류 규칙</string>
+    <string name="ledger_prices">가격 이력</string>
+    <string name="ledger_household">가구 설정</string>
+
+    <!-- 충돌과 거절 -->
+    <string name="ledger_conflict">상대가 같은 항목을 먼저 바꿨습니다. 저장할 값을 골라 주세요.</string>
+    <string name="ledger_conflict_mine">내 값</string>
+    <string name="ledger_conflict_theirs">상대의 값</string>
+    <string name="ledger_conflict_keep_mine">내 값으로 저장</string>
+    <string name="ledger_conflict_use_theirs">상대의 값으로 저장</string>
+    <string name="ledger_rejected">서버가 변경 내용을 저장하지 못했습니다.</string>
+    <string name="ledger_rejected_missing">다른 기기에서 이미 삭제한 항목입니다.</string>
+    <string name="ledger_rejected_discard">변경 취소</string>
+
+    <!-- 거래 목록 -->
+    <string name="ledger_transactions">거래</string>
+    <string name="ledger_view_day">일</string>
+    <string name="ledger_view_week">주</string>
+    <string name="ledger_view_month">월</string>
+    <string name="ledger_view_year">년</string>
+    <string name="ledger_spent">쓴 돈</string>
+    <string name="ledger_empty">거래가 없습니다</string>
+    <string name="ledger_empty_hint">기간이나 조건을 바꿔 보세요.</string>
+    <string name="ledger_select">여러 건 선택</string>
+    <string name="ledger_select_end">선택 끝내기</string>
+    <string name="ledger_selected">%1$d건 선택</string>
+    <string name="ledger_choose_transaction">거래를 고르면 상세가 나옵니다</string>
+
+    <!-- 거래 상세 -->
+    <string name="ledger_detail_title">거래 상세</string>
+    <string name="ledger_missing">삭제했거나 볼 수 없는 거래입니다</string>
+    <string name="ledger_removing">삭제한 거래입니다</string>
+    <string name="ledger_splits">분류별 금액</string>
+    <string name="ledger_entries">결제</string>
+    <string name="ledger_shares">부담액</string>
+    <string name="ledger_local_amount">현지 금액</string>
+    <string name="ledger_rate">1 %1$s = %2$s엔 · %3$s 기준</string>
+    <string name="ledger_open_receipt">영수증 열기</string>
+    <string name="ledger_receipt_no">영수증 %1$d</string>
+    <string name="ledger_open_trip">여행 열기</string>
+    <string name="ledger_part">분류 %1$d</string>
+    <string name="ledger_part_add">분류 나누기</string>
+    <string name="ledger_part_remove">분류 %1$d 삭제</string>
+    <string name="ledger_part_rest">남은 금액</string>
+    <string name="ledger_learn">이 가게는 앞으로도 이 분류로 저장</string>
+    <string name="ledger_from_account">보내는 계정</string>
+    <string name="ledger_to_account">받는 계정</string>
+    <string name="ledger_my_share">내 부담(%)</string>
+    <string name="ledger_partner_share">상대 부담 %1$s%%</string>
+    <string name="ledger_percent_invalid">0에서 100까지 소수 둘째 자리로 입력해 주세요.</string>
+
+    <!-- 지출 입력 -->
+    <string name="ledger_entry_title">지출 입력</string>
+    <string name="ledger_key_back">한 글자 지우기</string>
+    <string name="ledger_key_plus">더하기</string>
+    <string name="ledger_key_minus">빼기</string>
+    <string name="ledger_key_point">소수점</string>
+    <string name="ledger_yen">엔 환산액</string>
+    <string name="ledger_yen_hint">%1$s는 기준 환율이 없습니다. 엔 계정을 고르고 엔 금액을 입력해 주세요.</string>
+    <string name="ledger_no_rate">받아 둔 환율이 없어 저장한 뒤에 환산합니다.</string>
+    <string name="ledger_problem_amount">0보다 큰 금액을 입력해 주세요.</string>
+    <string name="ledger_problem_account">계정을 골라 주세요.</string>
+    <string name="ledger_problem_category">분류를 골라 주세요.</string>
+    <string name="ledger_problem_yen">엔 환산액을 입력해 주세요.</string>
+    <string name="ledger_problem_yen_account">엔 계정을 먼저 추가해 주세요.</string>
+
+    <!-- 예산 -->
+    <string name="ledger_budget_title">예산</string>
+    <string name="ledger_budget_whole">전체 예산</string>
+    <string name="ledger_budget_by_category">분류별 예산</string>
+    <string name="ledger_budget_set">예산 정하기</string>
+    <string name="ledger_budget_add">예산 추가</string>
+    <string name="ledger_budget_amount">예산 금액</string>
+    <string name="ledger_budget_mine">%1$s(내 개인)</string>
+    <string name="ledger_budget_of">%1$s 중 %2$s</string>
+    <string name="ledger_budget_left">%1$s 남음</string>
+    <string name="ledger_budget_over">%1$s 초과</string>
+    <string name="ledger_budget_fixed_left">남은 정기 지출과 예약금</string>
+    <string name="ledger_budget_forecast">월말 예상</string>
+    <string name="ledger_budget_over_on">초과 예상일</string>
+    <string name="ledger_budget_not_over">초과하지 않음</string>
+    <string name="ledger_budget_allowance">하루 권장액</string>
+    <string name="ledger_budget_today">오늘 쓴 돈</string>
+    <string name="ledger_budget_carried">지난달 이월</string>
+    <string name="ledger_budget_carried_of">이월 %1$s</string>
+    <string name="ledger_budget_rollover">남은 돈 이월</string>
+    <string name="ledger_rollover_none">이월 안 함</string>
+    <string name="ledger_rollover_surplus">남은 돈만 이월</string>
+    <string name="ledger_rollover_both">남은 돈과 초과분 이월</string>
+    <string name="ledger_budget_following">이후 11개월에도 이달의 예산 전체를 저장</string>
+    <string name="ledger_budget_duplicate">이미 예산이 있는 분류입니다.</string>
+    <string name="ledger_budget_online_only">예산은 인터넷에 연결되어 있을 때만 저장할 수 있습니다.</string>
+    <string name="ledger_budget_copy">지난달 복사</string>
+    <string name="ledger_budget_median">지난 3개월 중앙값</string>
+    <string name="ledger_budget_overwrite">바꾸기</string>
+    <string name="ledger_budget_copy_ask">지난달 예산으로 바꿀까요?</string>
+    <string name="ledger_budget_copy_body">이달에 정한 예산이 지난달 예산으로 바뀝니다.</string>
+    <string name="ledger_budget_copied">지난달 예산을 복사했습니다.</string>
+    <string name="ledger_budget_copy_nothing">지난달에 정한 예산이 없습니다.</string>
+    <string name="ledger_budget_median_ask">지난 3개월 중앙값으로 바꿀까요?</string>
+    <string name="ledger_budget_median_body">이달에 정한 예산 금액이 바뀝니다. 내 개인 예산은 그대로입니다.</string>
+    <string name="ledger_budget_median_filled">지난 3개월 중앙값으로 채웠습니다.</string>
+    <string name="ledger_budget_median_nothing">지난 3개월에 기록한 지출이 없습니다.</string>
+    <string name="ledger_budget_saved">예산을 저장했습니다.</string>
+    <string name="ledger_budget_deleted">예산을 삭제했습니다.</string>
+    <string name="ledger_budget_empty">분류별 예산이 없습니다</string>
+    <string name="ledger_budget_empty_body">지난달 예산을 복사하거나 분류를 골라 추가하세요.</string>
+
+    <!-- 정산 -->
+    <string name="ledger_settlement_title">정산</string>
+    <string name="ledger_from">시작일</string>
+    <string name="ledger_to">종료일</string>
+    <string name="ledger_settlement_sends">%1$s → %2$s</string>
+    <string name="ledger_settlement_even">주고받을 금액 없음</string>
+    <string name="ledger_settlement_estimated">환율로 추정한 거래 %1$d건 포함</string>
+    <string name="ledger_settlement_paid">낸 돈</string>
+    <string name="ledger_settlement_owed">부담할 돈</string>
+    <string name="ledger_settlement_sent">보낸 정산</string>
+    <string name="ledger_settlement_received">받은 정산</string>
+    <string name="ledger_settlement_finish">정산 완료</string>
+    <string name="ledger_settlement_done">정산을 완료했습니다.</string>
+    <string name="ledger_settlement_accounts_hint">두 계정을 고르면 이체 거래로도 기록합니다.</string>
+    <string name="ledger_settlement_from_account">보낸 계정(%1$s)</string>
+    <string name="ledger_settlement_to_account">받은 계정(%1$s)</string>
+    <string name="ledger_settlement_no_record">이체 기록 안 함</string>
+    <string name="ledger_settlement_both_accounts">보낸 계정과 받은 계정을 모두 골라 주세요.</string>
+    <string name="ledger_settlement_history">지난 정산</string>
+    <string name="ledger_settlement_no_history">지난 정산이 없습니다</string>
+
+    <!-- 계정 -->
+    <string name="ledger_account_add">계정 추가</string>
+    <string name="ledger_account_empty">계정이 없습니다</string>
+    <string name="ledger_account_empty_body">자주 쓰는 카드나 통장을 추가하세요.</string>
+    <string name="ledger_account_show_closed">사용 종료한 계정 보기</string>
+    <string name="ledger_account_kind">종류</string>
+    <string name="ledger_account_opening">시작 잔액</string>
+    <string name="ledger_account_issuer">발급사</string>
+    <string name="ledger_account_mask">끝 번호</string>
+    <string name="ledger_account_mask_invalid">끝 2~4자리만 입력해 주세요.</string>
+    <string name="ledger_account_closing_day">마감일</string>
+    <string name="ledger_account_payment_day">결제일</string>
+    <string name="ledger_account_day_invalid">1에서 31까지 입력해 주세요.</string>
+    <string name="ledger_account_payment_month">결제하는 달</string>
+    <string name="ledger_month_this">이번 달</string>
+    <string name="ledger_month_next">다음 달</string>
+    <string name="ledger_month_after_next">다다음 달</string>
+    <string name="ledger_account_settle">대금이 나가는 계정</string>
+    <string name="ledger_account_fee">해외 결제 수수료(%)</string>
+    <string name="ledger_account_point_rate">포인트 1개의 가치(엔)</string>
+    <string name="ledger_account_net_worth">순자산에 포함</string>
+    <string name="ledger_account_closed">사용 종료</string>
+    <string name="ledger_account_balance_only">잔액만 공개</string>
+    <string name="ledger_account_shared_hint">거래와 잔액이 상대에게 보입니다.</string>
+    <string name="ledger_account_balance_only_hint">이름과 잔액만 상대에게 보입니다.</string>
+    <string name="ledger_account_private_hint">계정이 상대에게 보이지 않습니다.</string>
+    <string name="ledger_account_adjust">잔액 맞추기</string>
+    <string name="ledger_account_current">계산한 잔액</string>
+    <string name="ledger_account_actual">실제 잔액</string>
+    <string name="ledger_account_negative">마이너스 잔액</string>
+    <string name="ledger_account_adjust_hint">차이는 잔액 조정 거래로 저장합니다.</string>
+    <string name="ledger_account_balanced">잔액을 맞췄습니다.</string>
+    <string name="ledger_kind_cash">현금</string>
+    <string name="ledger_kind_bank">은행 계좌</string>
+    <string name="ledger_kind_credit_card">신용카드</string>
+    <string name="ledger_kind_debit_card">체크카드</string>
+    <string name="ledger_kind_transit_card">교통카드</string>
+    <string name="ledger_kind_e_money">전자화폐</string>
+    <string name="ledger_kind_points">포인트</string>
+    <string name="ledger_kind_investment">투자</string>
+    <string name="ledger_kind_loan">대출</string>
+    <string name="ledger_kind_receivable">받을 돈</string>
+
+    <!-- 분류 규칙 -->
+    <string name="ledger_rule_hint">조건에 맞는 새 거래와 품목의 분류를 자동으로 정합니다.</string>
+    <string name="ledger_rule_empty">분류 규칙이 없습니다</string>
+    <string name="ledger_rule_add">규칙 추가</string>
+    <string name="ledger_rule_edit">규칙 수정</string>
+    <string name="ledger_rule_field">대상</string>
+    <string name="ledger_rule_field_item">품목</string>
+    <string name="ledger_rule_field_reg_no">등록번호</string>
+    <string name="ledger_rule_operator">조건</string>
+    <string name="ledger_rule_equals">일치</string>
+    <string name="ledger_rule_prefix">시작</string>
+    <string name="ledger_rule_contains">포함</string>
+    <string name="ledger_rule_value">값</string>
+    <string name="ledger_rule_any_scope">바꾸지 않음</string>
+    <string name="ledger_rule_personal">개인</string>
+    <string name="ledger_rule_learned">수정에서 배움</string>
+    <string name="ledger_rule_off">사용 안 함</string>
+    <string name="ledger_rule_enabled">사용</string>
+    <string name="ledger_rule_hits">%1$d회 적용</string>
+    <string name="ledger_rule_past">지난 거래에도 적용</string>
+    <string name="ledger_rule_delete_ask">규칙을 삭제할까요?</string>
+    <string name="ledger_rule_delete_body">이미 저장한 거래의 분류는 바뀌지 않습니다.</string>
+
+    <!-- 가격 이력 -->
+    <string name="ledger_prices_search">품목 이름 검색</string>
+    <string name="ledger_prices_prompt">품목 이름으로 검색하세요</string>
+    <string name="ledger_prices_prompt_body">영수증의 품목을 산 날과 가격별로 비교합니다.</string>
+    <string name="ledger_prices_empty">찾은 품목이 없습니다</string>
+    <string name="ledger_prices_lowest">최저가</string>
+    <string name="ledger_prices_lowest_of">최저가 %1$s · %2$s</string>
+    <string name="ledger_prices_per">%1$s당 %2$s</string>
+    <string name="ledger_prices_each">1개당 %1$s</string>
+
+    <!-- 가구 설정 -->
+    <string name="ledger_household_unsynced">가구 설정을 아직 받지 않았습니다</string>
+    <string name="ledger_household_start_day">월 시작일</string>
+    <string name="ledger_household_day">%1$d일</string>
+    <string name="ledger_household_start_day_hint">월급날에 맞추면 그날부터 한 달로 계산합니다.</string>
+    <string name="ledger_household_currency">기준 통화</string>
+    <string name="ledger_household_mode">분담 방식</string>
+    <string name="ledger_mode_equal">반반</string>
+    <string name="ledger_mode_income">소득 비례</string>
+    <string name="ledger_mode_custom">직접 지정</string>
+    <string name="ledger_mode_equal_hint">공동 지출을 50%씩 나눕니다.</string>
+    <string name="ledger_mode_income_hint">최근 3개월 실수입의 비율로 나눕니다.</string>
+    <string name="ledger_mode_custom_hint">정한 비율로 나눕니다.</string>
+    <string name="ledger_household_income">수입 기준</string>
+    <string name="ledger_household_gross">세전 수입 기준</string>
+    <string name="ledger_income_net">세후</string>
+    <string name="ledger_income_gross">세전</string>
+    <string name="ledger_household_ratio">지금의 분담 비율</string>
+    <string name="ledger_household_past_hint">분담 방식을 바꿔도 지난 거래의 부담액은 그대로입니다.</string>
+</resources>

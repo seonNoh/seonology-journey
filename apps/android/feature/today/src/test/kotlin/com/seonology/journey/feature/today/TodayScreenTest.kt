@@ -15,6 +15,7 @@ import com.seonology.journey.core.testing.Devices
 import com.seonology.journey.core.testing.JourneyTestContent
 import com.seonology.journey.core.testing.assertNoClippedText
 import com.seonology.journey.core.testing.captureScreen
+import com.seonology.journey.feature.today.review.ReviewCounts
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -126,5 +127,20 @@ class TodayScreenTest {
     fun `2단계에 없는 가계부 자료는 나오지 않는다`() {
         compose.setContent { JourneyTestContent { TodayScreen(state()) } }
         compose.onAllNodesWithText("이번 달 지출").assertCountEquals(0)
+    }
+
+    @Test
+    fun `확인할 지출이 있으면 건수를 보여 주고 누르면 확인함을 연다`() {
+        var opened = 0
+        compose.setContent { JourneyTestContent { TodayScreen(state().copy(review = ReviewCounts(receipts = 2, transactions = 1)), onOpenReview = { opened++ }) } }
+        compose.onNodeWithText("영수증 2 · 거래 1").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("3건").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun `확인할 지출이 없으면 카드를 보여 주지 않는다`() {
+        compose.setContent { JourneyTestContent { TodayScreen(state()) } }
+        compose.onAllNodesWithText("확인할 지출").assertCountEquals(0)
     }
 }

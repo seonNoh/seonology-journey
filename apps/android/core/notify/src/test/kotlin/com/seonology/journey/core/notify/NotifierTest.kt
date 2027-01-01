@@ -31,13 +31,15 @@ class NotifierTest {
     private fun Notification.title() = extras.getCharSequence(Notification.EXTRA_TITLE).toString()
 
     @Test
-    fun `1_15_1의 채널 이름을 유지하고 사진 전송을 더한다`() {
+    fun `1_15_1의 채널 네 개를 유지하고 확인할 것, 가계부, 사진 전송을 더한다`() {
         notifier().createChannels()
         assertEquals(
             mapOf(
                 "departure" to NotificationManager.IMPORTANCE_HIGH,
                 "nearby" to NotificationManager.IMPORTANCE_DEFAULT,
                 "push" to NotificationManager.IMPORTANCE_DEFAULT,
+                "review" to NotificationManager.IMPORTANCE_DEFAULT,
+                "ledger" to NotificationManager.IMPORTANCE_DEFAULT,
                 "upload" to NotificationManager.IMPORTANCE_LOW,
                 "sharing" to NotificationManager.IMPORTANCE_LOW,
             ),
@@ -69,6 +71,28 @@ class NotifierTest {
         assertTrue(notifier(settingsJson(hide = true)).show(spent))
         val hidden = shown().single()
         assertEquals("지출을 기록했습니다", hidden.text())
+        assertFalse(hidden.extras.toString().contains("3,482"))
+    }
+
+    @Test
+    fun `확인할 것과 가계부는 금액을 뺀 문구를 받지 못해도 잠금 화면에 금액을 보이지 않는다`() = runBlocking {
+        val notifier = notifier(settingsJson(hide = false))
+        listOf(Channels.REVIEW, Channels.LEDGER).forEachIndexed { id, channel ->
+            assertTrue(notifier.show(JourneyNotification(channel, id, "3,482엔 결제", "저녁 식사 3,482엔")))
+        }
+        assertEquals(2, shown().size)
+        for (open in shown()) {
+            assertEquals("저녁 식사 3,482엔", open.text())
+            assertFalse(open.channelId, "${open.publicVersion.title()} ${open.publicVersion.text()}".contains("3,482"))
+            assertEquals(Notification.VISIBILITY_PRIVATE, open.visibility)
+        }
+    }
+
+    @Test
+    fun `금액 숨김을 켜면 가계부 알림의 제목에도 금액이 없다`() = runBlocking {
+        assertTrue(notifier(settingsJson(hide = true)).show(JourneyNotification(Channels.LEDGER, 1, "3,482엔 결제", "저녁 식사 3,482엔")))
+        val hidden = shown().single()
+        assertEquals("가계부", hidden.title())
         assertFalse(hidden.extras.toString().contains("3,482"))
     }
 

@@ -1,5 +1,6 @@
 package com.seonology.journey.core.database
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
@@ -43,8 +44,15 @@ data class SyncState(@PrimaryKey val id: Int = 1, val cursor: String?, val gener
 @Entity(tableName = "id_alias", indices = [Index("createdAt")])
 data class IdAlias(@PrimaryKey val temporary: String, val id: String, val entity: String, val createdAt: Long)
 
-/** 거래. 목록과 합계에 쓰는 열만 따로 두고 나머지는 서버가 보낸 JSON을 그대로 보관한다. */
-@Entity(tableName = "transactions", indices = [Index("bookedOn", "id"), Index("tripId"), Index("categoryId", "bookedOn")])
+/**
+ * 거래. 목록과 합계에 쓰는 열만 따로 두고 나머지는 서버가 보낸 JSON을 그대로 보관한다.
+ * [categoryId]는 목록의 아이콘에 쓰는 대표 분류이다. 분류별 합계와 계정별 목록은 `transaction_splits`, `transaction_entries`로 구한다.
+ * 기본값이 있는 열은 버전 2에서 추가했다. 기본값은 `Migration(1, 2)`의 SQL과 같아야 한다.
+ */
+@Entity(
+    tableName = "transactions",
+    indices = [Index("bookedOn", "id"), Index("tripId"), Index("categoryId", "bookedOn"), Index("reviewState", "bookedOn"), Index("refundOf")],
+)
 data class TransactionRow(
     @PrimaryKey val id: String,
     val type: String,
@@ -56,6 +64,18 @@ data class TransactionRow(
     val tripId: String?,
     val private: Boolean,
     val payload: String,
+    @ColumnInfo(defaultValue = "JPY") val currency: String = "JPY", // 거래의 통화
+    @ColumnInfo(defaultValue = "0") val totalMinor: Long = 0, // currency의 최소 단위
+    val originalMinor: Long? = null, // 계정의 통화와 다른 통화로 결제했을 때의 현지 금액
+    val originalCurrency: String? = null,
+    @ColumnInfo(defaultValue = "0") val estimated: Boolean = false, // 엔 금액이 추정이면 「약」을 붙인다
+    @ColumnInfo(defaultValue = "confirmed") val reviewState: String = "confirmed",
+    @ColumnInfo(defaultValue = "") val occurredAt: String = "",
+    @ColumnInfo(defaultValue = "Asia/Tokyo") val occurredTz: String = "Asia/Tokyo",
+    @ColumnInfo(defaultValue = "shared") val scope: String = "shared",
+    @ColumnInfo(defaultValue = "0") val oneOff: Boolean = false, // 예산의 하루 지출 속도에서 뺀다
+    val refundOf: String? = null,
+    @ColumnInfo(defaultValue = "0") val hidden: Boolean = false, // 휴지통에 있는 거래. 목록과 합계에서 뺀다
 )
 
 /** 올릴 파일 하나. 조각별 진행은 서버가 R2에서 읽어 돌려주므로 저장하지 않는다. */

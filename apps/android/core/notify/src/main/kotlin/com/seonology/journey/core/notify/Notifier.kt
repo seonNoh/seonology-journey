@@ -20,6 +20,12 @@ object Channels {
     const val DEPARTURE = "departure"
     const val NEARBY = "nearby"
     const val PUSH = "push"
+
+    /** 확인할 것: 영수증, 결제, 방문 */
+    const val REVIEW = "review"
+
+    /** 가계부: 예산, 정기 지출, 카드 대금 */
+    const val LEDGER = "ledger"
     const val UPLOAD = "upload"
     const val SHARING = "sharing"
 }
@@ -33,6 +39,10 @@ data class NotificationTarget(val tab: String, val tripId: String? = null, val c
 
         const val TAB_NEARBY = "nearby"
         const val TAB_SCHEDULE = "schedule"
+
+        /** 확인함과 가계부의 첫 화면 */
+        const val TAB_REVIEW = "review"
+        const val TAB_LEDGER = "ledger"
 
         /** 앱을 연 Intent에서 읽는다. 알림으로 열지 않았으면 null이다. */
         fun from(intent: Intent?): NotificationTarget? {
@@ -50,7 +60,10 @@ data class JourneyNotification(
     val title: String,
     val body: String,
     val target: NotificationTarget? = null,
-    /** 금액을 뺀 내용. 넣으면 잠금 화면에는 이 문구가 나오고, 금액 숨김을 켠 사람에게는 어디서나 이 문구만 나온다. */
+    /**
+     * 금액을 뺀 내용. 넣으면 잠금 화면에는 이 문구가 나오고, 금액 숨김을 켠 사람에게는 어디서나 이 문구만 나온다.
+     * [Channels.REVIEW]와 [Channels.LEDGER]는 넣지 않아도 정해 둔 문구를 쓴다.
+     */
     val bodyWithoutAmounts: String? = null,
 )
 
@@ -64,6 +77,8 @@ class Notifier @Inject constructor(@ApplicationContext private val context: Cont
             Triple(Channels.DEPARTURE, R.string.channel_departure, NotificationManager.IMPORTANCE_HIGH),
             Triple(Channels.NEARBY, R.string.channel_nearby, NotificationManager.IMPORTANCE_DEFAULT),
             Triple(Channels.PUSH, R.string.channel_push, NotificationManager.IMPORTANCE_DEFAULT),
+            Triple(Channels.REVIEW, R.string.channel_review, NotificationManager.IMPORTANCE_DEFAULT),
+            Triple(Channels.LEDGER, R.string.channel_ledger, NotificationManager.IMPORTANCE_DEFAULT),
             Triple(Channels.UPLOAD, R.string.channel_upload, NotificationManager.IMPORTANCE_LOW),
             Triple(Channels.SHARING, R.string.channel_sharing, NotificationManager.IMPORTANCE_LOW),
         )
@@ -90,11 +105,11 @@ class Notifier @Inject constructor(@ApplicationContext private val context: Cont
     @SuppressLint("MissingPermission")
     suspend fun show(notification: JourneyNotification): Boolean {
         if (!canPost()) return false
-        val safe = notification.bodyWithoutAmounts
-        val body = if (safe != null && preferences.current().hideAmounts) safe else notification.body
-        val builder = builder(notification, body).setContentIntent(openApp(notification.target)).setAutoCancel(true)
+        val safe = withoutAmounts(notification)
+        val shown = if (safe != null && preferences.current().hideAmounts) safe else notification
+        val builder = builder(shown).setContentIntent(openApp(notification.target)).setAutoCancel(true)
         if (safe != null) {
-            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(builder(notification, safe).build())
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(builder(safe).build())
         }
         return try {
             manager.notify(notification.id, builder.build())
@@ -106,9 +121,21 @@ class Notifier @Inject constructor(@ApplicationContext private val context: Cont
 
     fun cancelAll() = manager.cancelAll()
 
-    private fun builder(notification: JourneyNotification, body: String) = NotificationCompat.Builder(context, notification.channel)
+    /** 잠금 화면에 보여도 되는 알림. 금액이 나올 수 없는 채널이면 null이다. */
+    private fun withoutAmounts(notification: JourneyNotification): JourneyNotification? {
+        notification.bodyWithoutAmounts?.let { return notification.copy(body = it) }
+        // 금액을 뺀 문구를 받지 못했으면 제목에도 금액이 있을 수 있어 함께 바꾼다.
+        val (title, body) = when (notification.channel) {
+            Channels.REVIEW -> R.string.channel_review to R.string.review_without_amounts
+            Channels.LEDGER -> R.string.channel_ledger to R.string.ledger_without_amounts
+            else -> return null
+        }
+        return notification.copy(title = context.getString(title), body = context.getString(body))
+    }
+
+    private fun builder(notification: JourneyNotification) = NotificationCompat.Builder(context, notification.channel)
         .setSmallIcon(R.drawable.ic_stat_journey)
         .setContentTitle(notification.title)
-        .setContentText(body)
-        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        .setContentText(notification.body)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(notification.body))
 }

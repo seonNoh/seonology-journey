@@ -18,6 +18,8 @@ import com.seonology.journey.core.notify.PushRegistrar
 import com.seonology.journey.core.sync.RealtimeTripClient
 import com.seonology.journey.core.sync.SyncSocket
 import com.seonology.journey.core.sync.SyncWorker
+import com.seonology.journey.feature.ledger.receipt.ReceiptModulesWorker
+import com.seonology.journey.feature.ledger.receipt.ReceiptQueueController
 import com.seonology.journey.feature.settings.SyncStatus
 import com.seonology.journey.feature.settings.TripTrash
 import com.seonology.journey.feature.trips.TripSelection
@@ -43,6 +45,7 @@ class AppRuntime @Inject constructor(
     private val migrator: LegacyUploadMigrator,
     private val theme: LegacyTheme,
     private val uploads: UploadQueue,
+    private val receipts: ReceiptQueueController,
     private val push: PushRegistrar,
     private val socket: SyncSocket,
     private val realtime: RealtimeTripClient,
@@ -57,12 +60,15 @@ class AppRuntime @Inject constructor(
 
     fun start() {
         createChannels()
+        receipts.start()
         run("uploads") {
             // 1.15.1의 대기열을 옮긴 뒤에 전송을 시작한다.
             attempt("migrate") { migrator.migrate() }
             auth.status.collectLatest { now ->
                 if (now != AuthStatus.SignedIn) return@collectLatest
                 attempt("resume") { uploads.resume() }
+                attempt("receipts") { receipts.resume() }
+                attempt("modules") { ReceiptModulesWorker.schedule(context) }
                 attempt("push") { push.registerCurrent() }
             }
         }
@@ -76,6 +82,7 @@ class AppRuntime @Inject constructor(
                 if (live) {
                     SyncWorker.request(context)
                     socket.start()
+                    attempt("receipts") { receipts.resume() }
                 } else {
                     socket.stop()
                 }

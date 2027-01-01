@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
@@ -49,7 +50,6 @@ import com.seonology.journey.core.designsystem.LocalFloatingSpace
 import com.seonology.journey.core.designsystem.OfflineBanner
 import com.seonology.journey.core.designsystem.SyncBadge
 import com.seonology.journey.core.designsystem.SyncBadgeState
-import com.seonology.journey.feature.media.CaptureKey
 import com.seonology.journey.feature.media.GalleryKey
 import com.seonology.journey.feature.settings.SettingsKey
 import com.seonology.journey.feature.today.TodayKey
@@ -60,7 +60,7 @@ data class FrameSpace(val bottom: Dp, val floating: Boolean)
 
 /**
  * 메뉴와 기록 버튼. 600dp 미만은 아래에 떠 있는 막대, 그 이상은 왼쪽 메뉴이고 840dp부터 이름을 함께 쓴다.
- * [fullScreen]이면(촬영) 둘 다 숨긴다.
+ * [fullScreen]이면(촬영) 둘 다 숨긴다. 기록 버튼을 길게 누르면 [onLongCapture]를 바로 실행한다.
  */
 @Composable
 fun AppFrame(
@@ -68,6 +68,7 @@ fun AppFrame(
     onSelect: (AppTab) -> Unit,
     actions: List<CaptureAction>,
     modifier: Modifier = Modifier,
+    onLongCapture: (() -> Unit)? = null,
     fullScreen: Boolean = false,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     content: @Composable (FrameSpace) -> Unit,
@@ -78,16 +79,21 @@ fun AppFrame(
     val typing = WindowInsets.ime.getBottom(density) > 0
     val items = AppTab.entries.map { JourneyNavItem(it.name, stringResource(it.label), it.icon) }
     fun select(item: JourneyNavItem) = onSelect(AppTab.valueOf(item.key))
+    val capture = @Composable { place: Modifier ->
+        CaptureFab(actions, place, onLongClickLabel = stringResource(R.string.capture_receipt).takeIf { onLongCapture != null }, onLongClick = onLongCapture)
+    }
     var floatingHeight by remember { mutableIntStateOf(0) }
 
     Row(modifier.fillMaxSize().background(JourneyTheme.colors.bg)) {
         if (rail && !fullScreen) {
-            JourneyNavRail(
-                items, selected.name, ::select,
-                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)),
-                wide = window.isWidthAtLeastBreakpoint(840),
-                header = { CaptureFab(actions) },
-            )
+            MenuText {
+                JourneyNavRail(
+                    items, selected.name, ::select,
+                    Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)),
+                    wide = window.isWidthAtLeastBreakpoint(840),
+                    header = { CompositionLocalProvider(LocalDensity provides density) { capture(Modifier) } },
+                )
+            }
         }
         val beside = if (rail && !fullScreen) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier
         Box(Modifier.weight(1f).then(beside)) {
@@ -103,8 +109,8 @@ fun AppFrame(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CaptureFab(actions, Modifier.align(Alignment.End))
-                    JourneyNavBar(items, selected.name, ::select)
+                    capture(Modifier.align(Alignment.End))
+                    MenuText { JourneyNavBar(items, selected.name, ::select) }
                 }
             }
             JourneySnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = space.bottom))
@@ -113,18 +119,30 @@ fun AppFrame(
 }
 
 /**
- * 화면 하나를 안전 영역 안에 놓고, 화면이 스스로 보여 주지 않는 상태를 위에 표시한다.
- * 촬영은 화면 전체를 쓰고, 사진은 아래 가장자리까지 그린다.
+ * 메뉴 이름의 글자는 150%까지만 키운다. 다섯 칸으로 나눈 막대의 한 칸은 글자 자리가 58dp이고,
+ * 세 글자인 「가계부」와 「家計簿」는 150%에서 54dp, 200%에서 72dp이다.
  */
 @Composable
-fun ScreenFrame(key: NavKey, space: FrameSpace, notice: AppNotice, onLogin: () -> Unit, content: @Composable () -> Unit) {
-    if (key is CaptureKey) return content()
+private fun MenuText(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, MENU_FONT_SCALE)), content = content)
+}
+
+private const val MENU_FONT_SCALE = 1.5f
+
+/**
+ * 화면 하나를 안전 영역 안에 놓고, 화면이 스스로 보여 주지 않는 상태를 위에 표시한다.
+ * 촬영은 화면 전체를 쓰고, 사진은 아래 가장자리까지 그린다. [gate]를 주면 가계부 잠금을 적용한다.
+ */
+@Composable
+fun ScreenFrame(key: NavKey, space: FrameSpace, notice: AppNotice, onLogin: () -> Unit, gate: LedgerGate? = null, content: @Composable () -> Unit) {
+    if (key.fullScreen) return content()
     val edge = space.floating || (key is GalleryKey && space.bottom > 0.dp)
     val sides = WindowInsetsSides.Horizontal + if (edge) WindowInsetsSides.Top else WindowInsetsSides.Vertical
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(sides))) {
         if (key !is TodayKey) Notices(notice, network = key is GalleryKey || key is SettingsKey, onLogin)
         CompositionLocalProvider(LocalFloatingSpace provides if (space.floating) space.bottom else 0.dp) {
-            Box(Modifier.weight(1f)) { content() }
+            Box(Modifier.weight(1f)) { if (gate == null) content() else LedgerGuard(key, gate, content) }
         }
     }
 }

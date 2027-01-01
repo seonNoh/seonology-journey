@@ -35,6 +35,7 @@ class SettingsScreenTest {
     private val actions = object : SettingsActions {
         override fun setTheme(mode: ThemeMode) = log("theme $mode")
         override fun setHideAmounts(hide: Boolean) = log("hide $hide")
+        override fun setLedgerLock(on: Boolean) = log("lock $on")
         override fun setNotify(kind: String, on: Boolean) = log("notify $kind $on")
         override fun setQuiet(from: LocalTime?, to: LocalTime?) = log("quiet $from $to")
         override fun selectTrip(id: String) = log("trip $id")
@@ -74,6 +75,14 @@ class SettingsScreenTest {
         tap("notify-nearby")
         tap("quiet")
         assertEquals(listOf("language JAPANESE", "theme DARK", "hide false", "notify nearby true", "quiet null null"), calls)
+    }
+
+    @Test
+    fun `가계부 잠금을 끈다`() {
+        show()
+        compose.onNodeWithTag("ledger-lock").performScrollTo().assertIsOn()
+        tap("ledger-lock")
+        assertEquals(listOf("lock false"), calls)
     }
 
     @Test
@@ -148,10 +157,11 @@ class SettingsScreenTest {
 
     @Test
     fun `보내지 않은 내용이 있으면 보내거나 버리는 것을 고른다`() {
-        val state = mutableStateOf<SignOutState>(SignOutState.Choose(Unsent(changes = 3, uploads = 12)))
+        val state = mutableStateOf<SignOutState>(SignOutState.Choose(Unsent(changes = 3, uploads = 12, receipts = 2)))
         compose.setContent { JourneyTestContent { SignOutDialog(state.value, actions) } }
         compose.onNodeWithText("변경 3건").assertIsDisplayed()
         compose.onNodeWithText("사진과 동영상 12개").assertIsDisplayed()
+        compose.onNodeWithText("영수증 2장").assertIsDisplayed()
         compose.onNodeWithTag("signout-send").performClick()
         compose.onNodeWithTag("signout-discard").performClick()
         compose.onNodeWithTag("signout-cancel").performClick()

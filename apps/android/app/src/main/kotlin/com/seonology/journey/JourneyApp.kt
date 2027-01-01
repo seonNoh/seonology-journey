@@ -30,7 +30,15 @@ import com.seonology.journey.core.auth.AuthStatus
 import com.seonology.journey.core.designsystem.CaptureAction
 import com.seonology.journey.core.designsystem.JourneyIcons
 import com.seonology.journey.core.designsystem.JourneyMotion
-import com.seonology.journey.core.notify.NotificationTarget
+import com.seonology.journey.feature.ledger.ExpenseEntryKey
+import com.seonology.journey.feature.ledger.LedgerNavigation
+import com.seonology.journey.feature.ledger.ReceiptCaptureKey
+import com.seonology.journey.feature.ledger.ReceiptKey
+import com.seonology.journey.feature.ledger.TransactionKey
+import com.seonology.journey.feature.ledger.ledgerEntries
+import com.seonology.journey.feature.ledger.receipt.ReceiptCaptureRoute
+import com.seonology.journey.feature.ledger.receipt.ReceiptNavigation
+import com.seonology.journey.feature.ledger.receipt.ReceiptRoute
 import com.seonology.journey.feature.media.CaptureKey
 import com.seonology.journey.feature.media.CaptureRoute
 import com.seonology.journey.feature.media.GalleryKey
@@ -40,15 +48,17 @@ import com.seonology.journey.feature.settings.SettingsKey
 import com.seonology.journey.feature.settings.SettingsRoute
 import com.seonology.journey.feature.today.TodayKey
 import com.seonology.journey.feature.today.TodayRoute
+import com.seonology.journey.feature.today.review.ReviewKey
+import com.seonology.journey.feature.today.review.ReviewRoute
 import com.seonology.journey.feature.trips.TripPlanKey
 import com.seonology.journey.feature.trips.TripsNavigation
 import com.seonology.journey.feature.trips.tripsEntries
 import kotlinx.coroutines.launch
 import com.seonology.journey.core.designsystem.R as Design
 
-/** [target]은 알림으로 열었을 때 갈 화면. 이동한 뒤에 [onTargetOpened]를 부른다. */
+/** [target]은 알림이나 바로가기로 열었을 때 갈 화면. 이동한 뒤에 [onTargetOpened]를 부른다. */
 @Composable
-fun JourneyApp(viewModel: AppViewModel, target: NotificationTarget?, onTargetOpened: () -> Unit) {
+fun JourneyApp(viewModel: AppViewModel, gate: LedgerGate, target: AppTarget?, onTargetOpened: () -> Unit) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     var signingIn by rememberSaveable { mutableStateOf(false) }
     if (status == AuthStatus.SignedOut) {
@@ -60,10 +70,10 @@ fun JourneyApp(viewModel: AppViewModel, target: NotificationTarget?, onTargetOpe
     LaunchedEffect(target) {
         if (target == null) return@LaunchedEffect
         signingIn = false
-        nav.open(target, if (target.tripId == null) viewModel.activeTrip() else null)
+        nav.open(target, if (target.needsTrip) viewModel.activeTrip() else null)
         onTargetOpened()
     }
-    if (signingIn) LoginRoute(viewModel, onClose = { signingIn = false }) else MainRoute(nav, viewModel, onLogin = { signingIn = true })
+    if (signingIn) LoginRoute(viewModel, onClose = { signingIn = false }) else MainRoute(nav, viewModel, gate, onLogin = { signingIn = true })
 }
 
 @Composable
@@ -74,7 +84,7 @@ private fun rememberAppNavigation(): AppNavigation {
 }
 
 @Composable
-private fun MainRoute(nav: AppNavigation, viewModel: AppViewModel, onLogin: () -> Unit) {
+private fun MainRoute(nav: AppNavigation, viewModel: AppViewModel, gate: LedgerGate, onLogin: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -82,16 +92,21 @@ private fun MainRoute(nav: AppNavigation, viewModel: AppViewModel, onLogin: () -
     val pick = rememberMediaPicker { viewModel.addMedia(it, nav.tripId) }
     LaunchedEffect(viewModel, context) { viewModel.added.collect { snackbar.showSnackbar(it.message(context)) } }
 
+    val me by viewModel.me.collectAsStateWithLifecycle()
+    val captureReceipt = { nav.navigate(ReceiptCaptureKey(nav.tripId)) }
+
     val actions = listOf(
+        CaptureAction("receipt", stringResource(R.string.capture_receipt), JourneyIcons.Receipt, captureReceipt),
+        CaptureAction("expense", stringResource(R.string.capture_expense), JourneyIcons.Ledger) { nav.navigate(ExpenseEntryKey(nav.tripId)) },
         CaptureAction("camera", stringResource(Design.string.capture_camera), JourneyIcons.Camera) {
             scope.launch { nav.navigate(CaptureKey(nav.tripId ?: viewModel.activeTrip())) }
         },
         CaptureAction("photos", stringResource(Design.string.capture_photos), JourneyIcons.Photos, pick),
     )
     AppFrame(
-        selected = nav.tab, onSelect = nav::select, actions = actions, fullScreen = nav.top is CaptureKey, snackbar = snackbar,
+        selected = nav.tab, onSelect = nav::select, actions = actions, onLongCapture = captureReceipt, fullScreen = nav.top.fullScreen, snackbar = snackbar,
     ) { frame ->
-        val screens = screens(nav, viewModel, frame, onLogin)
+        val screens = screens(nav, viewModel, gate, me, frame, onLogin)
         val stacks = AppTab.entries.associateWith { tab ->
             rememberDecoratedNavEntries(
                 backStack = nav.stacks.getValue(tab),
@@ -99,7 +114,9 @@ private fun MainRoute(nav: AppNavigation, viewModel: AppViewModel, onLogin: () -
                 entryProvider = { key ->
                     val screen = screens(key)
                     // 같은 여행을 두 메뉴에서 열 수 있으므로 화면의 상태를 메뉴마다 나눈다.
-                    NavEntry(key, "${tab.name}:${screen.contentKey}", screen.metadata) { ScreenFrame(key, frame, notice, onLogin) { screen.Content() } }
+                    NavEntry(key, "${tab.name}:${screen.contentKey}", screen.metadata) {
+                        ScreenFrame(key, frame, notice, onLogin, gate) { screen.Content() }
+                    }
                 },
             )
         }
@@ -115,7 +132,15 @@ private fun MainRoute(nav: AppNavigation, viewModel: AppViewModel, onLogin: () -
 
 private fun fade(): ContentTransform = fadeIn(tween(JourneyMotion.SCREEN)) togetherWith fadeOut(tween(JourneyMotion.SCREEN))
 
-private fun screens(nav: AppNavigation, viewModel: AppViewModel, frame: FrameSpace, onLogin: () -> Unit): (NavKey) -> NavEntry<NavKey> {
+/** [me]는 내 식별자. 아직 설정을 받지 못했으면 null이고, 그동안은 영수증의 공개 범위를 바꿀 수 없다. */
+private fun screens(
+    nav: AppNavigation,
+    viewModel: AppViewModel,
+    gate: LedgerGate,
+    me: String?,
+    frame: FrameSpace,
+    onLogin: () -> Unit,
+): (NavKey) -> NavEntry<NavKey> {
     val trips = TripsNavigation(
         navigate = nav::navigate,
         back = nav::back,
@@ -124,21 +149,50 @@ private fun screens(nav: AppNavigation, viewModel: AppViewModel, frame: FrameSpa
         sharing = viewModel.locationShare.on,
         onSharingChange = { id, on -> if (on) viewModel.locationShare.start(id, liveShareOn = true) else viewModel.locationShare.stop() },
         onTripSelected = viewModel.locationShare::onTripSelected,
+        onOpenExpenseEntry = { nav.navigate(ExpenseEntryKey(it)) },
+        onOpenTransaction = { nav.navigate(TransactionKey(it)) },
+    )
+    val ledger = LedgerNavigation(
+        navigate = nav::navigate,
+        back = nav::back,
+        openTrip = { nav.navigate(TripPlanKey(it)) },
+        openReview = { nav.navigate(ReviewKey) },
+        onHideAmountsChange = viewModel::setHideAmounts,
+    )
+    val receipt = ReceiptNavigation(
+        onBack = nav::back,
+        onTransaction = { nav.navigate(TransactionKey(it)) },
+        onReceipt = { nav.navigate(ReceiptKey(it)) },
+        onCapture = { nav.navigate(ReceiptCaptureKey()) },
+        onManual = { nav.navigate(ExpenseEntryKey()) },
     )
     return entryProvider {
         tripsEntries(trips)
+        ledgerEntries(ledger)
         entry<TodayKey> {
             TodayRoute(
                 onOpenTrip = { nav.navigate(TripPlanKey(it)) },
                 onOpenCard = { tripId, cardId -> nav.navigate(TripPlanKey(tripId, cardId)) },
                 onOpenTrips = { nav.select(AppTab.TRIPS) },
                 onLogin = onLogin,
+                onOpenReview = { nav.navigate(ReviewKey) },
             )
         }
+        entry<ReviewKey> {
+            ReviewRoute(
+                onBack = nav::back,
+                onOpenReceipt = { nav.navigate(ReceiptKey(it)) },
+                onOpenTransaction = { nav.navigate(TransactionKey(it)) },
+                onRetake = { nav.navigate(ReceiptCaptureKey(it)) },
+                onEnterExpense = { nav.navigate(ExpenseEntryKey(it)) },
+            )
+        }
+        entry<ReceiptCaptureKey> { key -> ReceiptCaptureRoute(key.tripId, onClose = nav::back) }
+        entry<ReceiptKey> { key -> ReceiptRoute(key.id, receipt, mySub = me) }
         entry<GalleryKey> { key ->
             GalleryRoute(key.tripId, bottomPadding = PaddingValues(bottom = frame.bottom), onBack = if (key.tripId == null) null else nav::back)
         }
         entry<CaptureKey> { key -> CaptureRoute(key.tripId, onClose = nav::back) }
-        entry<SettingsKey> { SettingsRoute() }
+        entry<SettingsKey> { SettingsRoute(confirmUnlock = gate.confirm) }
     }
 }

@@ -20,8 +20,12 @@ import javax.inject.Singleton
         OutboxEntry::class, SyncIndex::class, SyncState::class, IdAlias::class, TransactionRow::class, UploadItem::class,
         TripRow::class, TripDayRow::class, PlanCardRow::class, ChecklistRow::class, ChecklistTemplateRow::class, MediaRow::class,
         UserSettingsRow::class, NotificationRow::class,
+        TransactionEntryRow::class, TransactionSplitRow::class, AccountRow::class, CategoryRow::class, MerchantRow::class, CategoryRuleRow::class,
+        BudgetRow::class, HouseholdSettingsRow::class, ReceiptScanRow::class, ReceiptRow::class, ReceiptUploadRow::class, ReceiptUploadPageRow::class,
+        FxRateRow::class, LedgerSnapshotRow::class,
     ],
-    version = 1,
+    version = 2,
+    exportSchema = true,
 )
 abstract class JourneyDatabase : RoomDatabase() {
     abstract fun outbox(): OutboxDao
@@ -36,6 +40,17 @@ abstract class JourneyDatabase : RoomDatabase() {
     abstract fun media(): MediaDao
     abstract fun userSettings(): UserSettingsDao
     abstract fun notifications(): NotificationDao
+    abstract fun accounts(): AccountDao
+    abstract fun categories(): CategoryDao
+    abstract fun merchants(): MerchantDao
+    abstract fun categoryRules(): CategoryRuleDao
+    abstract fun budgets(): BudgetDao
+    abstract fun householdSettings(): HouseholdSettingsDao
+    abstract fun receiptScans(): ReceiptScanDao
+    abstract fun receipts(): ReceiptDao
+    abstract fun receiptUploads(): ReceiptUploadDao
+    abstract fun fxRates(): FxRateDao
+    abstract fun ledgerSnapshots(): LedgerSnapshotDao
 
     /** 로그아웃할 때 모든 자료와 전송 대기열을 지운다. 열려 있는 DB의 파일은 지울 수 없어 내용을 비운다. */
     suspend fun wipe() = clearAllTables()
@@ -64,6 +79,7 @@ object DatabaseModule {
         Room.databaseBuilder<JourneyDatabase>(context, "journey-v2.db")
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
+            .addMigrations(MIGRATION_1_2)
             .build()
 
     @Provides
@@ -104,4 +120,37 @@ object DatabaseModule {
 
     @Provides
     fun notifications(db: JourneyDatabase) = db.notifications()
+
+    @Provides
+    fun accounts(db: JourneyDatabase) = db.accounts()
+
+    @Provides
+    fun categories(db: JourneyDatabase) = db.categories()
+
+    @Provides
+    fun merchants(db: JourneyDatabase) = db.merchants()
+
+    @Provides
+    fun categoryRules(db: JourneyDatabase) = db.categoryRules()
+
+    @Provides
+    fun budgets(db: JourneyDatabase) = db.budgets()
+
+    @Provides
+    fun householdSettings(db: JourneyDatabase) = db.householdSettings()
+
+    @Provides
+    fun receiptScans(db: JourneyDatabase) = db.receiptScans()
+
+    @Provides
+    fun receipts(db: JourneyDatabase) = db.receipts()
+
+    @Provides
+    fun receiptUploads(db: JourneyDatabase) = db.receiptUploads()
+
+    @Provides
+    fun fxRates(db: JourneyDatabase) = db.fxRates()
+
+    @Provides
+    fun ledgerSnapshots(db: JourneyDatabase) = db.ledgerSnapshots()
 }

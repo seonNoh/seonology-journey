@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 아이콘을 길게 누르면 나오는 바로가기. shortcut의 값은 AppShortcut의 id와 같다. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/ic_shortcut_receipt"
+        android:shortcutId="receipt"
+        android:shortcutShortLabel="@string/capture_receipt">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.seonology.journey.ShortcutActivity"
+            android:targetPackage="com.seonology.journey">
+            <extra
+                android:name="shortcut"
+                android:value="receipt" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/ic_shortcut_expense"
+        android:shortcutId="expense"
+        android:shortcutShortLabel="@string/capture_expense">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.seonology.journey.ShortcutActivity"
+            android:targetPackage="com.seonology.journey">
+            <extra
+                android:name="shortcut"
+                android:value="expense" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/ic_shortcut_nearby"
+        android:shortcutId="nearby"
+        android:shortcutShortLabel="@string/shortcut_nearby">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.seonology.journey.ShortcutActivity"
+            android:targetPackage="com.seonology.journey">
+            <extra
+                android:name="shortcut"
+                android:value="nearby" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/ic_shortcut_today"
+        android:shortcutId="today"
+        android:shortcutShortLabel="@string/shortcut_today">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.seonology.journey.ShortcutActivity"
+            android:targetPackage="com.seonology.journey">
+            <extra
+                android:name="shortcut"
+                android:value="today" />
+        </intent>
+    </shortcut>
+</shortcuts>

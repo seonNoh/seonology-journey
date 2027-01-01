@@ -18,6 +18,9 @@
     <string name="amounts_title">金額を隠す</string>
     <string name="amounts_hint">金額の代わりに•••••を表示します</string>
 
+    <string name="lock_title">家計簿のロック</string>
+    <string name="lock_hint">家計簿、取引、レシート、旅行の支出を開くときに、指紋、顔認証、または画面ロックを確認します。アプリを離れて5分たつと再びロックします。レシートの撮影と支出の入力はロックしません。</string>
+
     <string name="notify_title">通知</string>
     <string name="notify_hint">端末が表示する通知にはすぐに反映されます。サーバーから届くプッシュ通知への反映は準備中です。</string>
     <string name="notify_departure">出発時刻</string>
@@ -124,6 +127,7 @@
     <string name="signout_unsent_title">未送信の内容があります</string>
     <string name="signout_unsent_changes">変更 %1$d件</string>
     <string name="signout_unsent_uploads">写真と動画 %1$d件</string>
+    <string name="signout_unsent_receipts">レシート %1$d枚</string>
     <string name="signout_unsent_message">破棄してログアウトすると、この内容は元に戻せません。</string>
     <string name="signout_blocked">このうち%1$d件は確認が必要なため送信できません。</string>
     <string name="signout_offline">サーバーに接続できず、送信できませんでした。</string>

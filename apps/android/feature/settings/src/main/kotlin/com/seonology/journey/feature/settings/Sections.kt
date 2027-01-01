@@ -64,6 +64,11 @@ internal fun AmountsSection(hidden: Boolean, onChange: (Boolean) -> Unit) = Sect
     SwitchRow(stringResource(R.string.amounts_title), hidden, onChange, Modifier.testTag("hide-amounts"), stringResource(R.string.amounts_hint))
 }
 
+@Composable
+internal fun LedgerLockSection(on: Boolean, onChange: (Boolean) -> Unit) = Section(stringResource(R.string.lock_title), "ledger-lock-section") {
+    SwitchRow(stringResource(R.string.lock_title), on, onChange, Modifier.testTag("ledger-lock"), stringResource(R.string.lock_hint))
+}
+
 private enum class QuietEdge { From, To }
 
 @Composable

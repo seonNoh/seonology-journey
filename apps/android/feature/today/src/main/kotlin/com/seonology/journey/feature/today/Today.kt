@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -34,6 +35,7 @@ import com.seonology.journey.core.database.TripDao
 import com.seonology.journey.core.designsystem.EmptyState
 import com.seonology.journey.core.designsystem.JourneyButton
 import com.seonology.journey.core.designsystem.JourneyCard
+import com.seonology.journey.core.designsystem.JourneyIcon
 import com.seonology.journey.core.designsystem.JourneyIcons
 import com.seonology.journey.core.designsystem.JourneySpace
 import com.seonology.journey.core.designsystem.JourneyTheme
@@ -48,6 +50,8 @@ import com.seonology.journey.core.designsystem.SyncBadge
 import com.seonology.journey.core.designsystem.SyncBadgeState
 import com.seonology.journey.core.model.CardCategory
 import com.seonology.journey.core.model.TimeText
+import com.seonology.journey.feature.today.review.ReviewCounts
+import com.seonology.journey.feature.today.review.ReviewInbox
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
@@ -64,6 +68,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import com.seonology.journey.core.designsystem.R as Design
 
@@ -79,6 +84,8 @@ data class TodayState(
     val reauth: Boolean = false,
     val waiting: Int = 0,
     val problems: Int = 0,
+    /** 확인할 지출. 없으면 카드를 보여 주지 않는다. */
+    val review: ReviewCounts = ReviewCounts(),
 )
 
 /** 서버의 `/today`를 부르지 않고 휴대폰에 저장된 자료만 읽는다. 인터넷이 없어도 같은 화면이 나온다. */
@@ -90,7 +97,12 @@ class TodayViewModel @Inject constructor(
     cards: PlanCardDao,
     outbox: OutboxDao,
     auth: AuthManager,
+    inbox: ReviewInbox,
 ) : ViewModel() {
+    init {
+        viewModelScope.launch { inbox.identify() }
+    }
+
     /** 분이 바뀔 때마다 지난 일정을 빼고 남은 날을 다시 센다. */
     private val minutes = flow {
         while (true) {
@@ -117,7 +129,7 @@ class TodayViewModel @Inject constructor(
         outbox.observeProblems().map { it.size },
     ) { plan, online, reauth, waiting, problems ->
         plan.copy(online = online, reauth = reauth, waiting = waiting, problems = problems)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.combine(inbox.counts) { today, review -> today.copy(review = review) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private companion object {
         const val MINUTE_MS = 60_000L
@@ -130,6 +142,7 @@ class TodayViewModel @Inject constructor(
 /**
  * @param onLogin 「다시 로그인」. `:app`이 로그인 화면을 연다.
  * @param onOpenTrips 여행 목록
+ * @param onOpenReview 확인함. `:app`이 `ReviewKey`를 연다.
  */
 @Composable
 fun TodayRoute(
@@ -137,10 +150,11 @@ fun TodayRoute(
     onOpenCard: (tripId: String, cardId: String) -> Unit = { _, _ -> },
     onOpenTrips: () -> Unit = {},
     onLogin: () -> Unit = {},
+    onOpenReview: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    state?.let { TodayScreen(it, onOpenTrip = onOpenTrip, onOpenCard = onOpenCard, onOpenTrips = onOpenTrips, onLogin = onLogin) }
+    state?.let { TodayScreen(it, onOpenTrip = onOpenTrip, onOpenCard = onOpenCard, onOpenTrips = onOpenTrips, onLogin = onLogin, onOpenReview = onOpenReview) }
 }
 
 /** 다음 일정, 다가오는 여행, 출발까지 남은 날. 넓은 화면에서는 일정과 여행을 나란히 둔다. */
@@ -152,6 +166,7 @@ fun TodayScreen(
     onOpenCard: (tripId: String, cardId: String) -> Unit = { _, _ -> },
     onOpenTrips: () -> Unit = {},
     onLogin: () -> Unit = {},
+    onOpenReview: () -> Unit = {},
 ) {
     val wide = currentWindowAdaptiveInfoV2().windowSizeClass.isWidthAtLeastBreakpoint(600)
     Column(
@@ -163,11 +178,15 @@ fun TodayScreen(
         if (state.reauth) ReauthCard(onLogin)
         if (wide) {
             Row(horizontalArrangement = Arrangement.spacedBy(JourneySpace.section)) {
-                NextSection(state, onOpenCard, Modifier.weight(1f))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(JourneySpace.section)) {
+                    NextSection(state, onOpenCard)
+                    if (state.review.total > 0) ReviewCountCard(state.review, onOpenReview)
+                }
                 TripsSection(state, onOpenTrip, onOpenTrips, Modifier.weight(1f))
             }
         } else {
             NextSection(state, onOpenCard)
+            if (state.review.total > 0) ReviewCountCard(state.review, onOpenReview)
             TripsSection(state, onOpenTrip, onOpenTrips)
         }
     }
@@ -235,6 +254,28 @@ private fun dayLabel(plan: NextPlan): String = when (plan.inDays) {
     else -> {
         val date = plan.date.toString()
         "${TimeText.monthDay(date)} (${TimeText.weekday(date, LocalConfiguration.current.locales[0])})"
+    }
+}
+
+/** 확인할 지출의 건수. 누르면 확인함을 연다. */
+@Composable
+private fun ReviewCountCard(review: ReviewCounts, onClick: () -> Unit) {
+    val c = JourneyTheme.colors
+    JourneyCard(Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            JourneyIcon(JourneyIcons.Receipt, contentDescription = null, size = 20.dp, tint = c.brandText)
+            Text(stringResource(R.string.today_review), color = c.textSub, style = JourneyType.sub)
+        }
+        Text(stringResource(R.string.today_review_count, review.total), color = c.text, style = JourneyType.title)
+        Text(
+            listOfNotNull(
+                if (review.receipts > 0) stringResource(R.string.today_review_receipts, review.receipts) else null,
+                if (review.transactions > 0) stringResource(R.string.today_review_transactions, review.transactions) else null,
+                if (review.failed > 0) stringResource(R.string.today_review_failed, review.failed) else null,
+            ).joinToString(" · "),
+            color = c.textSub,
+            style = JourneyType.sub,
+        )
     }
 }
 

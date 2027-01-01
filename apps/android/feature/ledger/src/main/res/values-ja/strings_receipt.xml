@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="receipt_title">レシートの確認</string>
+    <string name="receipt_loading">レシートを読み込み中</string>
+    <string name="receipt_missing">レシートが見つかりません</string>
+
+    <!-- 촬영 -->
+    <string name="receipt_capture_title">レシートの撮影</string>
+    <string name="receipt_capture_done">完了</string>
+    <string name="receipt_scanner_opening">スキャナーを起動中</string>
+    <string name="receipt_camera_permission">カメラの権限が必要です</string>
+    <string name="receipt_camera_permission_detail">権限がなくても、ギャラリーの写真は登録できます。</string>
+    <string name="receipt_camera_allow">権限を許可</string>
+    <string name="receipt_camera_settings">設定を開く</string>
+    <string name="receipt_camera_open_failed">カメラを開けません。ギャラリーから写真を選んでください。</string>
+    <string name="receipt_camera_capture_failed">撮影できませんでした。もう一度撮ってください。</string>
+    <string name="receipt_camera_taken">写真 %1$d枚</string>
+    <string name="receipt_shutter">撮影</string>
+    <string name="receipt_gallery">ギャラリーから選ぶ</string>
+    <string name="receipt_continue">続きを撮る</string>
+    <string name="receipt_shoot_more">次を撮る</string>
+    <string name="receipt_shoot_again">撮り直す</string>
+    <string name="receipt_join">前のレシートにつなげる</string>
+    <string name="receipt_draft_title">撮影したレシート %1$d枚</string>
+    <string name="receipt_importing">写真を保存中</string>
+    <string name="receipt_unreadable">写真%1$d枚を開けませんでした</string>
+    <string name="receipt_reading">文字を読み取り中</string>
+    <string name="receipt_provisional">仮</string>
+    <string name="receipt_provisional_detail">仮の値はサーバーの読み取り結果に置き換わります。直した欄はそのまま残ります。</string>
+    <string name="receipt_phone">電話番号</string>
+    <string name="receipt_reg_no">登録番号 %1$s</string>
+    <string name="receipt_discard">削除</string>
+    <string name="receipt_discard_detail">撮影したレシートは削除されます。</string>
+    <string name="receipt_resend">再送信</string>
+    <string name="receipt_send_anyway">それでも送信</string>
+
+    <!-- 인식 상태 -->
+    <string name="receipt_scan_waiting">送信待ち</string>
+    <string name="receipt_scan_reading">読み取り中</string>
+    <string name="receipt_scan_done">レシートを読み取りました</string>
+    <string name="receipt_scan_booking">予約確認書です。旅行の予定カードから登録してください。</string>
+    <string name="receipt_scan_nothing">レシートが見つかりませんでした</string>
+    <string name="receipt_scan_read_failed">読み取れなかったレシート</string>
+    <string name="receipt_scan_send_failed">送信できなかったレシート</string>
+    <string name="receipt_scan_open">レシート %1$d</string>
+    <string name="receipt_retry">もう一度読み取る</string>
+    <string name="receipt_manual">手入力</string>
+    <string name="receipt_failure_model">読み取りサービスが応答しませんでした</string>
+    <string name="receipt_failure_image">写真がぼやけているか暗すぎます</string>
+    <string name="receipt_failure_other">読み取れませんでした</string>
+    <string name="receipt_failure_duplicate">登録済みのファイルです</string>
+
+    <!-- 원본 -->
+    <string name="receipt_original">レシートの原本</string>
+    <string name="receipt_original_page">レシートの原本 %1$dページ</string>
+    <string name="receipt_show_original">原本を見る</string>
+    <string name="receipt_no_original">原本がありません</string>
+    <string name="receipt_position_approx">行の位置はおおよそです</string>
+    <string name="receipt_open_pdf">PDFを開く</string>
+    <string name="receipt_zoom">%1$d%%</string>
+
+    <!-- 가게와 날짜 -->
+    <string name="receipt_merchant">店</string>
+    <string name="receipt_no_merchant">店名なし</string>
+    <string name="receipt_date">購入日</string>
+    <string name="receipt_pick_date">日付を選ぶ</string>
+    <string name="receipt_first_visit">初めての店</string>
+    <string name="receipt_visits">%1$d回目の利用</string>
+    <string name="receipt_cut_off">レシートの一部が切れています。原本と見比べてください。</string>
+    <string name="receipt_handwritten">手書きの領収書です。原本と見比べてください。</string>
+    <string name="receipt_open_transaction">取引を見る</string>
+    <string name="receipt_state_auto">自動保存済み</string>
+    <string name="receipt_state_total_only">合計だけ保存済み</string>
+    <string name="receipt_state_confirmed">保存済み</string>
+    <string name="receipt_state_duplicate">重複</string>
+    <string name="receipt_state_rejected">除外済み</string>
+    <string name="receipt_kind_refund">返金</string>
+    <string name="receipt_kind_void">取消</string>
+    <string name="receipt_kind_deposit">保証金</string>
+    <string name="receipt_duplicate_title">重複の可能性</string>
+    <string name="receipt_duplicate_detail">同じレシートなら除外してください。別のレシートならそのまま保存できます。</string>
+    <string name="receipt_duplicate_this">このレシート</string>
+    <string name="receipt_duplicate_old">登録済みのレシート</string>
+    <string name="receipt_duplicate_same">同じレシート</string>
+    <string name="receipt_duplicate_open">登録済みのレシートを見る</string>
+
+    <!-- 검산 -->
+    <string name="receipt_check_this">要確認</string>
+    <string name="receipt_check_ok">計算一致</string>
+    <string name="receipt_check_off">計算不一致</string>
+    <string name="receipt_check_unknown">計算対象なし</string>
+    <string name="receipt_gap_less">合計に足りない金額</string>
+    <string name="receipt_gap_more">合計を超える金額</string>
+    <string name="receipt_off_items">数量×単価が金額と一致しません</string>
+    <string name="receipt_off_subtotal">品目の合計が小計と一致しません</string>
+    <string name="receipt_off_rates">税率から計算した税額が印字と一致しません</string>
+    <string name="receipt_off_rate_total">税率別の合計が合計と一致しません</string>
+    <string name="receipt_off_payments">支払額が合計と一致しません</string>
+    <string name="receipt_off_korea">供給価額と付加税の合計が合計と一致しません</string>
+
+    <!-- 품목 -->
+    <string name="receipt_items">品目 %1$d点</string>
+    <string name="receipt_item_name">印字された名前</string>
+    <string name="receipt_item_no_name">名前のない品目</string>
+    <string name="receipt_item_new">追加した品目</string>
+    <string name="receipt_item_amount">金額</string>
+    <string name="receipt_item_discount">値引き</string>
+    <string name="receipt_item_quantity">数量</string>
+    <string name="receipt_item_price">単価</string>
+    <string name="receipt_item_ours">二人の負担に含める</string>
+    <string name="receipt_item_not_ours">負担分に含めない</string>
+    <string name="receipt_item_split">品目を分ける</string>
+    <string name="receipt_item_remove">品目を削除</string>
+    <string name="receipt_item_add">品目を追加</string>
+    <string name="receipt_price_same">前回と同じ価格</string>
+    <string name="receipt_price_up">前回より高い</string>
+    <string name="receipt_price_down">前回より安い</string>
+    <string name="receipt_category">分類</string>
+    <string name="receipt_no_category">分類なし</string>
+
+    <!-- 금액 -->
+    <string name="receipt_subtotal">小計</string>
+    <string name="receipt_tax">消費税 %1$s%%</string>
+    <string name="receipt_tax_included">内税 %1$s%%</string>
+    <string name="receipt_tax_total">税金</string>
+    <string name="receipt_points">ポイント利用</string>
+    <string name="receipt_total">合計</string>
+    <string name="receipt_last4">末尾 %1$s</string>
+    <string name="receipt_method_cash">現金</string>
+    <string name="receipt_method_credit">クレジットカード</string>
+    <string name="receipt_method_debit">デビットカード</string>
+    <string name="receipt_method_e_money">電子マネー</string>
+    <string name="receipt_method_qr">QR決済</string>
+    <string name="receipt_method_transit">交通系IC</string>
+    <string name="receipt_method_gift">商品券</string>
+    <string name="receipt_method_other">その他の支払い</string>
+
+    <!-- 저장할 내용 -->
+    <string name="receipt_match_title">同じ支払いとみられる取引</string>
+    <string name="receipt_match_none">新しい取引として保存</string>
+    <string name="receipt_main_category">代表の分類</string>
+    <string name="receipt_account">支払い口座</string>
+    <string name="receipt_pick_account">口座を選択</string>
+    <string name="receipt_trip">旅行</string>
+    <string name="receipt_no_trip">旅行なし</string>
+    <string name="receipt_scope">負担</string>
+    <string name="receipt_scope_shared">二人</string>
+    <string name="receipt_scope_mine">自分</string>
+    <string name="receipt_visibility">公開範囲</string>
+    <string name="receipt_visible_both">二人とも見る</string>
+    <string name="receipt_private">自分だけ</string>
+    <string name="receipt_our_share">二人の負担分</string>
+    <string name="receipt_our_share_detail">二人の負担分だけを取引金額として保存します。</string>
+    <string name="receipt_share_too_big">負担分が合計を超えています</string>
+    <string name="receipt_save">保存する</string>
+    <string name="receipt_save_total">合計だけ保存</string>
+    <string name="receipt_exclude">除外</string>
+    <string name="receipt_detach">取引を分ける</string>
+    <string name="receipt_detach_title">このレシートを新しい取引に分けますか？</string>
+    <string name="receipt_detach_detail">今の取引は残り、このレシートの取引をもう1件作ります。</string>
+    <string name="receipt_total_detail">家計簿に保存する金額</string>
+    <string name="receipt_need_total">合計を入力してください</string>
+    <string name="receipt_need_date">日付を入力してください</string>
+    <string name="receipt_need_account">支払い口座を選んでください</string>
+    <string name="receipt_need_items">品目の名前と金額を入力してください</string>
+
+    <!-- 결과 -->
+    <string name="receipt_saved">家計簿に保存しました</string>
+    <string name="receipt_saved_total">合計だけ保存しました</string>
+    <string name="receipt_detached">新しい取引に分けました</string>
+    <string name="receipt_excluded">家計簿から除外しました</string>
+    <string name="receipt_saved_waiting">接続したら家計簿に反映します</string>
+    <string name="receipt_edits_waiting">直した内容だけを端末に保存しました。接続してからもう一度保存してください。</string>
+    <string name="receipt_conflict">別の端末で変更されたレシートです。最新の内容を確認してから保存してください。</string>
+    <string name="receipt_failed">処理できませんでした。もう一度お試しください。</string>
+    <string name="receipt_offline">インターネットに接続されていません</string>
+</resources>

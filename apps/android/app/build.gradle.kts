@@ -74,7 +74,7 @@ android {
 }
 
 dependencies {
-    // `:widget`(지출 위젯)과 `:core:capture`(결제 알림, 교통카드)는 3단계에서 넣는다.
+    // `:core:capture`(결제 알림, 교통카드)는 6단계, `:widget`(지출 위젯)은 7단계에서 넣는다.
     implementation(project(":core:model"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
@@ -88,12 +88,14 @@ dependencies {
     implementation(project(":feature:trips"))
     implementation(project(":feature:media"))
     implementation(project(":feature:settings"))
+    implementation(project(":feature:ledger"))
     implementation(libs.adaptive)
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
     implementation(libs.lifecycle.viewmodel.navigation3)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.activity.compose)
+    implementation(libs.biometric)
     implementation(libs.core.ktx)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)

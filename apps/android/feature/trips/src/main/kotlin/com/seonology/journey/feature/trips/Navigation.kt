@@ -45,6 +45,10 @@ class TripsNavigation(
     val onSharingChange: (tripId: String, on: Boolean) -> Unit,
     /** 여행을 열 때마다 부른다. `LocationShare.onTripSelected`에 연결해 다른 여행의 공유를 끈다. */
     val onTripSelected: (tripId: String) -> Unit,
+    /** 그 여행의 지출 입력을 연다(`:feature:ledger`의 `ExpenseEntryKey`). */
+    val onOpenExpenseEntry: (tripId: String) -> Unit = {},
+    /** 거래 상세를 연다(`:feature:ledger`의 `TransactionKey`). */
+    val onOpenTransaction: (id: String) -> Unit = {},
 )
 
 /**
@@ -74,7 +78,12 @@ fun EntryProviderScope<NavKey>.tripsEntries(nav: TripsNavigation) {
     entry<TripPlanKey> { key ->
         TripPlanRoute(key.tripId, key.cardId, nav.mapsEnabled, onBack = nav.back, onTab = ::open, onTripSelected = nav.onTripSelected)
     }
-    entry<TripExpensesKey> { key -> TripExpensesRoute(key.tripId, onBack = nav.back, onTab = { open(key.tripId, it) }) }
+    entry<TripExpensesKey> { key ->
+        TripExpensesRoute(
+            key.tripId, onBack = nav.back, onTab = { open(key.tripId, it) },
+            onOpenExpenseEntry = nav.onOpenExpenseEntry, onOpenTransaction = nav.onOpenTransaction,
+        )
+    }
     entry<ChecklistKey> { key -> ChecklistRoute(key.tripId, onBack = nav.back, onTab = { open(key.tripId, it) }) }
     entry<NearbyKey> { key ->
         val sharing by nav.sharing.collectAsStateWithLifecycle()

@@ -16,8 +16,10 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.seonology.journey.core.database.DriverModule
 import com.seonology.journey.core.database.JourneyDatabase
 import com.seonology.journey.core.database.OutboxEntry
+import com.seonology.journey.core.database.ReceiptUploadRow
 import com.seonology.journey.core.notify.NotificationTarget
 import com.seonology.journey.core.testing.Devices
+import com.seonology.journey.feature.settings.UploadCounts
 import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -68,6 +70,12 @@ class AppStartTest {
     @Inject
     lateinit var db: JourneyDatabase
 
+    @Inject
+    lateinit var uploads: QueuedUploads
+
+    @Inject
+    lateinit var lock: LedgerLockController
+
     private val context: Context = RuntimeEnvironment.getApplication()
     private val proxies = listOf("http.proxyHost" to "127.0.0.1", "http.proxyPort" to "9", "https.proxyHost" to "127.0.0.1", "https.proxyPort" to "9")
 
@@ -103,11 +111,11 @@ class AppStartTest {
     }
 
     @Test
-    fun `로그인이 만료돼도 메뉴 네 개를 모두 열 수 있다`() {
+    fun `로그인이 만료돼도 메뉴 다섯 개를 모두 열 수 있다`() {
         expiredLogin()
         open().use {
             waitFor("다시 로그인이 필요합니다")
-            for ((tab, shown) in listOf("여행" to "새 여행", "사진" to "사진", "설정" to "로그아웃", "오늘" to "다음 일정")) {
+            for ((tab, shown) in listOf("여행" to "새 여행", "사진" to "사진", "가계부" to "최근 거래", "설정" to "로그아웃", "오늘" to "다음 일정")) {
                 compose.onNode(hasText(tab) and hasClickAction() and isTab).performClick()
                 waitFor(shown)
                 compose.onNode(hasText(tab) and isTab).assertIsSelected()
@@ -128,12 +136,27 @@ class AppStartTest {
     }
 
     @Test
+    fun `바로가기로 열면 지출 입력이 나오고 뒤로 가면 오늘이 나온다`() {
+        expiredLogin()
+        open(Intent(context, MainActivity::class.java).putExtra(AppShortcut.EXTRA, AppShortcut.EXPENSE.id)).use { activity ->
+            waitFor("지출 입력")
+            activity.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            waitFor("다음 일정")
+        }
+    }
+
+    @Test
     fun `로그아웃하면 대기열과 파일을 모두 지운다`() = runBlocking {
         hilt.inject()
         db.outbox().save(OutboxEntry(opId = "1", entity = "trip", entityId = "a", method = "PATCH", path = "trips/a", createdAt = 1))
-        val files = listOf("uploads/a.jpg", "vouchers/b.pdf").map { File(context.filesDir, it).apply { parentFile!!.mkdirs(); writeText("x") } }
+        db.receiptUploads().save(ReceiptUploadRow(id = "r", request = "{}", createKey = "c", submitKey = "s", createdAt = 1))
+        assertEquals(1, uploads.counts().first().receipts)
+        lock.unlock()
+        val files = listOf("uploads/a.jpg", "vouchers/b.pdf", "receipts/r/page-1.jpg").map { File(context.filesDir, it).apply { parentFile!!.mkdirs(); writeText("x") } }
         steps.clearForOtherPerson()
         assertEquals(0, db.outbox().observeWaiting().first())
+        assertEquals(UploadCounts(), uploads.counts().first())
+        assertFalse("다음 사람에게 잠금이 풀린 채로 넘어가지 않는다", lock.unlocked.value)
         files.forEach { assertFalse(it.path, it.exists()) }
     }
 

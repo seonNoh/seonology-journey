@@ -10,9 +10,11 @@ import com.seonology.journey.core.auth.AuthStatus
 import com.seonology.journey.core.auth.LoginMethod
 import com.seonology.journey.core.auth.isLoginCanceled
 import com.seonology.journey.core.database.OutboxDao
+import com.seonology.journey.core.database.UserSettingsDao
 import com.seonology.journey.core.location.LocationShare
 import com.seonology.journey.core.media.ShareMediaHelper
 import com.seonology.journey.core.media.ShareResult
+import com.seonology.journey.feature.settings.UserPreferences
 import com.seonology.journey.feature.trips.Connection
 import com.seonology.journey.feature.trips.TripSelection
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -45,11 +47,16 @@ class AppViewModel @Inject constructor(
     private val steps: SessionStepsImpl,
     private val selection: TripSelection,
     private val share: ShareMediaHelper,
+    private val preferences: UserPreferences,
     val locationShare: LocationShare,
+    settings: UserSettingsDao,
     outbox: OutboxDao,
     connection: Connection,
 ) : ViewModel() {
     val status: StateFlow<AuthStatus> = auth.status
+
+    /** 내 식별자. 설정의 번호가 계정의 식별자(`user_settings.user_sub`)와 같아 인터넷이 없어도 알 수 있다. */
+    val me: StateFlow<String?> = settings.observe().map { it?.id }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _login = MutableStateFlow(LoginState())
     val login: StateFlow<LoginState> = _login.asStateFlow()
@@ -101,6 +108,10 @@ class AppViewModel @Inject constructor(
 
     /** 보고 있는 여행. 없으면 진행 중이거나 가장 가까운 여행 */
     suspend fun activeTrip(): String? = selection.active.first()?.id
+
+    fun setHideAmounts(hide: Boolean) {
+        viewModelScope.launch { preferences.setHideAmounts(hide) }
+    }
 
     fun addMedia(uris: List<Uri>, tripId: String?) {
         if (uris.isEmpty()) return // 고르지 않고 닫음

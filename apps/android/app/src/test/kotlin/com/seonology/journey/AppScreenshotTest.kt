@@ -1,6 +1,8 @@
 package com.seonology.journey
 
 import android.app.Application
+import android.net.Uri
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -20,6 +22,7 @@ import com.seonology.journey.core.testing.Devices
 import com.seonology.journey.core.testing.JourneyTestContent
 import com.seonology.journey.core.testing.assertNoClippedText
 import com.seonology.journey.core.testing.captureScreen
+import com.seonology.journey.feature.ledger.LedgerKey
 import com.seonology.journey.feature.settings.SettingsKey
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +31,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 로그인 화면과 메뉴를 [Devices.ALL]의 모든 조합으로 찍는다. 목록은 끝까지 내려, 떠 있는 메뉴가 마지막 줄을 가리지 않는지 본다. */
+/** 로그인 화면, 메뉴, 잠긴 가계부, 공유 받기를 [Devices.ALL]의 모든 조합으로 찍는다. 목록은 끝까지 내려, 떠 있는 메뉴가 마지막 줄을 가리지 않는지 본다. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class)
@@ -62,6 +65,37 @@ class AppScreenshotTest(private val device: DeviceCase) {
             }
         }
         compose.onRoot().captureScreen("frame-$device")
+        compose.assertNoClippedText()
+    }
+
+    @Test
+    fun locked() {
+        compose.setContent {
+            JourneyTestContent(device.fontScale) {
+                val window = LocalActivity.current!!.window
+                AppFrame(AppTab.LEDGER, onSelect = {}, emptyList()) { space ->
+                    ScreenFrame(LedgerKey, space, AppNotice(), onLogin = {}, gate = LedgerGate(enabled = true, unlocked = false, window = SecureWindow(window))) {}
+                }
+            }
+        }
+        compose.onRoot().captureScreen("locked-$device")
+        compose.assertNoClippedText()
+    }
+
+    @Test
+    fun share() {
+        fun uri(name: String) = Uri.parse("content://share/$name")
+        // 사진의 미리보기는 비동기로 그려지므로 문서와 동영상만 넣는다.
+        val state = ShareState(
+            listOf(
+                ShareItem(uri("receipt"), ShareKind.PDF, "receipt-2027-01-01.pdf", ShareKind.RECEIPT),
+                ShareItem(uri("booking"), ShareKind.PDF, "booking.pdf", ShareKind.BOOKING),
+                ShareItem(uri("video"), "video/mp4", "VID_0001.mp4", ShareKind.PHOTO),
+            ),
+            tripTitle = if (device.japanese) "冬の温泉旅行" else "겨울 온천 여행",
+        )
+        compose.setContent { JourneyTestContent(device.fontScale) { ShareScreen(state, onChoose = { _, _ -> }, onSave = {}, onClose = {}) } }
+        compose.onRoot().captureScreen("share-$device")
         compose.assertNoClippedText()
     }
 
