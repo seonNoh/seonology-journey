@@ -11,6 +11,7 @@ import (
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
@@ -87,6 +88,12 @@ func (s *Service) log() *slog.Logger {
 func newID() (domain.ID, error) {
 	id, err := uuid.NewV7()
 	return domain.ID(id), err
+}
+
+// queueVisit은 영수증의 방문을 만들거나 정리하는 작업을 등록한다. 영수증을 바꾼 트랜잭션에서 부르며 version은 바꾼 뒤의 값이다.
+func queueVisit(ctx context.Context, jobs kit.JobQueue, current Receipt) error {
+	_, err := jobs.EnqueueJob(ctx, places.NewVisitReceiptJob(current.OwnerSub, current.ID, current.Version))
+	return err
 }
 
 func invalid(field string) error { return fmt.Errorf("%w: %s", domain.ErrValidation, field) }

@@ -15,13 +15,16 @@ const GoogleProvider = "google_places"
 
 var ErrNotConfigured = shared.ErrNotConfigured
 
-const generalFields = "id,displayName,formattedAddress,addressComponents,location,photos,internationalPhoneNumber,nationalPhoneNumber"
-const lodgingFields = generalFields + ",types,rating,websiteUri"
+// 전화번호를 넣으면 이름 검색이 Enterprise 등급으로 올라가므로 숙소 검색에만 쓴다.
+const generalFields = "id,displayName,formattedAddress,addressComponents,location,photos"
+const lodgingFields = generalFields + ",internationalPhoneNumber,nationalPhoneNumber,types,rating,websiteUri"
 
 type GooglePlacesConfig struct {
 	HTTP         shared.HTTP
 	APIKey       string
 	LanguageCode string
+	// Budget은 API별 하루 한도이다. nil이면 세지 않는다.
+	Budget *GoogleBudget
 }
 
 func (cfg GooglePlacesConfig) Validate() error {
@@ -63,6 +66,9 @@ func (a *GooglePlacesAdapter) GetLodgingPlace(ctx context.Context, id string, co
 	if language == "" {
 		language = a.cfg.LanguageCode
 	}
+	if err := a.cfg.Budget.Take(ctx, GoogleDetails, 1); err != nil {
+		return domain.Place{}, err
+	}
 	var out placeResponse
 	err := a.cfg.HTTP.Request(ctx, http.MethodGet, "/v1/places/"+url.PathEscape(id), url.Values{"languageCode": {language}}, a.headers(lodgingFields), nil, &out)
 	if err != nil {
@@ -91,6 +97,9 @@ func (a *GooglePlacesAdapter) search(ctx context.Context, q ports.PlaceSearchQue
 	}
 	if q.Cursor != nil {
 		input["pageToken"] = *q.Cursor
+	}
+	if err := a.cfg.Budget.Take(ctx, GoogleText, 1); err != nil {
+		return page, err
 	}
 	var out struct {
 		Places        []placeResponse

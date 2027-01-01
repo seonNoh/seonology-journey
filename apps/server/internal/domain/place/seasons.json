@@ -1,0 +1,500 @@
+[
+{
+"station": "稚内",
+"lat": 45.415,
+"lng": 141.678,
+"sakura_bloom": "05-13",
+"sakura_full": "05-16"
+},
+{
+"station": "旭川",
+"lat": 43.757,
+"lng": 142.372,
+"sakura_bloom": "05-04",
+"sakura_full": "05-07",
+"maple": "10-23"
+},
+{
+"station": "網走",
+"lat": 44.017,
+"lng": 144.278,
+"sakura_bloom": "05-10",
+"sakura_full": "05-13"
+},
+{
+"station": "札幌",
+"lat": 43.06,
+"lng": 141.328,
+"sakura_bloom": "05-01",
+"sakura_full": "05-06",
+"ginkgo": "11-04",
+"maple": "10-28"
+},
+{
+"station": "帯広",
+"lat": 42.922,
+"lng": 143.212,
+"sakura_bloom": "05-02",
+"sakura_full": "05-05",
+"ginkgo": "10-28",
+"maple": "10-20"
+},
+{
+"station": "釧路",
+"lat": 42.985,
+"lng": 144.377,
+"sakura_bloom": "05-16",
+"sakura_full": "05-19",
+"maple": "10-16"
+},
+{
+"station": "室蘭",
+"lat": 42.312,
+"lng": 140.975,
+"sakura_bloom": "05-04",
+"sakura_full": "05-09",
+"maple": "11-07"
+},
+{
+"station": "函館",
+"lat": 41.817,
+"lng": 140.753,
+"sakura_bloom": "04-28",
+"sakura_full": "05-02",
+"ginkgo": "11-02",
+"maple": "11-02"
+},
+{
+"station": "青森",
+"lat": 40.822,
+"lng": 140.768,
+"sakura_bloom": "04-22",
+"sakura_full": "04-26",
+"ginkgo": "11-02",
+"maple": "11-13"
+},
+{
+"station": "秋田",
+"lat": 39.717,
+"lng": 140.098,
+"sakura_bloom": "04-17",
+"sakura_full": "04-22",
+"ginkgo": "11-05",
+"maple": "11-12"
+},
+{
+"station": "盛岡",
+"lat": 39.698,
+"lng": 141.165,
+"sakura_bloom": "04-18",
+"sakura_full": "04-24",
+"ginkgo": "10-30",
+"maple": "11-13"
+},
+{
+"station": "山形",
+"lat": 38.255,
+"lng": 140.345,
+"sakura_bloom": "04-13",
+"sakura_full": "04-18",
+"ginkgo": "11-10",
+"maple": "11-25"
+},
+{
+"station": "仙台",
+"lat": 38.262,
+"lng": 140.897,
+"sakura_bloom": "04-08",
+"sakura_full": "04-13",
+"ginkgo": "11-23",
+"maple": "11-21"
+},
+{
+"station": "福島",
+"lat": 37.758,
+"lng": 140.47,
+"sakura_bloom": "04-07",
+"sakura_full": "04-11",
+"ginkgo": "10-31",
+"maple": "11-17"
+},
+{
+"station": "新潟",
+"lat": 37.893,
+"lng": 139.018,
+"sakura_bloom": "04-08",
+"sakura_full": "04-13",
+"ginkgo": "11-13",
+"maple": "11-15"
+},
+{
+"station": "金沢",
+"lat": 36.588,
+"lng": 136.633,
+"sakura_bloom": "04-03",
+"sakura_full": "04-08",
+"ginkgo": "11-10",
+"maple": "11-24"
+},
+{
+"station": "富山",
+"lat": 36.708,
+"lng": 137.202,
+"sakura_bloom": "04-03",
+"sakura_full": "04-08",
+"ginkgo": "11-19",
+"maple": "11-24"
+},
+{
+"station": "長野",
+"lat": 36.662,
+"lng": 138.192,
+"sakura_bloom": "04-11",
+"sakura_full": "04-16",
+"ginkgo": "11-10",
+"maple": "11-12"
+},
+{
+"station": "宇都宮",
+"lat": 36.548,
+"lng": 139.868,
+"sakura_bloom": "03-30",
+"sakura_full": "04-06",
+"ginkgo": "11-29",
+"maple": "11-20"
+},
+{
+"station": "福井",
+"lat": 36.055,
+"lng": 136.222,
+"sakura_bloom": "04-01",
+"sakura_full": "04-07",
+"ginkgo": "11-21",
+"maple": "11-28"
+},
+{
+"station": "前橋",
+"lat": 36.405,
+"lng": 139.06,
+"sakura_bloom": "03-29",
+"sakura_full": "04-05",
+"ginkgo": "11-27",
+"maple": "12-08"
+},
+{
+"station": "熊谷",
+"lat": 36.15,
+"lng": 139.38,
+"sakura_bloom": "03-27",
+"sakura_full": "04-03",
+"ginkgo": "11-28",
+"maple": "12-01"
+},
+{
+"station": "水戸",
+"lat": 36.38,
+"lng": 140.467,
+"sakura_bloom": "03-30",
+"sakura_full": "04-06",
+"ginkgo": "11-21",
+"maple": "11-20"
+},
+{
+"station": "岐阜",
+"lat": 35.4,
+"lng": 136.762,
+"sakura_bloom": "03-25",
+"sakura_full": "04-02",
+"ginkgo": "12-01",
+"maple": "11-26"
+},
+{
+"station": "名古屋",
+"lat": 35.167,
+"lng": 136.965,
+"sakura_bloom": "03-24",
+"sakura_full": "04-02",
+"ginkgo": "11-18",
+"maple": "11-28"
+},
+{
+"station": "甲府",
+"lat": 35.667,
+"lng": 138.553,
+"sakura_bloom": "03-25",
+"sakura_full": "04-02",
+"ginkgo": "11-17",
+"maple": "11-29"
+},
+{
+"station": "銚子",
+"lat": 35.738,
+"lng": 140.857,
+"sakura_bloom": "03-30",
+"sakura_full": "04-06",
+"ginkgo": "11-30",
+"maple": "12-12"
+},
+{
+"station": "津",
+"lat": 34.733,
+"lng": 136.518,
+"sakura_bloom": "03-29",
+"sakura_full": "04-03",
+"ginkgo": "11-20",
+"maple": "11-25"
+},
+{
+"station": "静岡",
+"lat": 34.975,
+"lng": 138.403,
+"sakura_bloom": "03-24",
+"sakura_full": "04-02",
+"ginkgo": "11-25",
+"maple": "12-05"
+},
+{
+"station": "東京",
+"lat": 35.692,
+"lng": 139.75,
+"sakura_bloom": "03-24",
+"sakura_full": "03-31",
+"ginkgo": "11-23",
+"maple": "11-28"
+},
+{
+"station": "横浜",
+"lat": 35.438,
+"lng": 139.652,
+"sakura_bloom": "03-25",
+"sakura_full": "04-01",
+"ginkgo": "11-30",
+"maple": "12-14"
+},
+{
+"station": "松江",
+"lat": 35.457,
+"lng": 133.065,
+"sakura_bloom": "03-29",
+"sakura_full": "04-05",
+"ginkgo": "11-21",
+"maple": "11-24"
+},
+{
+"station": "鳥取",
+"lat": 35.487,
+"lng": 134.238,
+"sakura_bloom": "03-29",
+"sakura_full": "04-05",
+"ginkgo": "11-27",
+"maple": "11-30"
+},
+{
+"station": "京都",
+"lat": 35.013,
+"lng": 135.732,
+"sakura_bloom": "03-26",
+"sakura_full": "04-04",
+"ginkgo": "11-24",
+"maple": "12-05"
+},
+{
+"station": "彦根",
+"lat": 35.275,
+"lng": 136.243,
+"sakura_bloom": "04-01",
+"sakura_full": "04-08",
+"ginkgo": "11-20",
+"maple": "11-28"
+},
+{
+"station": "下関",
+"lat": 33.948,
+"lng": 130.925,
+"sakura_bloom": "03-26",
+"sakura_full": "04-04",
+"ginkgo": "11-24",
+"maple": "12-06"
+},
+{
+"station": "広島",
+"lat": 34.398,
+"lng": 132.462,
+"sakura_bloom": "03-25",
+"sakura_full": "04-03",
+"ginkgo": "11-15",
+"maple": "11-22"
+},
+{
+"station": "岡山",
+"lat": 34.685,
+"lng": 133.925,
+"sakura_bloom": "03-28",
+"sakura_full": "04-04",
+"ginkgo": "11-22",
+"maple": "11-29"
+},
+{
+"station": "神戸",
+"lat": 34.697,
+"lng": 135.212,
+"sakura_bloom": "03-27",
+"sakura_full": "04-05",
+"ginkgo": "11-13",
+"maple": "12-01"
+},
+{
+"station": "大阪",
+"lat": 34.682,
+"lng": 135.518,
+"sakura_bloom": "03-27",
+"sakura_full": "04-04",
+"ginkgo": "11-22",
+"maple": "12-01"
+},
+{
+"station": "和歌山",
+"lat": 34.228,
+"lng": 135.163,
+"sakura_bloom": "03-24",
+"sakura_full": "04-03",
+"ginkgo": "11-23",
+"maple": "12-06"
+},
+{
+"station": "奈良",
+"lat": 34.673,
+"lng": 135.837,
+"sakura_bloom": "03-28",
+"sakura_full": "04-04",
+"ginkgo": "11-18",
+"maple": "11-21"
+},
+{
+"station": "福岡",
+"lat": 33.582,
+"lng": 130.375,
+"sakura_bloom": "03-22",
+"sakura_full": "03-31",
+"ginkgo": "11-20",
+"maple": "12-01"
+},
+{
+"station": "佐賀",
+"lat": 33.265,
+"lng": 130.305,
+"sakura_bloom": "03-24",
+"sakura_full": "04-02",
+"ginkgo": "11-21",
+"maple": "11-30"
+},
+{
+"station": "大分",
+"lat": 33.235,
+"lng": 131.618,
+"sakura_bloom": "03-24",
+"sakura_full": "04-04",
+"ginkgo": "12-05",
+"maple": "11-28"
+},
+{
+"station": "長崎",
+"lat": 32.733,
+"lng": 129.867,
+"sakura_bloom": "03-23",
+"sakura_full": "04-02",
+"ginkgo": "12-05",
+"maple": "12-07"
+},
+{
+"station": "熊本",
+"lat": 32.813,
+"lng": 130.707,
+"sakura_bloom": "03-22",
+"sakura_full": "04-01",
+"ginkgo": "11-27",
+"maple": "12-02"
+},
+{
+"station": "鹿児島",
+"lat": 31.555,
+"lng": 130.547,
+"sakura_bloom": "03-26",
+"sakura_full": "04-05",
+"ginkgo": "11-25",
+"maple": "12-15"
+},
+{
+"station": "宮崎",
+"lat": 31.938,
+"lng": 131.413,
+"sakura_bloom": "03-23",
+"sakura_full": "04-02",
+"ginkgo": "11-29",
+"maple": "12-04"
+},
+{
+"station": "松山",
+"lat": 33.843,
+"lng": 132.777,
+"sakura_bloom": "03-24",
+"sakura_full": "04-03",
+"ginkgo": "11-22",
+"maple": "12-05"
+},
+{
+"station": "高松",
+"lat": 34.318,
+"lng": 134.053,
+"sakura_bloom": "03-27",
+"sakura_full": "04-04",
+"ginkgo": "11-26",
+"maple": "11-23"
+},
+{
+"station": "高知",
+"lat": 33.567,
+"lng": 133.548,
+"sakura_bloom": "03-22",
+"sakura_full": "03-30",
+"ginkgo": "11-15",
+"maple": "12-02"
+},
+{
+"station": "徳島",
+"lat": 34.067,
+"lng": 134.573,
+"sakura_bloom": "03-28",
+"sakura_full": "04-04",
+"ginkgo": "12-08",
+"maple": "11-28"
+},
+{
+"station": "名瀬",
+"lat": 28.385,
+"lng": 129.493,
+"sakura_bloom": "01-20",
+"sakura_full": "02-02"
+},
+{
+"station": "石垣島",
+"lat": 24.337,
+"lng": 124.163,
+"sakura_bloom": "01-18",
+"sakura_full": "02-10"
+},
+{
+"station": "宮古島",
+"lat": 24.793,
+"lng": 125.278,
+"sakura_bloom": "01-17",
+"sakura_full": "02-09"
+},
+{
+"station": "那覇",
+"lat": 26.207,
+"lng": 127.687,
+"sakura_bloom": "01-16",
+"sakura_full": "02-04"
+}
+]

@@ -13,6 +13,7 @@ import (
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/http/gen"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
@@ -190,6 +191,79 @@ func TestSyncLedgerModels(t *testing.T) {
 	}
 	if saved := tests[syncer.Budget].model.(*gen.Budget); saved.CarriedMinor != -300 || saved.Amount.Minor != big {
 		t.Errorf("budget %+v", saved)
+	}
+}
+
+// 장소와 방문의 본문은 openapi의 필수 칸을 모두 담고, 지출과 만든 사람의 구역 정보처럼 내보내지 않는 값은 담지 않는다.
+func TestSyncPlaceModels(t *testing.T) {
+	fake, at := &fakeReceipts{}, time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC)
+	id, media := fake.id(), fake.id()
+	text, secret, day := "글", "SECRET", domain.Date("2027-01-01")
+	spent, number, stars, version := int64(987654321), 4, 4.5, 2
+	dish := places.Dish{ID: id, VisitID: id, Name: "라멘", Price: &money.Money{Minor: 1200, Currency: "JPY"}, LikedBy: []string{"sub-seon"}, Version: 3}
+	place := places.SavedPlace{ID: id, Source: places.SourceOSM, Name: places.Name{Original: "店", Ko: &text}, Category: "restaurant", CountryCode: "JP",
+		Geom: domain.Point{Lat: 43, Lng: 141}, Memo: &text, CoverKey: &secret, VisitCount: 2, LastVisitedOn: &day, AverageStars: &stars, Wished: true,
+		ProfileVersion: &version, Version: 3}
+	visit := places.Visit{ID: id, PlaceID: &id, PlaceName: "店", State: places.VisitSuggested, Source: places.VisitPhoto, ArrivedAt: at, Timezone: "Asia/Tokyo",
+		VisitedOn: day, Geom: &domain.Point{Lat: 43, Lng: 141}, Candidates: []places.Candidate{{Name: places.Name{Original: "店"}, CatalogID: &id, Confidence: .5}},
+		DedupKey: &secret, Ratings: []places.Rating{{UserSub: "sub-seon", Stars: &number}}, Dishes: []places.Dish{dish}, MediaCount: 2, SpentJPY: &spent, Version: 3}
+	tests := []struct {
+		entity      syncer.Entity
+		data, model any
+		want        string // 값이 정해진 본문 전체. 비어 있으면 필수 칸만 확인한다
+	}{
+		{entity: syncer.Place, data: place, model: new(gen.SavedPlace)},
+		{entity: syncer.Place, data: places.SavedPlace{ID: id}, model: new(gen.SavedPlace)},
+		{entity: syncer.PlaceProfile, data: places.Profile{PlaceID: id, CoverMediaID: &media, Version: 3}, model: new(gen.PlaceProfile),
+			want: `{"place_id":"` + id.String() + `","alias":null,"memo":null,"tags":[],"cuisine":null,"cover_media_id":"` + media.String() + `","hidden":false,"version":3}`},
+		{entity: syncer.Visit, data: visit, model: new(gen.Visit)},
+		{entity: syncer.Visit, data: places.Visit{ID: id}, model: new(gen.Visit)},
+		{entity: syncer.VisitDish, data: dish, model: new(gen.VisitDish)},
+		{entity: syncer.WishPlace, data: places.Wish{ID: id, PlaceID: id, AddedBy: "sub-seon", NotifyNearby: true, ArchivedAt: &at, CreatedAt: at, Version: 3}, model: new(gen.WishPlace)},
+		{entity: syncer.PrivateZone, data: places.Zone{ID: id, UserSub: secret, Label: "집", Geom: domain.Point{Lat: 1, Lng: 2}, RadiusM: 200, Version: 3}, model: new(gen.PrivateZone),
+			want: `{"id":"` + id.String() + `","label":"집","geom":{"lat":1,"lng":2},"radius_m":200,"version":3}`},
+	}
+	bodies := map[syncer.Entity]map[string]any{}
+	for _, test := range tests {
+		change, err := syncChangeModel(syncer.Change{Key: syncer.Key{Entity: test.entity, ID: id.String()}, Op: syncer.Upsert, Data: test.data})
+		if err != nil {
+			t.Fatalf("%s: %v", test.entity, err)
+		}
+		if !change.Entity.Valid() {
+			t.Errorf("%s is not in the SyncEntity enum", test.entity)
+		}
+		got, err := json.Marshal(change.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if test.want != "" && !sameJSON(t, got, []byte(test.want)) {
+			t.Errorf("%s: %s, want %s", test.entity, got, test.want)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(got))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(test.model); err != nil {
+			t.Errorf("%s: %v", test.entity, err)
+		}
+		for _, hidden := range []string{secret, "987654321", "dedup_key"} {
+			if strings.Contains(string(got), hidden) {
+				t.Errorf("%s exposes %s: %s", test.entity, hidden, got)
+			}
+		}
+		body := map[string]any(*change.Data)
+		for _, list := range []string{"tags", "again_by", "visitors", "candidates", "ratings", "dishes", "liked_by", "disliked_by"} {
+			if value, ok := body[list]; ok && value == nil {
+				t.Errorf("%s: %s is null", test.entity, list)
+			}
+		}
+		if _, ok := bodies[test.entity]; !ok {
+			bodies[test.entity] = body
+		}
+	}
+	if value, ok := bodies[syncer.Visit]["spent_minor_jpy"]; !ok || value != nil {
+		t.Errorf("spent_minor_jpy %v %v, want null", value, ok)
+	}
+	if body := bodies[syncer.Place]; body["attribution"] != "© OpenStreetMap contributors" || body["last_visited_on"] != "2027-01-01" || body["profile_version"] != json.Number("2") {
+		t.Errorf("place %v", body)
 	}
 }
 

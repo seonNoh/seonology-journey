@@ -22,6 +22,8 @@ var _ app.ReviewRepo = Repository{}
 //   - 실패한 작업은 여행의 실패 목록에 나오지 않는 것만 넣는다. 등록한 사람이 있으면 그 사람에게만,
 //     없으면 서버 전체의 작업이므로 두 사람에게 보여 준다. 오류는 코드만 저장되어 있다.
 //   - 인식 작업이 실패해도 스캔이 남아 있으면 다시 읽을 수 있는 스캔 쪽만 보여 준다.
+//   - 방문과 일정은 두 사람이 함께 본다. 일정은 장소를 찾아봤지만 확실한 곳이 없어 좌표를 비워 둔 카드이다.
+//   - 좌표가 없는 교통 카드는 장소를 찾는 대상이 아니므로 뺀다.
 //   - 확인할 사람을 정하지 않은 항목은 올리거나 만든 사람의 것이다.
 var openSQL = `WITH open AS (
 	SELECT 'receipt' AS kind, r.id, coalesce(r.merchant_name, '') AS title, r.merchant_ko AS subtitle,
@@ -48,6 +50,13 @@ var openSQL = `WITH open AS (
 	WHERE t.review_state = 'needs_review' AND t.status <> 'voided' AND t.deleted_at IS NULL AND ` + pgkit.VisibleClause("t", 1) + `
 		AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.transaction_id = t.id AND r.deleted_at IS NULL
 			AND r.review_state IN ('needs_review', 'total_only') AND ` + pgkit.VisibleClause("r", 1) + `)
+	UNION ALL
+	SELECT 'visit', v.id, v.place_name, NULL, NULL, NULL, v.arrived_at, NULL, NULL, NULL, v.created_by, v.version, v.created_at
+	FROM place_visits v WHERE v.state = 'suggested' AND v.deleted_at IS NULL
+	UNION ALL
+	SELECT 'card_place', c.id, c.title, c.place_name, NULL, NULL, c.start_at, NULL, NULL, NULL, c.created_by, c.version, c.created_at
+	FROM plan_cards c JOIN trips t ON t.id = c.trip_id AND t.deleted_at IS NULL
+	WHERE c.geom IS NULL AND c.coord_fetched_at IS NOT NULL AND c.category <> 'transit' AND c.deleted_at IS NULL
 ), mine AS (SELECT * FROM open WHERE NOT $2::boolean OR assignee = $1)
 `
 
@@ -84,7 +93,8 @@ func (r Repository) ReviewItems(ctx context.Context, userSub string, query app.R
 	if cursor != nil {
 		pageArgs[3], pageArgs[4] = cursor.Time(), cursor.ID
 	}
-	counts := map[app.ReviewKind]int{app.ReviewReceipt: 0, app.ReviewReceiptFailed: 0, app.ReviewTransaction: 0}
+	counts := map[app.ReviewKind]int{app.ReviewReceipt: 0, app.ReviewReceiptFailed: 0, app.ReviewTransaction: 0,
+		app.ReviewVisit: 0, app.ReviewCardPlace: 0}
 	var items []app.ReviewItem
 	batch := &pgx.Batch{}
 	batch.Queue(countSQL, userSub, query.Mine).Query(func(rows pgx.Rows) error {

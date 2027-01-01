@@ -388,6 +388,11 @@ func TestPatchRules(t *testing.T) {
 		t.Fatalf("알린 계정 %v", last)
 	}
 
+	var audience []Visibility
+	w.service.AudienceChanged = func(_ context.Context, _ string, saved Transaction) error {
+		audience = append(audience, saved.Visibility)
+		return nil
+	}
 	// D4
 	private, err := w.patch(userA, tx, TransactionPatch{Visibility: pointer(VisibilityPrivate), CategoryID: &w.misc, Learn: true, MerchantName: change("Secret Shop")})
 	if err != nil || private.Scope != ScopePersonal || private.MerchantID != nil || len(w.rules) != 0 || len(w.merchants) != 1 || !slices.Equal(w.receipts, []Visibility{VisibilityPrivate}) {
@@ -400,10 +405,16 @@ func TestPatchRules(t *testing.T) {
 	if err != nil || public.MerchantID == nil || len(w.merchants) != 2 || len(w.rules) != 1 || w.rules[0].Value != "secretshop" || w.rules[0].Source != RuleLearned {
 		t.Fatalf("공동으로 바꾼 거래 %+v, %v", public, err)
 	}
+	if !slices.Equal(audience, []Visibility{VisibilityPrivate, VisibilityShared}) {
+		t.Fatalf("알린 공개 범위 %v", audience)
+	}
 
 	asked, err := w.patch(userA, public, TransactionPatch{ReviewerSub: change(userB)})
 	if err != nil || asked.ReviewState != ReviewNeeded {
 		t.Fatalf("물어본 거래 %+v, %v", asked, err)
+	}
+	if len(audience) != 2 {
+		t.Fatalf("공개 범위를 바꾸지 않았는데 알렸습니다: %v", audience)
 	}
 	done, err := w.service.BatchTransactions(t.Context(), userB, BatchRequest{Action: BatchConfirm, Items: []VersionedID{{asked.ID, asked.Version}}})
 	if got := w.transactions[asked.ID]; err != nil || len(done.Succeeded) != 1 || got.ReviewState != ReviewConfirmed || got.ReviewerSub != nil {

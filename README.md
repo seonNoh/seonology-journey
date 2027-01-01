@@ -71,6 +71,7 @@ curl --fail-with-body -sS "$JOURNEY_API_BASE/api/v1/trips?limit=20" \
 | `apps/web` | React 18 / Vite 5 | `seonology-journey-web` |
 | `apps/api` | REST / WebSocket gateway | `seonology-journey-api` |
 | `apps/back` | gRPC / DynamoDB service | `seonology-journey-back` |
+| `apps/importer` | Python / DuckDB job that loads place data | `seonology-journey-importer` |
 | `apps/android` | Kotlin / Jetpack Compose | APK (debug/release), AAB (release) |
 | `proto` | Protobuf contracts and generated clients | Go / TypeScript |
 | `deploy` | Standalone Kustomize resources | Production Argo CD source is in central GitOps. |

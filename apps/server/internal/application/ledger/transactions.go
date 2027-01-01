@@ -347,6 +347,11 @@ func (s *Service) apply(ctx context.Context, userSub string, old Transaction, in
 		if err := s.Transactions.SetReceiptVisibility(ctx, userSub, tx.ID, tx.Visibility); err != nil {
 			return fail(err)
 		}
+		if s.AudienceChanged != nil {
+			if err := s.AudienceChanged(ctx, userSub, saved); err != nil {
+				return fail(err)
+			}
+		}
 	}
 	if in.Learn && (in.CategoryID != nil || in.Splits != nil) {
 		if err := s.learn(ctx, userSub, saved, in.Scope); err != nil {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	money "git.seonology.com/seonology/seonology-journey/apps/server/internal/domain/ledger"
@@ -44,6 +45,7 @@ type MatchTransactions interface {
 // 모든 조회는 영수증 소유자의 식별자로 한다. 상대의 비공개 거래와 영수증은 후보에 나오지 않는다.
 type Matcher struct {
 	Tx           ports.TxManager
+	Jobs         kit.JobQueue
 	Receipts     MatchReceipts
 	Targets      MatchRepo
 	Transactions MatchTransactions
@@ -94,10 +96,17 @@ func (m *Matcher) Match(ctx context.Context, userSub string, receiptID domain.ID
 				return err
 			}
 		}
-		expected := current.Version
+		expected, confirmed := current.Version, current.ReviewState == ReviewAutoConfirmed
 		current.ReviewState, current.DuplicateOf, current.TransactionID = next.state, next.duplicateOf, next.transactionID
-		if _, err := m.Receipts.SaveReceipt(ctx, userSub, current, expected); err != nil {
+		saved, err := m.Receipts.SaveReceipt(ctx, userSub, current, expected)
+		if err != nil {
 			return err
+		}
+		// 자동 확정을 취소했거나 다른 거래에 붙였으면 확정할 때 만든 방문도 다시 본다.
+		if confirmed || saved.ReviewState == ReviewAutoConfirmed {
+			if err := queueVisit(ctx, m.Jobs, saved); err != nil {
+				return err
+			}
 		}
 		if next.link == nil {
 			return nil

@@ -131,12 +131,15 @@ func newBookFixture(t *testing.T) *bookFixture {
 	litellm, rates := httptest.NewServer(model), httptest.NewServer(http.HandlerFunc(serveRates))
 	t.Cleanup(litellm.Close)
 	t.Cleanup(rates.Close)
+	// 날씨 서비스는 키가 없어도 연결되므로 시험에서는 응답하지 않는 서버로 바꾼다.
+	weather := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
+	t.Cleanup(weather.Close)
 	addr, metrics := launchServer(t, ctx, dsn, issuer, minioFixture{},
 		"JOURNEY_R2_ENDPOINT=http://"+storage.endpoint, "JOURNEY_R2_BUCKET="+bucket, "JOURNEY_R2_REGION=us-east-1",
 		"JOURNEY_R2_ACCESS_KEY_ID="+storage.user, "JOURNEY_R2_SECRET_ACCESS_KEY="+storage.password,
 		"JOURNEY_LITELLM_BASE_URL="+litellm.URL, "JOURNEY_LITELLM_API_KEY=fixture", "JOURNEY_LITELLM_MODEL=gemini-flash",
 		"JOURNEY_LITELLM_MODEL_RECEIPT=gemini-flash", "JOURNEY_LITELLM_MODEL_RECEIPT_FALLBACK=openai-lite",
-		"JOURNEY_FRANKFURTER_BASE_URL="+rates.URL)
+		"JOURNEY_FRANKFURTER_BASE_URL="+rates.URL, "JOURNEY_OPEN_METEO_BASE_URL="+weather.URL, "JOURNEY_JMA_BASE_URL="+weather.URL)
 	waitReady(t, ctx, addr)
 	f := &bookFixture{model: model, categories: map[string]string{}, now: time.Now().In(homeLocation).Truncate(time.Minute)}
 	f.defectFixture = defectFixture{addr: addr, metrics: metrics,
@@ -919,7 +922,7 @@ func TestLedgerCutover(t *testing.T) {
 			before[name] = &fstest.MapFile{Data: data}
 		}
 	}
-	if len(before) != 13 || len(files) != 14 {
+	if len(before) != 13 || len(files) != 15 {
 		t.Fatalf("마이그레이션 %d개, 전환 전 %d개", len(files), len(before))
 	}
 	store, err := postgres.Open(ctx, dsn, before)

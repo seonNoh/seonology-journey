@@ -198,5 +198,28 @@ func (s *Service) enqueueParse(ctx context.Context, scan Scan, payload ParsePayl
 }
 
 func (s *Service) DeleteScan(ctx context.Context, userSub string, id domain.ID) error {
-	return s.Tx.WithinTx(ctx, func(ctx context.Context) error { return s.Repo.DeleteScan(ctx, userSub, id) })
+	return s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		scan, err := s.Repo.LockScan(ctx, userSub, id)
+		if err != nil {
+			return err
+		}
+		removed := make([]Receipt, 0, len(scan.ReceiptIDs))
+		for _, receiptID := range scan.ReceiptIDs {
+			current, err := s.Repo.LockReceipt(ctx, userSub, receiptID)
+			if err != nil {
+				return err
+			}
+			current.Version++ // DeleteScan이 영수증의 버전을 하나씩 올린다
+			removed = append(removed, current)
+		}
+		if err := s.Repo.DeleteScan(ctx, userSub, id); err != nil {
+			return err
+		}
+		for _, current := range removed {
+			if err := queueVisit(ctx, s.Jobs, current); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

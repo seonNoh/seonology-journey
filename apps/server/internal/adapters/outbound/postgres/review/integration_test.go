@@ -20,6 +20,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres"
+	pgkit "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/kit"
 	pgledger "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/ledger"
 	pgreceipts "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/receipts"
 	pgreview "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/review"
@@ -175,8 +176,8 @@ func checkSplit(t *testing.T, f fixture) {
 	writer := &ledger.Service{Tx: f.store, Settings: books, Accounts: books, Categories: books, Merchants: books, Rules: books, Transactions: books}
 	store := pgreceipts.Store{Source: f.store}
 	targets := pgreceipts.MatchStore{Source: f.store}
-	service := &receipts.Service{Tx: f.store, Repo: store, Matches: targets, Ledger: writer, Merchants: books, Storage: signer{}}
-	matcher := &receipts.Matcher{Tx: f.store, Receipts: store, Targets: targets, Transactions: books, Ledger: writer}
+	service := &receipts.Service{Tx: f.store, Jobs: pgkit.Jobs{Source: f.store}, Repo: store, Matches: targets, Ledger: writer, Merchants: books, Storage: signer{}}
+	matcher := &receipts.Matcher{Tx: f.store, Jobs: pgkit.Jobs{Source: f.store}, Receipts: store, Targets: targets, Transactions: books, Ledger: writer}
 
 	account := newID(t)
 	f.exec(t, `INSERT INTO ledger_accounts (id,name,kind,currency,owner_sub) VALUES ($1,'지갑','cash','JPY',$2)`, account, alice)
@@ -251,7 +252,8 @@ func checkReview(t *testing.T, f fixture) {
 	}
 	check := func(page receipts.ReviewPage, receiptCount, failed, transactions int, want ...domain.ID) {
 		t.Helper()
-		counts := map[receipts.ReviewKind]int{receipts.ReviewReceipt: receiptCount, receipts.ReviewReceiptFailed: failed, receipts.ReviewTransaction: transactions}
+		counts := map[receipts.ReviewKind]int{receipts.ReviewReceipt: receiptCount, receipts.ReviewReceiptFailed: failed, receipts.ReviewTransaction: transactions,
+			receipts.ReviewVisit: 0, receipts.ReviewCardPlace: 0}
 		if !maps.Equal(page.Counts, counts) {
 			t.Errorf("counts = %v, want %v", page.Counts, counts)
 		}

@@ -40,6 +40,12 @@ func TestReadersFilterRows(t *testing.T) {
 		app.Transaction:       {kit.VisibleClause("r", 2), "r.deleted_at IS NULL"},
 		app.ReceiptScan:       {kit.VisibleClause("r", 2), "r.deleted_at IS NULL"},
 		app.Receipt:           {kit.VisibleClause("r", 2), "r.deleted_at IS NULL"},
+		app.Place:             {"r.in_use", "r.merged_into IS NULL"},
+		app.PlaceProfile:      nil,
+		app.Visit:             {"r.deleted_at IS NULL"},
+		app.VisitDish:         {"JOIN place_visits v ON v.id=r.visit_id", "v.deleted_at IS NULL"},
+		app.WishPlace:         {"r.deleted_at IS NULL"},
+		app.PrivateZone:       {kit.VisibleClause("r", 2)},
 	}
 	for entity, source := range maps.All(sources) {
 		if _, ok := conditions[entity]; !ok {

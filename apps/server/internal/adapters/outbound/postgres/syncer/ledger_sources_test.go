@@ -34,7 +34,7 @@ func TestLedgerKeys(t *testing.T) {
 
 // visible_to가 있는 표는 열 안의 하위 조회에서도 사람을 확인해야 한다.
 func TestSubqueriesCheckVisibility(t *testing.T) {
-	scopedTables := []string{"ledger_accounts", "ledger_transactions", "ledger_captures", "budgets", "receipts"}
+	scopedTables := []string{"ledger_accounts", "ledger_transactions", "ledger_captures", "budgets", "receipts", "private_zones"}
 	table := regexp.MustCompile(`(?:FROM|JOIN)\s+([a-z_]+)\s+(?:AS\s+)?([a-z]+)\b`)
 	checked := 0
 	for entity, source := range sources {

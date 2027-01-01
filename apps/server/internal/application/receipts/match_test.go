@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	money "git.seonology.com/seonology/seonology-journey/apps/server/internal/domain/ledger"
@@ -30,6 +31,7 @@ type matchWorld struct {
 	cards        map[domain.ID]string
 	saves        int
 	patches      []ledger.TransactionPatch
+	jobs         []kit.Job
 }
 
 func newMatchWorld() *matchWorld {
@@ -38,11 +40,16 @@ func newMatchWorld() *matchWorld {
 }
 
 func (w *matchWorld) matcher() *Matcher {
-	return &Matcher{Tx: w, Receipts: w, Targets: w, Transactions: w, Ledger: w}
+	return &Matcher{Tx: w, Jobs: w, Receipts: w, Targets: w, Transactions: w, Ledger: w}
 }
 
 func (w *matchWorld) WithinTx(ctx context.Context, run func(context.Context) error) error {
 	return run(ctx)
+}
+
+func (w *matchWorld) EnqueueJob(_ context.Context, job kit.Job) (bool, error) {
+	w.jobs = append(w.jobs, job)
+	return true, nil
 }
 
 func (w *matchWorld) Scan(_ context.Context, _ string, id domain.ID) (Scan, error) {
@@ -502,7 +509,7 @@ func TestMatchThenSplit(t *testing.T) {
 	for name, auto := range map[string]bool{"확인 전의 영수증": false, "자동 확정한 영수증": true} {
 		t.Run(name, func(t *testing.T) {
 			w := newMatchWorld()
-			service := &Service{Tx: w, Repo: confirmRepo{matchWorld: w}, Ledger: confirmLedger{matchWorld: w}, Matches: w}
+			service := &Service{Tx: w, Jobs: w, Repo: confirmRepo{matchWorld: w}, Ledger: confirmLedger{matchWorld: w}, Matches: w}
 			value := w.receipt(1, nil)
 			manual := w.transaction(50, 1, nil)
 			if auto {
@@ -543,7 +550,7 @@ func TestMatchThenSplit(t *testing.T) {
 func TestDuplicateThenConfirm(t *testing.T) {
 	w, account := newMatchWorld(), matchID(200)
 	approval := func(value *Receipt) { value.ApprovalNo = ptr("A-1") }
-	service := &Service{Tx: w, Repo: confirmRepo{matchWorld: w}, Ledger: confirmLedger{matchWorld: w}, Matches: w}
+	service := &Service{Tx: w, Jobs: w, Repo: confirmRepo{matchWorld: w}, Ledger: confirmLedger{matchWorld: w}, Matches: w}
 	first := w.receipt(1, approval)
 	original, err := service.ConfirmReceipt(t.Context(), matchOwner, first.ID, ConfirmInput{Version: 1, AccountID: &account, CategoryID: &account})
 	if err != nil {

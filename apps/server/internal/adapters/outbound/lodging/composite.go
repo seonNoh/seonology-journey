@@ -167,7 +167,8 @@ func mergePlace(out *domain.LodgingCandidate, other domain.LodgingCandidate) {
 	// Preserve the local provider's reference so selecting a merged search
 	// result can retrieve details absent from Google Places.
 	if out.Provider == places.GoogleProvider && (other.Provider == TourProvider || other.Provider == TourJapaneseProvider || other.Provider == RakutenProvider) {
-		out.Provider, out.ID = other.Provider, other.ID
+		// 좌표도 함께 바꾼다. Google 좌표에 다른 번호가 붙으면 30일 뒤에 지울 대상에서 빠진다.
+		out.Provider, out.ID, out.Geom = other.Provider, other.ID, other.Geom
 	}
 	out.NameLocal = first(other.NameLocal, out.NameLocal)
 	out.Address = first(out.Address, other.Address)

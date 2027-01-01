@@ -68,6 +68,7 @@ type PlanCard struct {
 	Address          *string
 	Phone            *string
 	Geom             *Point
+	CoordSource      *string // 좌표를 받은 곳. 저장소가 정하며 요청으로 바꿀 수 없다
 	GeofenceRadiusM  int
 	ExternalProvider *string
 	ExternalPlaceID  *string

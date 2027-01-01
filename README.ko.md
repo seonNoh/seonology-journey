@@ -71,6 +71,7 @@ curl --fail-with-body -sS "$JOURNEY_API_BASE/api/v1/trips?limit=20" \
 | `apps/web` | React 18 / Vite 5 | `seonology-journey-web` |
 | `apps/api` | REST / WebSocket API | `seonology-journey-api` |
 | `apps/back` | gRPC / DynamoDB 서비스 | `seonology-journey-back` |
+| `apps/importer` | 장소 자료를 적재하는 Python / DuckDB 작업 | `seonology-journey-importer` |
 | `apps/android` | Kotlin / Jetpack Compose | APK(debug/release), AAB(release) |
 | `proto` | Protobuf 계약과 생성 클라이언트 | Go / TypeScript |
 | `deploy` | 독립 Kustomize 리소스 | 운영 Argo CD 소스는 중앙 GitOps에 있습니다. |

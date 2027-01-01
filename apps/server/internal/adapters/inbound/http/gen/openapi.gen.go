@@ -704,6 +704,39 @@ func (e ContextAlertEventType) Valid() bool {
 	}
 }
 
+// Defines values for CoordSource.
+const (
+	CoordSourceGoogle      CoordSource = "google"
+	CoordSourceOsm         CoordSource = "osm"
+	CoordSourceOverture    CoordSource = "overture"
+	CoordSourceProvider    CoordSource = "provider"
+	CoordSourceRoadStation CoordSource = "road_station"
+	CoordSourceTourapi     CoordSource = "tourapi"
+	CoordSourceUser        CoordSource = "user"
+)
+
+// Valid indicates whether the value is a known member of the CoordSource enum.
+func (e CoordSource) Valid() bool {
+	switch e {
+	case CoordSourceGoogle:
+		return true
+	case CoordSourceOsm:
+		return true
+	case CoordSourceOverture:
+		return true
+	case CoordSourceProvider:
+		return true
+	case CoordSourceRoadStation:
+		return true
+	case CoordSourceTourapi:
+		return true
+	case CoordSourceUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CountryCode.
 const (
 	JP    CountryCode = "JP"
@@ -839,6 +872,21 @@ func (e EtcSubType) Valid() bool {
 	case Memo:
 		return true
 	case SimWifi:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExcludedAreaReason.
+const (
+	ExcludedAreaReasonSnowExcluded ExcludedAreaReason = "snow_excluded"
+)
+
+// Valid indicates whether the value is a known member of the ExcludedAreaReason enum.
+func (e ExcludedAreaReason) Valid() bool {
+	switch e {
+	case ExcludedAreaReasonSnowExcluded:
 		return true
 	default:
 		return false
@@ -2115,6 +2163,8 @@ const (
 	RecommendReasonCodeRainIndoor   RecommendReasonCode = "rain_indoor"
 	RecommendReasonCodeRoadStation  RecommendReasonCode = "road_station"
 	RecommendReasonCodeSeason       RecommendReasonCode = "season"
+	RecommendReasonCodeSnowExcluded RecommendReasonCode = "snow_excluded"
+	RecommendReasonCodeSnowWarning  RecommendReasonCode = "snow_warning"
 	RecommendReasonCodeWish         RecommendReasonCode = "wish"
 	RecommendReasonCodeWithinBudget RecommendReasonCode = "within_budget"
 )
@@ -2137,6 +2187,10 @@ func (e RecommendReasonCode) Valid() bool {
 	case RecommendReasonCodeRoadStation:
 		return true
 	case RecommendReasonCodeSeason:
+		return true
+	case RecommendReasonCodeSnowExcluded:
+		return true
+	case RecommendReasonCodeSnowWarning:
 		return true
 	case RecommendReasonCodeWish:
 		return true
@@ -2256,6 +2310,7 @@ func (e RecurringRulePatchRequestHolidayShift) Valid() bool {
 const (
 	ReviewKindBooking       ReviewKind = "booking"
 	ReviewKindCapture       ReviewKind = "capture"
+	ReviewKindCardPlace     ReviewKind = "card_place"
 	ReviewKindReceipt       ReviewKind = "receipt"
 	ReviewKindReceiptFailed ReviewKind = "receipt_failed"
 	ReviewKindTransaction   ReviewKind = "transaction"
@@ -2268,6 +2323,8 @@ func (e ReviewKind) Valid() bool {
 	case ReviewKindBooking:
 		return true
 	case ReviewKindCapture:
+		return true
+	case ReviewKindCardPlace:
 		return true
 	case ReviewKindReceipt:
 		return true
@@ -3221,6 +3278,24 @@ func (e VoucherDraftCategory) Valid() bool {
 	}
 }
 
+// Defines values for GetWeekendPlanParamsNights.
+const (
+	N0 GetWeekendPlanParamsNights = 0
+	N1 GetWeekendPlanParamsNights = 1
+)
+
+// Valid indicates whether the value is a known member of the GetWeekendPlanParamsNights enum.
+func (e GetWeekendPlanParamsNights) Valid() bool {
+	switch e {
+	case N0:
+		return true
+	case N1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListPlacesParamsStatus.
 const (
 	All     ListPlacesParamsStatus = "all"
@@ -3436,11 +3511,13 @@ type AreaRecommendation struct {
 	Id            ID                                    `json:"id"`
 	LastVisitedOn nullable.Nullable[openapi_types.Date] `json:"last_visited_on,omitempty"`
 	Minutes       int32                                 `json:"minutes"`
-	Places        []SavedPlace                          `json:"places"`
-	Reasons       []RecommendReason                     `json:"reasons"`
-	Score         float64                               `json:"score"`
-	Visited       bool                                  `json:"visited"`
-	Weather       []AreaWeather                         `json:"weather"`
+
+	// Places 반나절 코스. 배열의 순서가 들르는 순서이다
+	Places  []SavedPlace      `json:"places"`
+	Reasons []RecommendReason `json:"reasons"`
+	Score   float64           `json:"score"`
+	Visited bool              `json:"visited"`
+	Weather []AreaWeather     `json:"weather"`
 }
 
 // AreaWeather defines model for AreaWeather.
@@ -3719,7 +3796,7 @@ type CardChangedData struct {
 	Action CardChangedDataAction `json:"action"`
 	Actor  Username              `json:"actor"`
 
-	// Card details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다.
+	// Card details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다. coord_source가 없거나 null이면 출처를 모르는 좌표이므로 external_provider로 판단한다.
 	Card    PlanCard `json:"card"`
 	Version Version  `json:"version"`
 }
@@ -4062,6 +4139,9 @@ type ContextAlertEvent struct {
 // ContextAlertEventType defines model for ContextAlertEvent.Type.
 type ContextAlertEventType string
 
+// CoordSource 좌표를 받은 곳. google은 Google 지도, provider는 그 밖의 지도와 예약 서비스이며 두 값의 좌표는 근처 알림 구역에 쓰지 않는다
+type CoordSource string
+
 // Coordinates defines model for Coordinates.
 type Coordinates struct {
 	Lat float64 `json:"lat"`
@@ -4093,7 +4173,7 @@ type DayRoute struct {
 
 // DepartureContext defines model for DepartureContext.
 type DepartureContext struct {
-	// Card details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다.
+	// Card details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다. coord_source가 없거나 null이면 출처를 모르는 좌표이므로 external_provider로 판단한다.
 	Card    PlanCard      `json:"card"`
 	LeaveAt time.Time     `json:"leave_at"`
 	Route   *TransitRoute `json:"route,omitempty"`
@@ -4151,6 +4231,18 @@ type EtcDetailsCategory string
 
 // EtcSubType defines model for EtcSubType.
 type EtcSubType string
+
+// ExcludedArea 점수와 관계없이 추천에서 뺀 지역. snow_excluded는 토요일과 일요일의 예상 강설량 합이 30cm 이상인 경우이다
+type ExcludedArea struct {
+	AreaCode string                     `json:"area_code"`
+	Name     string                     `json:"name"`
+	NameKo   nullable.Nullable[string]  `json:"name_ko,omitempty"`
+	Reason   ExcludedAreaReason         `json:"reason"`
+	SnowCm   nullable.Nullable[float64] `json:"snow_cm,omitempty"`
+}
+
+// ExcludedAreaReason defines model for ExcludedArea.Reason.
+type ExcludedAreaReason string
 
 // Expense defines model for Expense.
 type Expense struct {
@@ -4324,6 +4416,12 @@ type GoalEntryRequest struct {
 	Id ID `json:"id"`
 }
 
+// GooglePhotoAuthor defines model for GooglePhotoAuthor.
+type GooglePhotoAuthor struct {
+	Name string                    `json:"name"`
+	Uri  nullable.Nullable[string] `json:"uri,omitempty"`
+}
+
 // GooglePlace 화면 표시에만 사용하고 저장하지 않는다
 type GooglePlace struct {
 	Address     nullable.Nullable[string]  `json:"address,omitempty"`
@@ -4336,11 +4434,43 @@ type GooglePlace struct {
 	UserRatings nullable.Nullable[int32]   `json:"user_ratings,omitempty"`
 }
 
+// GooglePlaceDetail 화면 표시에만 사용한다. 서버와 기기에 저장하지 않고 LLM과 임베딩에 넣지 않는다. Google Maps 표시가 필요하다
+type GooglePlaceDetail struct {
+	GoogleMapsUri string                  `json:"google_maps_uri"`
+	OpenNow       nullable.Nullable[bool] `json:"open_now,omitempty"`
+
+	// OpeningHours 요일별 영업시간 문장. 모르면 빈 배열
+	OpeningHours    []string                   `json:"opening_hours"`
+	Phone           nullable.Nullable[string]  `json:"phone,omitempty"`
+	Photos          []GooglePlacePhoto         `json:"photos"`
+	Rating          nullable.Nullable[float64] `json:"rating,omitempty"`
+	UserRatingCount nullable.Nullable[int32]   `json:"user_rating_count,omitempty"`
+	WebsiteUri      nullable.Nullable[string]  `json:"website_uri,omitempty"`
+}
+
+// GooglePlacePhoto authors를 사진과 함께 표시한다. url은 만료되므로 저장하지 않는다
+type GooglePlacePhoto struct {
+	Authors  []GooglePhotoAuthor      `json:"authors"`
+	HeightPx nullable.Nullable[int32] `json:"height_px,omitempty"`
+	Url      string                   `json:"url"`
+	WidthPx  nullable.Nullable[int32] `json:"width_px,omitempty"`
+}
+
 // HereContext defines model for HereContext.
 type HereContext struct {
 	NearbyCards         []NearbyCard         `json:"nearby_cards"`
 	NextDeparture       *DepartureContext    `json:"next_departure,omitempty"`
 	ReservationBriefing *ReservationBriefing `json:"reservation_briefing,omitempty"`
+}
+
+// HotPepperShop 서버가 24시간만 보관한다. 글자는 Hot Pepper가 준 일본어 원문이며 attribution을 함께 표시한다
+type HotPepperShop struct {
+	Attribution   string                    `json:"attribution"`
+	Budget        nullable.Nullable[string] `json:"budget,omitempty"`
+	BudgetAverage nullable.Nullable[string] `json:"budget_average,omitempty"`
+	ClosedDays    nullable.Nullable[string] `json:"closed_days,omitempty"`
+	OpeningHours  nullable.Nullable[string] `json:"opening_hours,omitempty"`
+	Url           string                    `json:"url"`
 }
 
 // HotelType defines model for HotelType.
@@ -5018,7 +5148,7 @@ type MonthlyReport struct {
 
 // NearbyCard defines model for NearbyCard.
 type NearbyCard struct {
-	// Card details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다.
+	// Card details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다. coord_source가 없거나 null이면 출처를 모르는 좌표이므로 external_provider로 판단한다.
 	Card      PlanCard `json:"card"`
 	DistanceM float64  `json:"distance_m"`
 }
@@ -5158,9 +5288,15 @@ type PlaceCandidatePage struct {
 // PlaceCategory defines model for PlaceCategory.
 type PlaceCategory string
 
-// PlaceDetail defines model for PlaceDetail.
+// PlaceDetail hotpepper와 google은 외부에서 받은 값이다. 연결된 가게가 없거나, 호출에 실패하거나, 하루 한도를 넘으면 그 구역이 응답에 없다
 type PlaceDetail struct {
-	Dishes       []DishSummary                `json:"dishes"`
+	Dishes []DishSummary `json:"dishes"`
+
+	// Google 화면 표시에만 사용한다. 서버와 기기에 저장하지 않고 LLM과 임베딩에 넣지 않는다. Google Maps 표시가 필요하다
+	Google *GooglePlaceDetail `json:"google,omitempty"`
+
+	// Hotpepper 서버가 24시간만 보관한다. 글자는 Hot Pepper가 준 일본어 원문이며 attribution을 함께 표시한다
+	Hotpepper    *HotPepperShop               `json:"hotpepper,omitempty"`
 	Media        []MediaItem                  `json:"media"`
 	Place        SavedPlace                   `json:"place"`
 	Stats        PlaceStats                   `json:"stats"`
@@ -5177,6 +5313,20 @@ type PlacePage struct {
 	NextCursor nullable.Nullable[string] `json:"nextCursor"`
 }
 
+// PlaceProfile 동기화에서만 쓰는 장소 메모. version은 SavedPlace의 profile_version과 같은 값이며 수정할 때 profile_version으로 보낸다
+type PlaceProfile struct {
+	Alias        nullable.Nullable[string] `json:"alias"`
+	CoverMediaId nullable.Nullable[ID]     `json:"cover_media_id"`
+	Cuisine      nullable.Nullable[string] `json:"cuisine"`
+	Hidden       bool                      `json:"hidden"`
+	Memo         nullable.Nullable[string] `json:"memo"`
+
+	// PlaceId UUIDv7 식별자
+	PlaceId ID       `json:"place_id"`
+	Tags    []string `json:"tags"`
+	Version Version  `json:"version"`
+}
+
 // PlaceRecommendation defines model for PlaceRecommendation.
 type PlaceRecommendation struct {
 	// Id UUIDv7 식별자
@@ -5188,7 +5338,7 @@ type PlaceRecommendation struct {
 	Score     float64                   `json:"score"`
 }
 
-// PlaceResolveRequest defines model for PlaceResolveRequest.
+// PlaceResolveRequest text와 url 가운데 하나는 필요하다. 화면 캡처는 기기에서 읽은 글자를 text로 보낸다. image_upload_id는 업로드 기능이 생길 때까지 지원하지 않으며 보내면 400이다
 type PlaceResolveRequest struct {
 	Country *CountryCode `json:"country,omitempty"`
 
@@ -5211,7 +5361,7 @@ type PlaceStats struct {
 	VisitCount        int32                                 `json:"visit_count"`
 }
 
-// PlanCard details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다.
+// PlanCard details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다. coord_source가 없거나 null이면 출처를 모르는 좌표이므로 external_provider로 판단한다.
 type PlanCard struct {
 	Address        nullable.Nullable[string]      `json:"address,omitempty"`
 	AlarmMinutes   []int                          `json:"alarm_minutes"`
@@ -5219,6 +5369,7 @@ type PlanCard struct {
 	BookingRef     nullable.Nullable[string]      `json:"booking_ref,omitempty"`
 	CalendarSyncOn bool                           `json:"calendar_sync_on"`
 	Category       CardCategory                   `json:"category"`
+	CoordSource    nullable.Nullable[CoordSource] `json:"coord_source,omitempty"`
 	CostAmount     nullable.Nullable[float64]     `json:"cost_amount,omitempty"`
 	CostCurrency   nullable.Nullable[string]      `json:"cost_currency,omitempty"`
 	CountryCode    nullable.Nullable[CountryCode] `json:"country_code,omitempty"`
@@ -5858,7 +6009,13 @@ type ReceiptTax struct {
 	TaxMinor  nullable.Nullable[int64] `json:"tax_minor,omitempty"`
 }
 
-// RecommendReason defines model for RecommendReason.
+// RecommendReason params의 값은 모두 문자열이다. 적지 않은 코드의 params는 비어 있다. 모르는 코드나 값이 빠진 이유는 표시하지 않는다.
+// - near: min(분), mode(walk, car)
+// - open_now: time(HH:MM)
+// - wish: name(찜한 사람)
+// - long_ago: months
+// - season: kind(sakura, maple)
+// - snow_warning, snow_excluded: cm(토요일과 일요일의 예상 강설량 합)
 type RecommendReason struct {
 	Code   RecommendReasonCode `json:"code"`
 	Params map[string]string   `json:"params"`
@@ -5999,7 +6156,7 @@ type ReportHighlight struct {
 
 // ReservationBriefing defines model for ReservationBriefing.
 type ReservationBriefing struct {
-	// Card details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다.
+	// Card details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다. coord_source가 없거나 null이면 출처를 모르는 좌표이므로 external_provider로 판단한다.
 	Card            PlanCard `json:"card"`
 	VoucherMediaIds []ID     `json:"voucher_media_ids"`
 }
@@ -6011,8 +6168,10 @@ type ReviewItem struct {
 	CreatedAt   time.Time                `json:"created_at"`
 
 	// Id UUIDv7 식별자
-	Id          ID                           `json:"id"`
-	ImageUrl    nullable.Nullable[string]    `json:"image_url,omitempty"`
+	Id       ID                        `json:"id"`
+	ImageUrl nullable.Nullable[string] `json:"image_url,omitempty"`
+
+	// Kind visit는 제안 상태의 방문이고 id는 방문 번호이다. card_place는 좌표를 확실하게 찾지 못한 일정 카드이고 id는 카드 번호이다
 	Kind        ReviewKind                   `json:"kind"`
 	OccurredAt  nullable.Nullable[time.Time] `json:"occurred_at,omitempty"`
 	ReviewerSub nullable.Nullable[Sub]       `json:"reviewer_sub,omitempty"`
@@ -6021,7 +6180,7 @@ type ReviewItem struct {
 	Version     Version                      `json:"version"`
 }
 
-// ReviewKind defines model for ReviewKind.
+// ReviewKind visit는 제안 상태의 방문이고 id는 방문 번호이다. card_place는 좌표를 확실하게 찾지 못한 일정 카드이고 id는 카드 번호이다
 type ReviewKind string
 
 // ReviewPage defines model for ReviewPage.
@@ -6358,7 +6517,7 @@ type StoryRequest struct {
 // Sub 사용자 식별자
 type Sub = string
 
-// SyncChange data는 해당 항목의 조회 응답과 같은 형식
+// SyncChange data는 해당 항목의 조회 응답과 같은 형식. place는 SavedPlace, place_profile은 PlaceProfile이고 두 항목의 id는 모두 장소 번호이다. visit의 spent_minor_jpy는 항상 null이다
 type SyncChange struct {
 	// Data 자유 형식 JSON
 	Data    *JsonObject              `json:"data,omitempty"`
@@ -7054,24 +7213,33 @@ type VisitCandidateDetails struct {
 // VisitCandidateDetailsCategory defines model for VisitCandidateDetails.Category.
 type VisitCandidateDetailsCategory string
 
-// VisitCreateRequest defines model for VisitCreateRequest.
+// VisitCreateRequest 도착 알림으로 머문 기록은 source=geofence, 일정 카드에 머문 기록은 source=card와 card_id로 보내고 state는 suggested이다. 60분 안에 같은 장소의 방문이 있으면 합친 방문을 돌려주므로 응답의 id가 요청과 다를 수 있다. 기록 제외 구역 안의 신호는 저장하지 않고 400이다
 type VisitCreateRequest struct {
-	ArrivedAt time.Time                      `json:"arrived_at"`
-	CardId    nullable.Nullable[ID]          `json:"card_id,omitempty"`
-	DedupKey  nullable.Nullable[string]      `json:"dedup_key,omitempty"`
-	Geom      nullable.Nullable[Coordinates] `json:"geom,omitempty"`
+	ArrivedAt time.Time             `json:"arrived_at"`
+	CardId    nullable.Nullable[ID] `json:"card_id,omitempty"`
+
+	// Confidence 타임라인 파일에 적힌 확률
+	Confidence nullable.Nullable[float64]     `json:"confidence,omitempty"`
+	DedupKey   nullable.Nullable[string]      `json:"dedup_key,omitempty"`
+	Geom       nullable.Nullable[Coordinates] `json:"geom,omitempty"`
+
+	// GooglePlaceId Google 장소 번호. place_id가 없을 때 같은 번호의 장소를 찾는다
+	GooglePlaceId nullable.Nullable[string] `json:"google_place_id,omitempty"`
 
 	// Id UUIDv7 식별자
-	Id        ID                           `json:"id"`
-	LeftAt    nullable.Nullable[time.Time] `json:"left_at,omitempty"`
-	Note      nullable.Nullable[string]    `json:"note,omitempty"`
-	PlaceId   nullable.Nullable[ID]        `json:"place_id,omitempty"`
-	PlaceName *string                      `json:"place_name,omitempty"`
-	Source    VisitSource                  `json:"source"`
-	State     *VisitState                  `json:"state,omitempty"`
-	Timezone  string                       `json:"timezone"`
-	TripId    nullable.Nullable[ID]        `json:"trip_id,omitempty"`
-	Visitors  *[]Sub                       `json:"visitors,omitempty"`
+	Id     ID                           `json:"id"`
+	LeftAt nullable.Nullable[time.Time] `json:"left_at,omitempty"`
+	Note   nullable.Nullable[string]    `json:"note,omitempty"`
+
+	// PhotoCount 묶음의 사진 수. 신뢰도 계산에만 쓰고 저장하지 않는다
+	PhotoCount nullable.Nullable[int32] `json:"photo_count,omitempty"`
+	PlaceId    nullable.Nullable[ID]    `json:"place_id,omitempty"`
+	PlaceName  *string                  `json:"place_name,omitempty"`
+	Source     VisitSource              `json:"source"`
+	State      *VisitState              `json:"state,omitempty"`
+	Timezone   string                   `json:"timezone"`
+	TripId     nullable.Nullable[ID]    `json:"trip_id,omitempty"`
+	Visitors   *[]Sub                   `json:"visitors,omitempty"`
 }
 
 // VisitDish defines model for VisitDish.
@@ -7169,13 +7337,15 @@ type VisitedArea struct {
 	VisitCount    int32              `json:"visit_count"`
 }
 
-// VisitedAreas defines model for VisitedAreas.
+// VisitedAreas total에는 소속이 정해지지 않은 지역(所属未定地)을 넣지 않는다
 type VisitedAreas struct {
-	Areas         []VisitedArea `json:"areas"`
-	BoundariesUrl string        `json:"boundaries_url"`
-	CountryCode   CountryCode   `json:"country_code"`
-	Total         int32         `json:"total"`
-	Visited       int32         `json:"visited"`
+	Areas []VisitedArea `json:"areas"`
+
+	// BoundariesUrl 경계 파일 폴더의 주소이며 /로 끝난다. 일본은 jp-01.topojson부터 jp-47.topojson, 한국은 kr.topojson을 붙인다
+	BoundariesUrl string      `json:"boundaries_url"`
+	CountryCode   CountryCode `json:"country_code"`
+	Total         int32       `json:"total"`
+	Visited       int32       `json:"visited"`
 }
 
 // VoucherDraft defines model for VoucherDraft.
@@ -7205,10 +7375,11 @@ type VoucherParseRequest struct {
 	File openapi_types.File `json:"file"`
 }
 
-// WeekendPlan defines model for WeekendPlan.
+// WeekendPlan 집 위치를 몰라 이동 시간을 계산할 수 없으면 areas가 빈 배열이다
 type WeekendPlan struct {
 	Areas              []AreaRecommendation `json:"areas"`
 	ComputedAt         time.Time            `json:"computed_at"`
+	Excluded           *[]ExcludedArea      `json:"excluded,omitempty"`
 	OriginMinutesLimit int32                `json:"origin_minutes_limit"`
 	Saturday           openapi_types.Date   `json:"saturday"`
 }
@@ -7456,6 +7627,15 @@ type ListRevisitsParams struct {
 	// Limit 한 페이지에 요청할 항목 수
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// GetWeekendPlanParams defines parameters for GetWeekendPlan.
+type GetWeekendPlanParams struct {
+	// Nights 0은 당일, 1은 1박. 생략하면 0
+	Nights *GetWeekendPlanParamsNights `form:"nights,omitempty" json:"nights,omitempty"`
+}
+
+// GetWeekendPlanParamsNights defines parameters for GetWeekendPlan.
+type GetWeekendPlanParamsNights int
 
 // DeleteVisitDishParams defines parameters for DeleteVisitDish.
 type DeleteVisitDishParams struct {
@@ -9235,7 +9415,7 @@ type ServerInterface interface {
 	ListRevisits(w http.ResponseWriter, r *http.Request, params ListRevisitsParams)
 	// GetWeekendPlan 이번 주말 지역 추천
 	// (GET /api/v1/discover/weekend)
-	GetWeekendPlan(w http.ResponseWriter, r *http.Request)
+	GetWeekendPlan(w http.ResponseWriter, r *http.Request, params GetWeekendPlanParams)
 	// DeleteVisitDish 메뉴 삭제
 	// (DELETE /api/v1/dishes/{id})
 	DeleteVisitDish(w http.ResponseWriter, r *http.Request, id Id, params DeleteVisitDishParams)
@@ -10592,8 +10772,27 @@ func (siw *ServerInterfaceWrapper) ListRevisits(w http.ResponseWriter, r *http.R
 // GetWeekendPlan operation middleware
 func (siw *ServerInterfaceWrapper) GetWeekendPlan(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetWeekendPlanParams
+
+	// ------------- Optional query parameter "nights" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "nights", r.URL.Query(), &params.Nights, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "nights"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "nights", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetWeekendPlan(w, r)
+		siw.Handler.GetWeekendPlan(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19945,6 +20144,7 @@ func (response ListRevisits500JSONResponse) VisitListRevisitsResponse(w http.Res
 }
 
 type GetWeekendPlanRequestObject struct {
+	Params GetWeekendPlanParams
 }
 
 type GetWeekendPlanResponseObject interface {
@@ -19961,6 +20161,20 @@ func (response GetWeekendPlan200JSONResponse) VisitGetWeekendPlanResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWeekendPlan400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response GetWeekendPlan400JSONResponse) VisitGetWeekendPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -35016,8 +35230,10 @@ func (sh *strictHandler) ListRevisits(w http.ResponseWriter, r *http.Request, pa
 }
 
 // GetWeekendPlan operation middleware
-func (sh *strictHandler) GetWeekendPlan(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) GetWeekendPlan(w http.ResponseWriter, r *http.Request, params GetWeekendPlanParams) {
 	var request GetWeekendPlanRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetWeekendPlan(ctx, request.(GetWeekendPlanRequestObject))

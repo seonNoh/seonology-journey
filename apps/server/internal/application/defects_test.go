@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
@@ -240,6 +241,12 @@ func (r memOutbox) Enqueue(_ context.Context, job domain.OutboxJob) error {
 	return nil
 }
 
+func (m *memory) EnqueueJob(ctx context.Context, job kit.Job) (bool, error) {
+	before := len(m.jobs)
+	err := memOutbox{memory: m}.Enqueue(ctx, domain.OutboxJob{JobType: job.Type, DedupKey: &job.DedupKey, OwnerSub: job.OwnerSub})
+	return len(m.jobs) > before, err
+}
+
 type memCalendar struct {
 	CalendarJobs
 	ports.CalendarConnectionRepository
@@ -383,7 +390,7 @@ func defectService(t *testing.T) (*Service, *memory, *googleFake) {
 	calendar := memCalendar{memory: m}
 	s.Repositories = Repositories{Trips: memTrips{memory: m}, Days: memDays{memory: m}, Cards: memCards{memory: m}, Media: memMedia{memory: m},
 		Outbox: memOutbox{memory: m}, CalendarJobs: calendar, CalendarConnections: calendar, CalendarMappings: memMappings{memory: m},
-		Settings: memSettings{m}, Tx: m, TripLocker: m, Kit: kit.Kit{Tx: m}}
+		Settings: memSettings{m}, Tx: m, TripLocker: m, Kit: kit.Kit{Tx: m, Jobs: m}}
 	s.Calendar = google
 	aead, err := s.calendarCipher()
 	noError(t, err)
@@ -730,6 +737,37 @@ func TestMediaJobKeys(t *testing.T) {
 	}
 	if got := mediaJobKey(mediaExtractExifJob, item.ID); got != "media.extract_exif:"+item.ID.String() {
 		t.Fatal(got)
+	}
+}
+
+// 촬영 시각과 위치가 모두 있는 사진만 방문을 만드는 작업을 등록한다.
+func TestPhotoVisitJobs(t *testing.T) {
+	taken, point := time.Date(2026, 11, 3, 3, 0, 0, 0, time.UTC), domain.Point{Lat: 35.1, Lng: 139.2}
+	for name, test := range map[string]struct {
+		taken *time.Time
+		geom  *domain.Point
+		want  int
+	}{"시각과 위치": {&taken, &point, 1}, "위치 없음": {&taken, nil, 0}, "시각 없음": {nil, &point, 0}} {
+		t.Run(name, func(t *testing.T) {
+			s, m, _ := defectService(t)
+			item := domain.MediaItem{ID: identity(t), TripID: &m.trip.ID, UploaderSub: "admin", MediaType: domain.MediaPhoto, MIMEType: "image/heic",
+				TakenAt: test.taken, Geom: test.geom, CardID: &domain.ID{1}}
+			m.media[item.ID] = item
+			noError(t, s.enqueue(t.Context(), nil, mediaExtractExifJob, nil, item.ID))
+			noError(t, s.runExtractExif(t.Context(), m.jobs[0]))
+			var found []domain.OutboxJob
+			for _, job := range m.jobs {
+				if job.JobType == places.VisitClusterJob {
+					found = append(found, job)
+				}
+			}
+			if len(found) != test.want {
+				t.Fatalf("keys = %v", m.jobKeys())
+			}
+			if test.want == 1 && (*found[0].OwnerSub != "admin" || !strings.HasPrefix(*found[0].DedupKey, "visit.cluster:admin:2026-11-03:")) {
+				t.Fatalf("job = %s", *found[0].DedupKey)
+			}
+		})
 	}
 }
 

@@ -22,13 +22,17 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/calendar"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/fx"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres"
+	pgdiscover "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/discover"
 	pgkit "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/kit"
 	pgledger "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/ledger"
+	pgplaces "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/places"
 	pgreceipts "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/receipts"
 	pgreview "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/review"
 	pgsync "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/discover"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/review"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/syncer"
@@ -71,6 +75,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	roundTrips, jobDuration := api.NewRoundTripHistogram(), api.NewJobDurationHistogram()
 	registry.MustRegister(roundTrips, jobDuration, postgres.NewPoolMetricsCollector(store.PoolStat), postgres.NewJobOldestWaitCollector(store.OldestJobWaits))
 	jobs := pgkit.Jobs{Source: store}
+	repositories.Cards = cardsWithLegs{Cards: postgres.Cards{Store: store}, jobs: jobs}
 	changes := &syncer.Service{Repository: pgsync.Repository{Source: store}, Phones: pgsync.Phones{Source: store}, Jobs: jobs}
 	syncHub := ws.NewSyncHub(ws.SyncConfig{LastSeq: changes.LastSeq, Push: changes.QueuePush, Log: log, Active: func(delta int) { connections.Add(float64(delta)) }})
 	bus := ws.SharedBus{Store: store, Sync: syncHub, TripChannel: postgres.TripEventsChannel, SyncChannel: postgres.SyncChannel}
@@ -81,7 +86,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	if cfg.ProviderEnv == nil {
 		cfg.ProviderEnv = providerEnv
 	}
-	configureProviders(cfg, store, &providers, func(provider, outcome string) { cache.WithLabelValues(provider, outcome).Inc() })
+	placeAPIs := configureProviders(cfg, store, &providers, func(provider, outcome string) { cache.WithLabelValues(provider, outcome).Inc() })
 	if override != nil {
 		override(&providers)
 	}
@@ -100,9 +105,33 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 			ObserveConfirm:        func(stage string, elapsed time.Duration) { confirm.WithLabelValues(stage).Observe(elapsed.Seconds()) }},
 	}
 	receiptStore, matchStore := pgreceipts.Store{Source: store}, pgreceipts.MatchStore{Source: store}
+	ledgerService.AudienceChanged = receiptVisits{receipts: receiptStore, jobs: jobs}.audienceChanged
 	receiptService := &receipts.Service{Tx: store, Jobs: jobs, Repo: receiptStore, Trips: receiptStore, Matches: matchStore, Ledger: ledgerService,
 		Merchants: ledgerRepo, Storage: providers.Storage, Recognizer: newReceiptRecognizer(cfg.ProviderEnv), Bookings: service, Log: log}
-	matcher := &receipts.Matcher{Tx: store, Receipts: receiptStore, Targets: matchStore, Transactions: ledgerRepo, Ledger: ledgerService}
+	matcher := &receipts.Matcher{Tx: store, Jobs: jobs, Receipts: receiptStore, Targets: matchStore, Transactions: ledgerRepo, Ledger: ledgerService}
+	placeStore, signals := pgplaces.Store{Source: store}, pgplaces.SignalStore{Source: store}
+	recorder, err := places.NewRecorder(places.RecorderDeps{Tx: store, Jobs: jobs, Places: placeStore, Visits: placeStore, Zones: placeStore,
+		Signals: signals, Receipts: signals, Coordinates: signals, Legs: signals, Ledger: ledgerService, Search: placeAPIs.Search, Log: log})
+	if err != nil {
+		return err
+	}
+	placeService, err := places.NewService(places.ServiceDeps{Tx: store, Places: placeStore, Visits: placeStore, Wishes: placeStore, Zones: placeStore,
+		Recorder: recorder, Transactions: ledgerService, Storage: providers.Storage, Search: placeAPIs.Search, Google: placeAPIs.Details,
+		HotPepper: placeAPIs.HotPepper, Links: placeAPIs.Links, Extractor: placeAPIs.Extractor, Log: log})
+	if err != nil {
+		return err
+	}
+	discoverStore := pgdiscover.Store{Source: store}
+	discoverDeps := discover.ServiceDeps{Tx: store, Candidates: discoverStore, Recommendations: discoverStore, Weathers: discoverStore,
+		Areas: placeStore, Places: placeService, BoundariesURL: cfg.BoundariesURL, Forecast: placeAPIs.Forecast, Snow: placeAPIs.Snow,
+		Google: placeAPIs.Nearby, Routes: placeAPIs.Routes, Log: log}
+	if providers.Push != nil {
+		discoverDeps.Push = userPush{devices: repositories.PushDevices, sender: providers.Push}
+	}
+	discoverService, err := discover.NewService(discoverDeps)
+	if err != nil {
+		return err
+	}
 	registry.MustRegister(api.NewModelCostCollector(func(ctx context.Context) (string, error) {
 		return receiptStore.ModelCostSince(ctx, monthStart(time.Now()))
 	}))
@@ -123,7 +152,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	system := application.SystemJobs{Store: postgres.System{Store: store}, Tx: store, Jobs: jobs, Storage: providers.Storage,
 		FX: rates, Log: log, ObserveProvider: observeProvider}
 	for _, group := range []map[string]func(context.Context, domain.OutboxJob) error{
-		system.SystemJobHandlers(), receiptService.JobHandlers(), matcher.JobHandlers(),
+		system.SystemJobHandlers(), receiptService.JobHandlers(), matcher.JobHandlers(), recorder.JobHandlers(), discoverService.JobHandlers(),
 	} {
 		for kind, handler := range group {
 			handlers[kind] = handler
@@ -131,9 +160,12 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	}
 	handlers[syncer.PushJob] = changes.RunPush
 	processor := worker.Worker{Outbox: repositories.Outbox, Handlers: handlers, Log: log, Defer: outbox.Defer,
-		Concurrency: map[string]int{application.MediaAnalysisJob: 1, receipts.ParseJob: 2, receipts.MatchJob: 4},
+		Concurrency: map[string]int{application.MediaAnalysisJob: 1, receipts.ParseJob: 2, receipts.MatchJob: 4,
+			places.VisitClusterJob: 1, places.CardLegsJob: 2},
 		Timeouts: map[string]time.Duration{application.MediaAnalysisJob: 100 * time.Second, application.SystemCleanupJob: 10 * time.Minute,
-			receipts.ParseJob: 280 * time.Second, receipts.MatchJob: 20 * time.Second},
+			receipts.ParseJob: 280 * time.Second, receipts.MatchJob: 20 * time.Second,
+			places.VisitReceiptJob: time.Minute, places.VisitClusterJob: time.Minute, places.CardLegsJob: 30 * time.Second,
+			places.TripCoordinatesJob: time.Minute, discover.WeatherJob: time.Minute, discover.WeekendJob: 2 * time.Minute},
 		ObserveJob: api.ObserveJobDuration(jobDuration)}
 	scheduler := worker.Scheduler{Store: postgres.Schedules{Store: store}, JobTypes: slices.Collect(maps.Keys(handlers)), Log: log}
 
@@ -141,7 +173,8 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 		JWKS: &api.KeySet{URL: cfg.JWKSURL, Client: &http.Client{Timeout: 8 * time.Second}}}
 	handler := (&api.API{Service: service, Sync: changes, Ledger: ledgerService, Receipts: receiptService,
 		Review: &review.Service{Repository: pgreview.Repository{Source: store}, Storage: providers.Storage},
-		Ready:  store.Ping, ReadyLog: log}).Handler()
+		Places: placeService, Batches: recorder, Discover: discoverService,
+		Ready: store.Ping, ReadyLog: log}).Handler()
 	mux := http.NewServeMux()
 	mux.Handle("GET /ws/v1/trips/{tripId}", ws.Handler{Auth: auth, Hub: hub, OriginPatterns: cfg.WSOriginPatterns, Context: ctx, Here: service, Alert: service.QueueContextAlert, PushSessions: repositories.PushDevices})
 	mux.Handle("GET /ws/v1/sync", ws.SyncHandler{Auth: auth, Hub: syncHub, OriginPatterns: cfg.WSOriginPatterns, Context: ctx, PushSessions: repositories.PushDevices})

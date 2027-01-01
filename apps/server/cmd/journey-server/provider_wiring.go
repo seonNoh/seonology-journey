@@ -46,10 +46,10 @@ func (e providerEnvironment) list(name string) []string {
 
 func providerEnv(name string) string { return os.Getenv("JOURNEY_" + name) }
 
-func configureProviders(cfg config, store *postgres.Store, providers *application.Providers, observeCache func(string, string)) {
+func configureProviders(cfg config, store *postgres.Store, providers *application.Providers, observeCache func(string, string)) placeProviders {
 	env := cfg.ProviderEnv
 	cache := provider.Cache{Repository: postgres.Cache{Store: store}, Observe: observeCache}
-	configureSearch(env, store, cache, providers)
+	google := configureSearch(cfg, store, cache, providers)
 	if adapter, err := r2.NewCloudflareR2Adapter(r2.CloudflareR2Config{
 		Endpoint: env("R2_ENDPOINT"), Bucket: env("R2_BUCKET"), AccessKeyID: env("R2_ACCESS_KEY_ID"),
 		SecretAccessKey: env("R2_SECRET_ACCESS_KEY"), SessionToken: env("R2_SESSION_TOKEN"), Region: env("R2_REGION"),
@@ -72,9 +72,14 @@ func configureProviders(cfg config, store *postgres.Store, providers *applicatio
 	}
 	configureAI(cfg, cache, providers)
 	configurePush(env, providers)
+	return newPlaceProviders(cfg, cache, google)
 }
 
-func configureSearch(env providerEnvironment, store *postgres.Store, cache provider.Cache, providers *application.Providers) {
+func configureSearch(cfg config, store *postgres.Store, cache provider.Cache, providers *application.Providers) googleAdapters {
+	env := cfg.ProviderEnv
+	var google googleAdapters
+	// 한도를 세지 못하면 Google을 연결하지 않는다. 두 어댑터가 같은 사용량을 센다.
+	budget, budgetErr := places.NewGoogleBudget(postgres.GoogleQuota{Store: store}, cfg.GoogleLimits)
 	countries := transit.NaturalEarthCountries{}
 	router := transit.CountryTransitRouterConfig{Countries: countries}
 	if walk, err := transit.NewTmapPedestrianAdapter(transit.TmapPedestrianConfig{HTTP: env.http("TMAP"), AppKey: env("TMAP_APP_KEY")}, cache); err == nil {
@@ -87,8 +92,9 @@ func configureSearch(env providerEnvironment, store *postgres.Store, cache provi
 	if adapter, err := transit.NewKakaoMobilityAdapter(transit.KakaoMobilityConfig{HTTP: env.http("KAKAO_MOBILITY"), APIKey: env("KAKAO_REST_API_KEY")}, cache); err == nil {
 		router.KoreaDrive = adapter
 	}
-	if adapter, err := transit.NewGoogleRoutesDriveWalkAdapter(transit.GoogleRoutesDriveWalkConfig{HTTP: env.http("GOOGLE_ROUTES"), APIKey: env("GOOGLE_MAPS_API_KEY")}); err == nil {
-		router.JapanDriveWalk = adapter
+	if adapter, err := transit.NewGoogleRoutesDriveWalkAdapter(transit.GoogleRoutesDriveWalkConfig{HTTP: env.http("GOOGLE_ROUTES"),
+		APIKey: env("GOOGLE_MAPS_API_KEY"), Budget: budget}); err == nil && budgetErr == nil {
+		router.JapanDriveWalk, google.routes = adapter, adapter
 	}
 	if adapter, err := transit.NewOdptRealtimeAdapter(transit.OdptRealtimeConfig{
 		HTTP: env.http("ODPT"), PublicBaseURL: env("ODPT_PUBLIC_BASE_URL"), ConsumerKey: env("ODPT_CONSUMER_KEY"), SupportContact: env("ODPT_SUPPORT_CONTACT"),
@@ -100,8 +106,9 @@ func configureSearch(env providerEnvironment, store *postgres.Store, cache provi
 	}
 
 	composite := lodging.CompositeLodgingConfig{}
-	if adapter, err := places.NewGooglePlacesAdapter(places.GooglePlacesConfig{HTTP: env.http("GOOGLE_PLACES"), APIKey: env("GOOGLE_MAPS_API_KEY")}); err == nil {
-		providers.Places = adapter
+	if adapter, err := places.NewGooglePlacesAdapter(places.GooglePlacesConfig{HTTP: env.http("GOOGLE_PLACES"),
+		APIKey: env("GOOGLE_MAPS_API_KEY"), Budget: budget}); err == nil && budgetErr == nil {
+		providers.Places, google.places = adapter, adapter
 		if hotels, err := lodging.NewGooglePlacesLodgingAdapter(lodging.GooglePlacesLodgingConfig{}, adapter); err == nil {
 			composite.Google = hotels
 		}
@@ -121,11 +128,17 @@ func configureSearch(env providerEnvironment, store *postgres.Store, cache provi
 	if adapter, err := lodging.NewCompositeLodgingAdapter(composite); err == nil {
 		providers.Lodging = adapter
 	}
+	return google
+}
+
+func liteLLM(cfg config) ai.LiteLLMConfig {
+	env := cfg.ProviderEnv
+	return ai.LiteLLMConfig{HTTP: env.http("LITELLM"), APIKey: env("LITELLM_API_KEY"), Model: env("LITELLM_MODEL"), MaxBytes: cfg.UploadLimit}
 }
 
 func configureAI(cfg config, cache provider.Cache, providers *application.Providers) {
 	env := cfg.ProviderEnv
-	llm := ai.LiteLLMConfig{HTTP: env.http("LITELLM"), APIKey: env("LITELLM_API_KEY"), Model: env("LITELLM_MODEL"), MaxBytes: cfg.UploadLimit}
+	llm := liteLLM(cfg)
 	if adapter, err := ai.NewLiteLLMVoucherAdapter(llm, cache); err == nil {
 		providers.Parser = adapter
 	}

@@ -96,6 +96,9 @@ func (s *Service) share(ctx context.Context, userSub string, scanID domain.ID, v
 		if err != nil {
 			return err
 		}
+		if err := queueVisit(ctx, s.Jobs, current); err != nil {
+			return err
+		}
 		// 중복 영수증의 거래는 원본 영수증의 것이므로 이 스캔의 공개 범위를 따르지 않는다.
 		if current.TransactionID == nil || current.ReviewState == ReviewDuplicate || done[*current.TransactionID] {
 			continue
@@ -498,6 +501,9 @@ func (s *Service) confirm(ctx context.Context, userSub string, current Receipt, 
 	if err != nil {
 		return ConfirmResult{}, err
 	}
+	if err := queueVisit(ctx, s.Jobs, current); err != nil {
+		return ConfirmResult{}, err
+	}
 	if previous != nil && previous.ID != id {
 		if err := s.release(ctx, userSub, *previous); err != nil {
 			return ConfirmResult{}, err
@@ -858,7 +864,10 @@ func (s *Service) RejectReceipt(ctx context.Context, userSub string, id domain.I
 			return err
 		}
 		current.ReviewState, current.TransactionID, current.DuplicateOf = ReviewRejected, nil, nil
-		if saved, err = s.Repo.SaveReceipt(ctx, userSub, current, current.Version); err != nil || previous == nil {
+		if saved, err = s.Repo.SaveReceipt(ctx, userSub, current, current.Version); err != nil {
+			return err
+		}
+		if err := queueVisit(ctx, s.Jobs, saved); err != nil || previous == nil {
 			return err
 		}
 		if madeOnlyFrom(*previous, current) {

@@ -162,6 +162,7 @@ func (s *Service) GetHereContext(ctx context.Context, _ string, tripID domain.ID
 const (
 	routeReuseTime   = 5 * time.Minute
 	routeReuseMeters = 200
+	kakaoRoutes      = "kakao_mobility"
 )
 
 type cachedRoute struct {
@@ -207,7 +208,7 @@ func (s *Service) departureRoute(ctx context.Context, card domain.PlanCard, orig
 	if route, ok := s.routes.find(card, origin, now()); ok {
 		return route, nil
 	}
-	routes, err := s.SearchTransitRoutes(ctx, ports.TransitSearchQuery{CountryCode: *card.CountryCode, Origin: origin, Destination: *card.Geom})
+	routes, err := s.SearchTransitRoutes(ctx, ports.TransitSearchQuery{CountryCode: *card.CountryCode, Origin: origin, Destination: *card.Geom, Traffic: true})
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +216,10 @@ func (s *Service) departureRoute(ctx context.Context, card domain.PlanCard, orig
 	if len(routes.Items) > 0 {
 		route = &routes.Items[0]
 	}
-	s.routes.save(card, origin, now(), route)
+	// 카카오 약관에 따라 카카오 경로는 메모리에도 남기지 않는다.
+	if route == nil || route.Provider != kakaoRoutes {
+		s.routes.save(card, origin, now(), route)
+	}
 	return route, nil
 }
 

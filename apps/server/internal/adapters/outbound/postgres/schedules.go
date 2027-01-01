@@ -105,7 +105,9 @@ var retentions = []struct{ table, expired string }{
 	{"outbox_jobs", "status='done' AND updated_at<$1::timestamptz-interval '7 days'"},
 	{"plan_cards", "deleted_at<$1::timestamptz-interval '30 days'"},
 	{"checklists", "deleted_at<$1::timestamptz-interval '30 days'"},
-	{"receipts", "deleted_at<$1::timestamptz-interval '30 days'"}, // 스캔을 남기고 영수증만 지운 경우. 스캔은 TakeExpiredFiles가 지운다
+	{"receipts", "deleted_at<$1::timestamptz-interval '30 days'"},     // 스캔을 남기고 영수증만 지운 경우. 스캔은 TakeExpiredFiles가 지운다
+	{"place_visits", "deleted_at<$1::timestamptz-interval '30 days'"}, // 평가와 메뉴도 함께 지워진다
+	{"wish_places", "deleted_at<$1::timestamptz-interval '30 days'"},
 	{"location_points", "recorded_at<$1::timestamptz-interval '30 days'"},
 	{"notifications", "read_at<$1::timestamptz-interval '90 days'"},
 	{"recommendations", "computed_at<$1::timestamptz-interval '90 days'"},

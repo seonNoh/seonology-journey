@@ -23,12 +23,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/calendar"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 	"git.seonology.com/seonology/seonology-journey/apps/server/migrations"
 )
 
@@ -63,6 +65,45 @@ func TestSharedODsayQuota(t *testing.T) {
 		t.Fatalf("ODsay calls allowed=%d limited=%d", allowed.Load(), limited.Load())
 	}
 	must(t, (postgres.ODsayQuota{Store: secondary}).Take(ctx, "2026-11-30", 30))
+}
+
+func TestSharedGoogleQuota(t *testing.T) {
+	ctx := integrationContext(t)
+	dsn := startPostgres(t, ctx)
+	primary, err := postgres.Open(ctx, dsn, migrations.Files)
+	must(t, err)
+	defer primary.Close()
+	secondary, err := postgres.Open(ctx, dsn, migrations.Files)
+	must(t, err)
+	defer secondary.Close()
+	stores := []*postgres.Store{primary, secondary}
+	var allowed atomic.Int32
+	var group sync.WaitGroup
+	for i := range 40 {
+		group.Go(func() {
+			switch err := (postgres.GoogleQuota{Store: stores[i%len(stores)]}).TakeN(ctx, "google.matrix", "2026-12-31", 20, 300); {
+			case err == nil:
+				allowed.Add(1)
+			case !errors.Is(err, ports.ErrQuotaExceeded):
+				t.Error(err)
+			}
+		})
+	}
+	group.Wait()
+	if allowed.Load() != 15 {
+		t.Fatalf("allowed=%d", allowed.Load())
+	}
+	quota := postgres.GoogleQuota{Store: primary}
+	must(t, quota.TakeN(ctx, "google.text", "2026-12-31", 1, 1))
+	must(t, quota.TakeN(ctx, "google.matrix", "2027-01-01", 300, 300))
+	for _, tc := range []struct {
+		count, limit int
+		want         error
+	}{{1, 0, ports.ErrQuotaExceeded}, {21, 20, ports.ErrQuotaExceeded}, {0, 1, domain.ErrValidation}} {
+		if err := quota.TakeN(ctx, "google.nearby", "2026-12-31", tc.count, tc.limit); !errors.Is(err, tc.want) {
+			t.Errorf("count=%d limit=%d: %v", tc.count, tc.limit, err)
+		}
+	}
 }
 
 func TestServerWithoutProviders(t *testing.T) {
@@ -230,7 +271,10 @@ func (f *s2ProviderFixture) search(t *testing.T, w http.ResponseWriter, r *http.
 			writeFixture(w, `{"places":[{"id":"hotel","types":["lodging"],"displayName":{"text":"Hotel"},"location":{"latitude":35.6812,"longitude":139.7671}}]}`)
 			return
 		}
-		writeFixture(w, `{"places":[{"id":"station","displayName":{"text":"Station"},"formattedAddress":"Station Street","internationalPhoneNumber":"+81300000000","location":{"latitude":35.6812,"longitude":139.7671}}]}`)
+		if strings.Contains(r.Header.Get("X-Goog-FieldMask"), "PhoneNumber") {
+			t.Error("place search requested phone numbers")
+		}
+		writeFixture(w, `{"places":[{"id":"station","displayName":{"text":"Station"},"formattedAddress":"Station Street","location":{"latitude":35.6812,"longitude":139.7671}}]}`)
 	case r.URL.Path == "/directions/v2:computeRoutes":
 		f.googleRoutesCalls.Add(1)
 		writeFixture(w, `{"routes":[{"duration":"600s","distanceMeters":800,"polyline":{"encodedPolyline":"line"}}]}`)
@@ -350,6 +394,7 @@ func TestS2ProviderAndWorkerIntegration(t *testing.T) {
 		"JOURNEY_R2_ENDPOINT=http://"+fixture.endpoint, "JOURNEY_R2_BUCKET="+bucket, "JOURNEY_R2_REGION=us-east-1",
 		"JOURNEY_R2_ACCESS_KEY_ID="+fixture.user, "JOURNEY_R2_SECRET_ACCESS_KEY="+fixture.password,
 		"JOURNEY_GOOGLE_MAPS_API_KEY=fixture", "JOURNEY_GOOGLE_PLACES_BASE_URL="+base, "JOURNEY_GOOGLE_ROUTES_BASE_URL="+base,
+		"JOURNEY_GOOGLE_DAILY_LIMITS=autocomplete=300,text=150,nearby=30,details=30,photo=30,matrix=300",
 		"JOURNEY_TMAP_APP_KEY=fixture", "JOURNEY_TMAP_BASE_URL="+base,
 		"JOURNEY_RAKUTEN_APP_ID=fixture", "JOURNEY_RAKUTEN_ACCESS_KEY=fixture", "JOURNEY_RAKUTEN_BASE_URL="+base,
 		"JOURNEY_TOURAPI_SERVICE_KEY_KO=fixture", "JOURNEY_TOURAPI_BASE_URL="+base,
@@ -505,10 +550,13 @@ func verifyS2Calendar(t *testing.T, client, other apiClient, conn *pgx.Conn, ctx
 func verifyS2Search(t *testing.T, client apiClient, conn *pgx.Conn, ctx context.Context, f *s2ProviderFixture, trip, day string) {
 	t.Helper()
 	var place struct {
-		Items []struct{ ID, Name, Address, Phone string }
+		Items []struct {
+			ID, Name, Address string
+			Geom              map[string]float64
+		}
 	}
 	client.requestWithLanguage("GET", "/api/v1/integrations/places:search?q=Tokyo&country=JP", nil, 200, &place, "en-US,ja-JP;q=0.8,ko;q=0.1")
-	if len(place.Items) != 1 || place.Items[0].Phone == "" {
+	if len(place.Items) != 1 || place.Items[0].Geom == nil {
 		t.Fatalf("place search=%+v", place)
 	}
 	lodging := "/api/v1/integrations/lodging:search?q=Tokyo&country=JP"
@@ -550,14 +598,50 @@ func verifyS2Search(t *testing.T, client apiClient, conn *pgx.Conn, ctx context.
 		ID, Phone string
 		Version   int
 	}
-	client.request("POST", trip+"/cards", map[string]any{"category": "schedule", "title": point.Name, "place_name": point.Name, "address": point.Address, "phone": point.Phone,
+	client.request("POST", trip+"/cards", map[string]any{"category": "schedule", "title": point.Name, "place_name": point.Name, "address": point.Address, "phone": "+81300000000", "geom": point.Geom,
 		"external_provider": "google_places", "external_place_id": point.ID, "details": map[string]string{"category": "schedule"}}, 201, &card)
-	if card.Phone != point.Phone {
+	if card.Phone != "+81300000000" {
 		t.Fatal("place phone was not saved")
 	}
+	var fetched time.Time
+	source := func(want string) {
+		t.Helper()
+		var got string
+		must(t, conn.QueryRow(ctx, "SELECT coord_source,coord_fetched_at FROM plan_cards WHERE id=$1", card.ID).Scan(&got, &fetched))
+		if got != want {
+			t.Fatalf("coordinate source=%q, want %q", got, want)
+		}
+	}
+	source("google")
+	created := fetched
 	client.request("PATCH", "/api/v1/cards/"+card.ID, map[string]any{"version": card.Version, "phone": "edited"}, 200, &card)
 	if card.Phone != "edited" {
 		t.Fatal("place phone could not be edited")
+	}
+	source("google")
+	if !fetched.Equal(created) {
+		t.Fatal("editing a phone number renewed the coordinates")
+	}
+	// Google 장소와 이어진 저장된 장소로 바꾸고, 다시 직접 찍은 좌표로 바꾼다.
+	saved := newFixtureID(t)
+	runSQL(t, ctx, conn, `INSERT INTO places (id,source,source_id,name,category,country_code,geom,google_place_id)
+		VALUES ($1,'overture','fixture','Saved','other','JP',ST_SetSRID(ST_MakePoint(139.5,35.5),4326)::geography,'saved-google')`, saved)
+	client.request("PATCH", "/api/v1/cards/"+card.ID, map[string]any{"version": card.Version, "external_provider": "google", "external_place_id": "saved-google",
+		"geom": map[string]float64{"lat": 35.5, "lng": 139.5}}, 200, &card)
+	source("google")
+	var linked *string
+	must(t, conn.QueryRow(ctx, "SELECT place_id::text FROM plan_cards WHERE id=$1", card.ID).Scan(&linked))
+	if !fetched.After(created) || linked == nil || *linked != saved {
+		t.Fatalf("fetched=%s linked=%v", fetched, linked)
+	}
+	client.request("PATCH", "/api/v1/cards/"+card.ID, map[string]any{"version": card.Version, "external_provider": nil, "external_place_id": nil,
+		"geom": map[string]float64{"lat": 35.6, "lng": 139.6}}, 200, &card)
+	source("user")
+	client.request("PATCH", "/api/v1/cards/"+card.ID, map[string]any{"version": card.Version, "geom": nil}, 200, &card)
+	var cleared bool
+	must(t, conn.QueryRow(ctx, "SELECT coord_source IS NULL AND coord_fetched_at IS NULL AND place_id IS NULL FROM plan_cards WHERE id=$1", card.ID).Scan(&cleared))
+	if !cleared {
+		t.Fatal("removed coordinates kept their source")
 	}
 }
 
@@ -579,6 +663,15 @@ func verifyS2FailedJobs(t *testing.T, client apiClient, conn *pgx.Conn, ctx cont
 		t.Fatalf("retry state=%s attempts=%d", status, attempts)
 	}
 	client.request("POST", trip+"/jobs/"+job+"/retry", nil, 404, nil)
+}
+
+func sendLocation(t *testing.T, ctx context.Context, room *websocket.Conn, lat, lng float64) {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{"type": "presence.location", "data": map[string]any{
+		"lat": lat, "lng": lng, "accuracy_m": 10, "recorded_at": time.Now().UTC(),
+	}})
+	must(t, err)
+	must(t, room.Write(ctx, websocket.MessageText, body))
 }
 
 func verifyS2Push(t *testing.T, client, other apiClient, conn *pgx.Conn, ctx context.Context, key *ecdh.PrivateKey, f *s2ProviderFixture, tripPath, tripID string) {
@@ -608,7 +701,14 @@ func verifyS2Push(t *testing.T, client, other apiClient, conn *pgx.Conn, ctx con
 	})
 	client.request("POST", tripPath+"/cards", map[string]any{"category": "visit_candidate", "title": "Nearby",
 		"geom": map[string]float64{"lat": 35.6812, "lng": 139.7671}, "details": map[string]string{"category": "visit_candidate"}}, 201, nil)
+	// 조회는 알림을 만들지 않고, 위치를 보낼 때만 만든다.
 	client.request("GET", tripPath+"/context/here?lat=35.6812&lng=139.7671", nil, 200, nil)
+	var queued int
+	must(t, conn.QueryRow(ctx, "SELECT count(*) FROM outbox_jobs WHERE trip_id=$1 AND job_type='push.context_alert'", tripID).Scan(&queued))
+	if queued != 0 {
+		t.Fatalf("GET queued %d alerts", queued)
+	}
+	sendLocation(t, ctx, room, 35.6812, 139.7671)
 	select {
 	case token := <-f.pushCalls:
 		if token != "fixture_fcm_token" {

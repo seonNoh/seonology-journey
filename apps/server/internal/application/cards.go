@@ -10,6 +10,20 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
 
+// CardLegsEnqueuer는 카드 변경에 맞춰 card.legs 작업을 등록한다. 카드 저장소가 함께 구현하면 쓰고, 아니면 아무것도 하지 않는다.
+type CardLegsEnqueuer interface {
+	// EnqueueCardLegs는 카드를 바꾸는 트랜잭션 안에서 불린다. 만들 때는 before가, 지울 때는 after가 nil이다.
+	// 순서를 바꾸면 카드마다 불리므로 같은 여행의 작업은 구현에서 합친다.
+	EnqueueCardLegs(ctx context.Context, before, after *domain.PlanCard) error
+}
+
+func (s *Service) queueCardLegs(ctx context.Context, before, after *domain.PlanCard) error {
+	if jobs, ok := s.Cards.(CardLegsEnqueuer); ok {
+		return jobs.EnqueueCardLegs(ctx, before, after)
+	}
+	return nil
+}
+
 func (s *Service) ListPlanCards(ctx context.Context, _ string, tripID domain.ID, query ports.CardListQuery) (ports.Page[domain.PlanCard], error) {
 	if _, err := s.Trips.Get(ctx, tripID); err != nil {
 		return ports.Page[domain.PlanCard]{}, err
@@ -62,6 +76,9 @@ func (s *Service) CreatePlanCard(ctx context.Context, sub string, tripID domain.
 			return err
 		}
 		if err := s.queueCalendar(ctx, card, false); err != nil {
+			return err
+		}
+		if err := s.queueCardLegs(ctx, nil, &card); err != nil {
 			return err
 		}
 		return s.cardEvent(ctx, sub, card, domain.CardCreated)
@@ -180,6 +197,9 @@ func (s *Service) updateCard(ctx context.Context, sub string, previous, card dom
 	if err := s.queueCalendar(ctx, updated, disabled); err != nil {
 		return updated, err
 	}
+	if err := s.queueCardLegs(ctx, &previous, &updated); err != nil {
+		return updated, err
+	}
 	return updated, s.cardEvent(ctx, sub, updated, action)
 }
 
@@ -193,6 +213,9 @@ func (s *Service) DeletePlanCard(ctx context.Context, sub string, id domain.ID) 
 			return err
 		}
 		if err := s.Cards.Delete(ctx, id); err != nil {
+			return err
+		}
+		if err := s.queueCardLegs(ctx, &card, nil); err != nil {
 			return err
 		}
 		return s.cardEvent(ctx, sub, card, domain.CardDeleted)

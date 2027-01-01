@@ -33,6 +33,9 @@ type Service struct {
 	Provider FXProvider
 	// Now는 시험에서만 바꾼다. nil이면 time.Now이다.
 	Now func() time.Time
+	// AudienceChanged는 공개 범위를 바꾼 트랜잭션에서 부른다. 연결된 영수증의 공개 범위도 바뀌었으므로 영수증의 방문을 다시 본다.
+	// nil이면 부르지 않는다.
+	AudienceChanged func(ctx context.Context, userSub string, saved Transaction) error
 }
 
 // HistoryRepo는 가구 설정과 잔액 맞추기에 쓰는 지난 자료의 합계이다.

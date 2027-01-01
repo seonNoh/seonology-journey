@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -118,7 +119,7 @@ func TestInvalidPushRegistrationCleanup(t *testing.T) {
 		DatabaseURL: dsn, HTTPAddr: freePort(t), MetricsAddr: "127.0.0.1:0",
 		Issuer: issuer, JWKSURL: issuer + "/protocol/openid-connect/certs", Audience: "seonology-journey",
 		ClientIDs: setOf("journey-web,journey-android"), AdminSubs: setOf("admin-1,admin-2"), JSONLimit: 1 << 20,
-		ProviderEnv: func(string) string { return "" },
+		ProviderEnv: func(string) string { return "" }, BoundariesURL: "https://journey.example/areas/",
 	}
 	serverCtx, stop := context.WithCancel(ctx)
 	stopped := make(chan error, 1)
@@ -169,15 +170,19 @@ func TestInvalidPushRegistrationCleanup(t *testing.T) {
 	client.request(http.MethodPost, path+"/cards", map[string]any{"category": "visit_candidate", "title": "Nearby",
 		"geom": map[string]float64{"lat": 35.6812, "lng": 139.7671}, "details": map[string]string{"category": "visit_candidate"},
 	}, http.StatusCreated, nil)
-	client.request(http.MethodGet, path+"/context/here?lat=35.6812&lng=139.7671", nil, http.StatusOK, nil)
+	sendLocation(t, ctx, dialRoom(t, ctx, addr, trip.Trip.ID, client.token), 35.6812, 139.7671)
 
 	for _, device := range devices {
 		t.Run(device.name, func(t *testing.T) {
 			var status, code string
 			eventually(t, func() bool {
 				var attempts int
-				must(t, conn.QueryRow(ctx, `SELECT status, attempts, coalesce(last_error, '') FROM outbox_jobs
-					WHERE job_type='push.context_alert' AND payload->>'DeviceID'=$1`, device.id).Scan(&status, &attempts, &code))
+				err := conn.QueryRow(ctx, `SELECT status, attempts, coalesce(last_error, '') FROM outbox_jobs
+					WHERE job_type='push.context_alert' AND payload->>'DeviceID'=$1`, device.id).Scan(&status, &attempts, &code)
+				if errors.Is(err, pgx.ErrNoRows) { // 위치는 WebSocket으로 보내므로 작업이 조금 뒤에 등록된다
+					return false
+				}
+				must(t, err)
 				return attempts > 0 && (status == "done" || status == "queued")
 			})
 			var exists bool

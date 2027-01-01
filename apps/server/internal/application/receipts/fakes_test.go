@@ -170,6 +170,7 @@ func (m *memory) DeleteScan(ctx context.Context, userSub string, id domain.ID) e
 	for _, receiptID := range scan.ReceiptIDs {
 		receipt := m.receipts[receiptID]
 		receipt.DeletedAt = &at
+		receipt.Version++
 		m.receipts[receiptID] = receipt
 	}
 	return nil

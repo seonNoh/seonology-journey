@@ -71,6 +71,7 @@ curl --fail-with-body -sS "$JOURNEY_API_BASE/api/v1/trips?limit=20" \
 | `apps/web` | React 18 / Vite 5 | `seonology-journey-web` |
 | `apps/api` | REST / WebSocket API | `seonology-journey-api` |
 | `apps/back` | gRPC / DynamoDB サービス | `seonology-journey-back` |
+| `apps/importer` | 場所データを取り込む Python / DuckDB ジョブ | `seonology-journey-importer` |
 | `apps/android` | Kotlin / Jetpack Compose | APK（debug/release）、AAB（release） |
 | `proto` | Protobuf 契約と生成クライアント | Go / TypeScript |
 | `deploy` | 独立した Kustomize リソース | 本番 Argo CD のソースは中央 GitOps にあります。 |

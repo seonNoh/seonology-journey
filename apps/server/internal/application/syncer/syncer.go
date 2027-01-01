@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
@@ -38,12 +39,19 @@ const (
 	Transaction       Entity = "transaction"
 	ReceiptScan       Entity = "receipt_scan"
 	Receipt           Entity = "receipt"
+	Place             Entity = "place"
+	PlaceProfile      Entity = "place_profile"
+	Visit             Entity = "visit"
+	VisitDish         Entity = "visit_dish"
+	WishPlace         Entity = "wish_place"
+	PrivateZone       Entity = "private_zone"
 )
 
 // entities는 읽기 함수가 있는 항목 종류이며 처음 받기의 순서이다.
 // 처음 받기의 커서가 이 목록의 번호를 담으므로 새 종류는 끝에만 추가한다.
 var entities = []Entity{Trip, TripDay, PlanCard, Checklist, ChecklistTemplate, Media, UserSettings, Notification,
-	HouseholdSettings, Account, Category, Merchant, CategoryRule, Budget, Transaction, ReceiptScan, Receipt}
+	HouseholdSettings, Account, Category, Merchant, CategoryRule, Budget, Transaction, ReceiptScan, Receipt,
+	Place, PlaceProfile, Visit, VisitDish, WishPlace, PrivateZone}
 
 // Entities는 읽기 함수가 있는 항목 종류를 처음 받기의 순서대로 반환한다.
 func Entities() []Entity { return slices.Clone(entities) }
@@ -60,6 +68,7 @@ const (
 )
 
 // Key는 항목 하나를 가리킨다. user_settings의 ID는 사용자 식별자, household_settings의 ID는 항상 "1"이고 나머지는 UUID이다.
+// place와 place_profile의 ID는 모두 장소 번호이다.
 type Key struct {
 	Entity Entity
 	ID     string
@@ -71,7 +80,9 @@ type Key struct {
 //	checklist_template Template, media ports.MediaView, user_settings Settings, notification Notice,
 //	household_settings ledger.HouseholdSettings, account ledger.Account, category ledger.Category,
 //	merchant ledger.Merchant, category_rule ledger.CategoryRule, budget ledger.Budget,
-//	transaction ledger.Transaction, receipt_scan receipts.Scan, receipt receipts.Receipt
+//	transaction ledger.Transaction, receipt_scan receipts.Scan, receipt receipts.Receipt,
+//	place places.SavedPlace, place_profile places.Profile, visit places.Visit(SpentJPY는 항상 nil),
+//	visit_dish places.Dish, wish_place places.Wish, private_zone places.Zone
 type Item struct {
 	Version int
 	Data    any
@@ -179,7 +190,7 @@ type Signer interface {
 // Service는 변경 목록을 만들고 연결이 끊긴 휴대폰에 보낼 신호를 등록한다.
 type Service struct {
 	Repository Repository
-	// Storage가 nil이면 사진의 주소와 영수증의 이미지를 비워 보낸다.
+	// Storage가 nil이면 사진과 장소 대표 사진의 주소, 영수증의 이미지를 비워 보낸다.
 	Storage Signer
 
 	// Phones, Jobs, Sender는 휴대폰 신호에 쓴다. 하나라도 nil이면 신호를 등록하지 않는다.
@@ -356,6 +367,15 @@ func (s *Service) items(ctx context.Context, userSub string, keys []Key) (map[Ke
 				signer = nil
 			}
 			item.Data = receipt
+		case Place:
+			place, ok := item.Data.(places.SavedPlace)
+			if !ok {
+				return nil, fmt.Errorf("place item has type %T", item.Data)
+			}
+			if place.CoverURL, ok = signCover(ctx, signer, place.CoverKey); !ok {
+				signer = nil
+			}
+			item.Data = place
 		default:
 			continue
 		}
@@ -379,6 +399,18 @@ func signImages(ctx context.Context, signer Signer, images []receipts.PageImage)
 		signed[i].URL = address.URL
 	}
 	return signed, true
+}
+
+// signCover는 장소의 대표 사진의 조회 주소이다. 대표 사진이 없거나 주소를 만들지 못하면 nil이다.
+func signCover(ctx context.Context, signer Signer, key *string) (*string, bool) {
+	if signer == nil || key == nil || *key == "" {
+		return nil, true
+	}
+	signed, err := signer.PresignDownload(ctx, *key, signedURLTTL)
+	if err != nil {
+		return nil, false
+	}
+	return &signed.URL, true
 }
 
 // sign은 사진의 조회 주소를 채운다. 주소는 선택 값이라 만들지 못해도 다른 변경까지 막지 않는다.

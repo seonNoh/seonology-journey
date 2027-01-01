@@ -44,6 +44,9 @@ func TestMergeLodgingBoundary(t *testing.T) {
 			if tc.want == 1 && (out[0].Name != "Hotel" || *out[0].NameLocal != "ホテル" || *out[0].Details.CheckInTime != "15:00") {
 				t.Fatalf("merge %#v", out[0])
 			}
+			if tc.want == 1 && (out[0].Provider != RakutenProvider || out[0].ID != "rakuten" || *out[0].Geom != *rakuten.Geom) {
+				t.Fatalf("라쿠텐 번호에 다른 공급자의 좌표가 붙었습니다: %s %s", out[0].Provider, out[0].ID)
+			}
 		})
 	}
 }

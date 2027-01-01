@@ -28,6 +28,8 @@ type secretFixture struct {
 	secret, trashed, tripped gen.Transaction
 	receipt                  gen.Receipt
 	scan, failed, booking    gen.ID
+	shop                     gen.SavedPlace // 두 사람이 함께 쓰는 장소
+	visit                    gen.Visit
 	words                    map[string]string // 값의 설명 → 값
 }
 
@@ -67,24 +69,31 @@ func (f *secretFixture) urls(t *testing.T) []string {
 		"/api/v1/ledger/transactions": {"limit=100", "q=" + shop, "q=" + item, "q=" + url.QueryEscape("비밀"), "account=" + f.cash.Id.String(), "account=" + f.hidden.Id.String(),
 			"account=" + f.masked.Id.String(), "deleted=true", "trip=" + f.trip, "payer=admin-1", "payer=shared", "category=" + f.categories["food"], "review=needs_review",
 			"type=income", "min_minor_jpy=1000000", period},
-		"/api/v1/ledger/merchants":                       {"limit=100", "q=" + shop},
-		"/api/v1/ledger/accounts":                        {"limit=100", "include_closed=true&limit=100"},
-		"/api/v1/ledger/categories":                      {"limit=100"},
-		"/api/v1/ledger/rules":                           {"limit=100"},
-		"/api/v1/ledger/summary":                         {"month=" + month},
-		"/api/v1/ledger/budgets":                         {"month=" + month + "-01", "trip_id=" + f.trip, "limit=100"},
-		"/api/v1/ledger/settlement":                      {period},
-		"/api/v1/ledger/fx":                              {"base=JPY&quotes=USD&date=" + f.today()},
-		"/api/v1/receipts":                               {"limit=100", "state=needs_review", "state=confirmed", "state=total_only", "trip=" + f.trip, period},
-		"/api/v1/receipt-items":                          {"q=" + item, "q=" + url.QueryEscape("品")},
-		"/api/v1/review":                                 {"limit=100", "mine=true", "kind=receipt", "kind=receipt_failed", "kind=transaction"},
-		"/api/v1/search":                                 {"q=" + shop, "q=" + item},
-		"/api/v1/sync/changes":                           {"limit=500"},
-		"/api/v1/today":                                  {"tz=Asia/Tokyo"},
-		"/api/v1/media":                                  {"trip_id=" + f.trip, "limit=100"},
-		"/api/v1/media/map":                              {"bbox=120,20,150,50&zoom=5"},
-		"/api/v1/household/overview":                     {"month=" + month},
-		"/api/v1/areas/visited":                          {"country=JP"},
+		"/api/v1/ledger/merchants":   {"limit=100", "q=" + shop},
+		"/api/v1/ledger/accounts":    {"limit=100", "include_closed=true&limit=100"},
+		"/api/v1/ledger/categories":  {"limit=100"},
+		"/api/v1/ledger/rules":       {"limit=100"},
+		"/api/v1/ledger/summary":     {"month=" + month},
+		"/api/v1/ledger/budgets":     {"month=" + month + "-01", "trip_id=" + f.trip, "limit=100"},
+		"/api/v1/ledger/settlement":  {period},
+		"/api/v1/ledger/fx":          {"base=JPY&quotes=USD&date=" + f.today()},
+		"/api/v1/receipts":           {"limit=100", "state=needs_review", "state=confirmed", "state=total_only", "trip=" + f.trip, period},
+		"/api/v1/receipt-items":      {"q=" + item, "q=" + url.QueryEscape("品")},
+		"/api/v1/review":             {"limit=100", "mine=true", "kind=receipt", "kind=receipt_failed", "kind=transaction", "kind=visit", "kind=card_place"},
+		"/api/v1/search":             {"q=" + shop, "q=" + item},
+		"/api/v1/sync/changes":       {"limit=500"},
+		"/api/v1/today":              {"tz=Asia/Tokyo"},
+		"/api/v1/media":              {"trip_id=" + f.trip, "limit=100"},
+		"/api/v1/media/map":          {"bbox=120,20,150,50&zoom=5"},
+		"/api/v1/household/overview": {"month=" + month},
+		"/api/v1/areas/visited":      {"country=JP"},
+		"/api/v1/places": {"status=all&limit=100", "status=visited&sort=stars", "status=wished", "status=all&sort=visits", "status=all&sort=name", "status=all&q=" + shop,
+			"status=all&trip=" + f.trip, "status=all&sort=distance&lat=43.05&lng=141.05"},
+		"/api/v1/visits":                                 {"limit=100", "place=" + f.shop.Id.String(), "trip=" + f.trip, "state=confirmed", "state=suggested", period},
+		"/api/v1/wishes":                                 {"limit=100", "trip=" + f.trip, "archived=true"},
+		"/api/v1/private-zones":                          {""},
+		"/api/v1/discover/weekend":                       {"nights=0", "nights=1"},
+		"/api/v1/discover/revisit":                       {"limit=100"},
 		"/api/v1/comments":                               {"entity=transaction&entity_id=" + f.secret.Id.String()},
 		"/api/v1/trips/{tripId}/context/here":            {"lat=35.5&lng=139.5"},
 		"/api/v1/integrations/places:search":             {"q=" + shop},
@@ -96,6 +105,7 @@ func (f *secretFixture) urls(t *testing.T) []string {
 		"/api/v1/ledger/transactions/{id}": {f.secret.Id, f.trashed.Id, f.tripped.Id},
 		"/api/v1/receipts/{id}":            {f.receipt.Id},
 		"/api/v1/receipt-scans/{id}":       {f.scan, f.failed, f.booking},
+		"/api/v1/places/{id}":              {f.shop.Id},
 	}
 	var urls []string
 	for _, path := range readPaths(t) {
@@ -141,7 +151,7 @@ func (f *secretFixture) readAll(t *testing.T, api apiClient) map[string]reply {
 }
 
 // comparable은 앨리스의 개인 자료가 바꿔도 되는 칸을 뺀 응답이다.
-// 오류의 추적 번호, 서명 주소, 상대의 접속 시각은 요청마다 다르다. 제외 건수는 그대로 보여 주고, 공동 계정과 잔액만 공개한 계정의 잔액은 개인 거래를 포함한다(D1).
+// 오류의 추적 번호, 서명 주소, 상대의 접속 시각, 계산하지 않은 주말 추천의 시각은 요청마다 다르다. 제외 건수는 그대로 보여 주고, 공동 계정과 잔액만 공개한 계정의 잔액은 개인 거래를 포함한다(D1).
 func comparable(t *testing.T, body []byte) any {
 	t.Helper()
 	var decoded any
@@ -156,7 +166,7 @@ func comparable(t *testing.T, body []byte) any {
 				node[i] = clean(node[i])
 			}
 		case map[string]any:
-			for _, key := range []string{"hidden_count", "balance_minor", "nextCursor", "traceId", "partner", "url", "original_url", "image_url", "thumb_sm_url", "thumb_lg_url"} {
+			for _, key := range []string{"hidden_count", "balance_minor", "nextCursor", "traceId", "partner", "computed_at", "url", "original_url", "image_url", "thumb_sm_url", "thumb_lg_url"} {
 				delete(node, key)
 			}
 			for key := range node {
@@ -192,6 +202,7 @@ func TestVisibilityIntegration(t *testing.T) {
 		{"모든 조회", func(t *testing.T, f *secretFixture) { checkEveryRead(t, f, before) }},
 		{"동기화", func(t *testing.T, f *secretFixture) { checkPartnerSync(t, f, cursor) }},
 		{"제외 건수와 잔액", checkHiddenCounts},
+		{"장소의 지출", checkPlaceSpending},
 		{"상대 자료의 변경", checkPartnerWrites},
 		{"잔액만 공개한 계정", checkBalanceOnly},
 		{"중복과 연결 후보", checkPartnerDuplicates},
@@ -222,6 +233,16 @@ func (f *secretFixture) shareBooks(t *testing.T) {
 	f.scanned(f.alice, 21, f.printedReceipt("公開商店二", 440, object{"items": []any{printedItem("公開の品二", 440, "same")}}))
 	f.alice.request("PUT", "/api/v1/ledger/budgets", object{"month": f.now.Format("2006-01") + "-01", "budgets": []object{{"amount": amount(200000, "JPY")}}}, 200, nil)
 	f.model.taken(t)
+	// 장소, 방문, 찜은 함께 보지만 여기에 연결한 개인 지출은 상대에게 보이지 않아야 한다.
+	f.exec(t, `INSERT INTO areas (code,country_code,name,prefecture,centroid,revision)
+		VALUES ('01101','JP','札幌市中央区','北海道',ST_SetSRID(ST_MakePoint(141.05,43.05),4326)::geography,'test')`)
+	f.exec(t, "INSERT INTO area_parts (code,part,geom) VALUES ('01101',1,ST_MakeEnvelope(141,43,141.1,43.1,4326))")
+	f.alice.request("POST", "/api/v1/places", object{"id": newFixtureID(t), "name": "함께 간 식당", "category": "restaurant", "country_code": "JP",
+		"geom": object{"lat": 43.05, "lng": 141.05}}, 201, &f.shop)
+	f.alice.request("POST", "/api/v1/visits", object{"id": newFixtureID(t), "source": "manual", "arrived_at": f.now.AddDate(0, 0, -1), "timezone": "Asia/Tokyo",
+		"place_id": f.shop.Id, "trip_id": f.trip, "visitors": []string{"admin-1", "admin-2"}}, 201, &f.visit)
+	f.bob.request("POST", "/api/v1/wishes", object{"id": newFixtureID(t), "place_id": f.shop.Id, "trip_id": f.trip}, 201, nil)
+	create(f.alice, f.expense(t, f.cash.Id, "food.eatout", 1500, "JPY", object{"place_id": f.shop.Id, "visit_id": f.visit.Id}))
 	f.words["비공개 계정의 이름"], f.words["비공개 계정의 ID"], f.words["비공개 계정의 은행"] = f.hidden.Name, f.hidden.Id.String(), "비밀 은행"
 	f.words["잔액만 공개한 계정의 은행"] = "숨긴 은행"
 }
@@ -261,6 +282,10 @@ func (f *secretFixture) hideBooks(t *testing.T) {
 	}
 	f.model.taken(t)
 
+	var zone gen.PrivateZone
+	f.alice.request("POST", "/api/v1/private-zones", object{"id": newFixtureID(t), "label": "비밀 구역", "geom": object{"lat": 43.0123456, "lng": 141.0345678}}, 201, &zone)
+	dinner := create(f.alice, f.expense(t, f.cash.Id, "food.eatout", 6543217, "JPY", private, object{"merchant_name": "ひみつの食堂", "place_id": f.shop.Id, "visit_id": f.visit.Id}))
+
 	me := "admin-1"
 	var budgets struct{ Items []gen.Budget }
 	f.alice.request("PUT", "/api/v1/ledger/budgets", object{"month": f.now.Format("2006-01") + "-01", "budgets": []object{{"amount": amount(200000, "JPY")},
@@ -276,6 +301,8 @@ func (f *secretFixture) hideBooks(t *testing.T) {
 		"확인할 거래 ID": review.Id.String(), "영수증 ID": f.receipt.Id.String(), "스캔 ID": f.scan.String(), "영수증 거래 ID": value(f.receipt.TransactionId).String(),
 		"확인할 영수증 ID": waiting.Id.String(), "실패한 스캔 ID": f.failed.String(), "예약표 스캔 ID": f.booking.String(),
 		"거래 금액": "7654321", "여행 금액": "3456789", "수입 금액": "9876543", "환불 금액": "2345671", "확인할 금액": "4567891", "휴지통 금액": "5678912",
+		"구역의 이름": "비밀 구역", "구역의 ID": zone.Id.String(), "구역의 위도": "43.0123456", "구역의 경도": "141.0345678",
+		"장소의 거래 가게": "ひみつの食堂", "장소의 거래 ID": dinner.Id.String(), "장소의 거래 금액": "6543217",
 		"영수증 금액": "6789123", "확인할 영수증 금액": "7891234", "개인 예산 금액": "8912345"})
 }
 
@@ -348,8 +375,8 @@ func checkPartnerSync(t *testing.T, f *secretFixture, cursor string) {
 }
 
 func checkHiddenCounts(t *testing.T, f *secretFixture) {
-	// 비공개 거래는 지출 3건, 수입, 환불, 확인할 거래, 영수증 거래이다. 휴지통에 한 건이 더 있다.
-	for query, want := range map[string]int32{"": 7, "q=" + url.QueryEscape(secretShop): 7, "account=" + f.cash.Id.String(): 7, "trip=" + f.trip: 2, "deleted=true": 1,
+	// 비공개 거래는 지출 4건, 수입, 환불, 확인할 거래, 영수증 거래이다. 휴지통에 한 건이 더 있다.
+	for query, want := range map[string]int32{"": 8, "q=" + url.QueryEscape(secretShop): 8, "account=" + f.cash.Id.String(): 8, "trip=" + f.trip: 2, "deleted=true": 1,
 		"from=2020-01-01&to=2020-01-31": 0} {
 		if theirs, mine := f.list(f.bob, query).Totals.HiddenCount, f.list(f.alice, query).Totals.HiddenCount; theirs != want || mine != 0 {
 			t.Errorf("%q의 제외 건수 %d, 원하는 값 %d. 앨리스 %d", query, theirs, want, mine)
@@ -361,7 +388,7 @@ func checkHiddenCounts(t *testing.T, f *secretFixture) {
 	var theirs, mine gen.LedgerSummary
 	f.bob.request("GET", "/api/v1/ledger/summary?month="+f.now.Format("2006-01"), nil, 200, &theirs)
 	f.alice.request("GET", "/api/v1/ledger/summary?month="+f.now.Format("2006-01"), nil, 200, &mine)
-	if theirs.HiddenCount != 7 || mine.HiddenCount != 0 || theirs.IncomeMinorJpy != 0 || mine.IncomeMinorJpy != 9876543 {
+	if theirs.HiddenCount != 8 || mine.HiddenCount != 0 || theirs.IncomeMinorJpy != 0 || mine.IncomeMinorJpy != 9876543 {
 		t.Errorf("월 요약의 제외 건수 %d, %d, 수입 %d, %d", theirs.HiddenCount, mine.HiddenCount, theirs.IncomeMinorJpy, mine.IncomeMinorJpy)
 	}
 	// 공동 계정의 잔액은 두 사람에게 같다(D1).
@@ -378,6 +405,31 @@ func checkHiddenCounts(t *testing.T, f *secretFixture) {
 	if shown.Name != "잔액 통장" || shown.BalanceMinor != 9876543-1111 || !shown.Issuer.IsNull() || !shown.Mask.IsNull() || !shown.PaymentDay.IsNull() ||
 		!shown.SettleAccountId.IsNull() || shown.FxFeeBps != 0 {
 		t.Errorf("잔액만 공개한 계정 %+v", shown)
+	}
+}
+
+// checkPlaceSpending은 함께 보는 장소와 방문의 금액이 볼 수 있는 거래만 더한 값인지 확인한다.
+func checkPlaceSpending(t *testing.T, f *secretFixture) {
+	for _, viewer := range []struct {
+		name  string
+		api   apiClient
+		spent int64
+	}{{"밥", f.bob, 1500}, {"앨리스", f.alice, 1500 + 6543217}} {
+		var detail gen.PlaceDetail
+		viewer.api.request("GET", "/api/v1/places/"+f.shop.Id.String(), nil, 200, &detail)
+		var visits gen.VisitPage
+		viewer.api.request("GET", "/api/v1/visits?place="+f.shop.Id.String(), nil, 200, &visits)
+		var areas gen.VisitedAreas
+		viewer.api.request("GET", "/api/v1/areas/visited?country=JP", nil, 200, &areas)
+		if len(detail.Visits) != 1 || len(visits.Items) != 1 || len(areas.Areas) != 1 {
+			t.Fatalf("%s의 방문 %d건, %d건, 지역 %d곳", viewer.name, len(detail.Visits), len(visits.Items), len(areas.Areas))
+		}
+		for name, got := range map[string]int64{"장소": detail.Stats.SpentMinorJpy, "장소의 방문": value(detail.Visits[0].SpentMinorJpy),
+			"방문": value(visits.Items[0].SpentMinorJpy), "지역": areas.Areas[0].SpentMinorJpy, "1인 금액의 두 배": value(detail.Stats.PerPersonMinorJpy) * 2} {
+			if got < viewer.spent-1 || got > viewer.spent+1 {
+				t.Errorf("%s가 보는 %s의 지출 %d, 원하는 값 %d", viewer.name, name, got, viewer.spent)
+			}
+		}
 	}
 }
 
@@ -411,6 +463,7 @@ func checkPartnerWrites(t *testing.T, f *secretFixture) {
 		{"POST", "/api/v1/receipts/" + own.Id.String() + "/confirm", object{"version": own.Version, "transaction_id": id}, 404},
 		{"POST", "/api/v1/receipts/" + own.Id.String() + "/confirm", object{"version": own.Version, "account_id": f.hidden.Id}, 400},
 		{"POST", "/api/v1/ledger/settlements", object{"id": newFixtureID(t), "from": f.today(), "to": f.today(), "from_account_id": f.hidden.Id, "to_account_id": f.wallet.Id}, 400},
+		{"DELETE", "/api/v1/private-zones/" + f.words["구역의 ID"], nil, 404},
 		{"PUT", "/api/v1/ledger/budgets", object{"month": f.now.Format("2006-01") + "-01", "budgets": []object{{"owner_sub": "admin-1", "amount": amount(1, "JPY")}}}, 400},
 	} {
 		status, body := f.bob.send(t, request.method, request.path, request.body, http.Header{})

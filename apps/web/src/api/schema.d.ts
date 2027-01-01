@@ -1805,7 +1805,10 @@ export interface paths {
     }
     get?: never
     put?: never
-    /** 추천에서 빼기 */
+    /**
+     * 추천에서 빼기
+     * @description id는 추천 번호가 아니라 장소 번호이다. 14일 동안 내 추천에 나오지 않는다
+     */
     post: operations['dismissRecommendation']
     delete?: never
     options?: never
@@ -2720,7 +2723,12 @@ export interface components {
       trip: components['schemas']['Trip']
       days: components['schemas']['TripDay'][]
     }
-    /** @description details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다. */
+    /**
+     * @description 좌표를 받은 곳. google은 Google 지도, provider는 그 밖의 지도와 예약 서비스이며 두 값의 좌표는 근처 알림 구역에 쓰지 않는다
+     * @enum {string}
+     */
+    CoordSource: 'user' | 'google' | 'provider' | 'overture' | 'osm' | 'tourapi' | 'road_station'
+    /** @description details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다. coord_source가 없거나 null이면 출처를 모르는 좌표이므로 external_provider로 판단한다. */
     PlanCard: {
       id: components['schemas']['ID']
       trip_id: components['schemas']['ID']
@@ -2744,6 +2752,7 @@ export interface components {
       phone?: string | null
       geom?: components['schemas']['Coordinates'] | null
       geofence_radius_m: number
+      coord_source?: components['schemas']['CoordSource'] | null
       external_provider?: string | null
       external_place_id?: string | null
       /** Format: double */
@@ -3410,7 +3419,18 @@ export interface components {
       | 'album'
       | 'track'
       | 'comment'
-    /** @description data는 해당 항목의 조회 응답과 같은 형식 */
+    /** @description 동기화에서만 쓰는 장소 메모. version은 SavedPlace의 profile_version과 같은 값이며 수정할 때 profile_version으로 보낸다 */
+    PlaceProfile: {
+      place_id: components['schemas']['ID']
+      alias: string | null
+      memo: string | null
+      tags: string[]
+      cuisine: string | null
+      cover_media_id: components['schemas']['ID'] | null
+      hidden: boolean
+      version: components['schemas']['Version']
+    }
+    /** @description data는 해당 항목의 조회 응답과 같은 형식. place는 SavedPlace, place_profile은 PlaceProfile이고 두 항목의 id는 모두 장소 번호이다. visit의 spent_minor_jpy는 항상 null이다 */
     SyncChange: {
       entity: components['schemas']['SyncEntity']
       id: string
@@ -4719,8 +4739,18 @@ export interface components {
       items: components['schemas']['PriceHistory'][]
       nextCursor: string | null
     }
-    /** @enum {string} */
-    ReviewKind: 'receipt' | 'receipt_failed' | 'booking' | 'capture' | 'transaction' | 'visit'
+    /**
+     * @description visit는 제안 상태의 방문이고 id는 방문 번호이다. card_place는 좌표를 확실하게 찾지 못한 일정 카드이고 id는 카드 번호이다
+     * @enum {string}
+     */
+    ReviewKind:
+      | 'receipt'
+      | 'receipt_failed'
+      | 'booking'
+      | 'capture'
+      | 'transaction'
+      | 'visit'
+      | 'card_place'
     ReviewItem: {
       kind: components['schemas']['ReviewKind']
       id: components['schemas']['ID']
@@ -4947,6 +4977,7 @@ export interface components {
       /** Format: int32 */
       again?: number | null
     }
+    /** @description hotpepper와 google은 외부에서 받은 값이다. 연결된 가게가 없거나, 호출에 실패하거나, 하루 한도를 넘으면 그 구역이 응답에 없다 */
     PlaceDetail: {
       place: components['schemas']['SavedPlace']
       stats: components['schemas']['PlaceStats']
@@ -4955,6 +4986,49 @@ export interface components {
       media: components['schemas']['MediaItem'][]
       transactions: components['schemas']['Transaction'][]
       wish?: components['schemas']['WishPlace'] | null
+      hotpepper?: components['schemas']['HotPepperShop']
+      google?: components['schemas']['GooglePlaceDetail']
+    }
+    /** @description 서버가 24시간만 보관한다. 글자는 Hot Pepper가 준 일본어 원문이며 attribution을 함께 표시한다 */
+    HotPepperShop: {
+      budget?: string | null
+      budget_average?: string | null
+      closed_days?: string | null
+      opening_hours?: string | null
+      /** Format: uri */
+      url: string
+      attribution: string
+    }
+    /** @description 화면 표시에만 사용한다. 서버와 기기에 저장하지 않고 LLM과 임베딩에 넣지 않는다. Google Maps 표시가 필요하다 */
+    GooglePlaceDetail: {
+      /** Format: double */
+      rating?: number | null
+      /** Format: int32 */
+      user_rating_count?: number | null
+      /** @description 요일별 영업시간 문장. 모르면 빈 배열 */
+      opening_hours: string[]
+      open_now?: boolean | null
+      /** Format: uri */
+      website_uri?: string | null
+      phone?: string | null
+      /** Format: uri */
+      google_maps_uri: string
+      photos: components['schemas']['GooglePlacePhoto'][]
+    }
+    /** @description authors를 사진과 함께 표시한다. url은 만료되므로 저장하지 않는다 */
+    GooglePlacePhoto: {
+      /** Format: uri */
+      url: string
+      /** Format: int32 */
+      width_px?: number | null
+      /** Format: int32 */
+      height_px?: number | null
+      authors: components['schemas']['GooglePhotoAuthor'][]
+    }
+    GooglePhotoAuthor: {
+      name: string
+      /** Format: uri */
+      uri?: string | null
     }
     DishSummary: {
       name: string
@@ -4968,6 +5042,7 @@ export interface components {
       /** Format: uri */
       cover_url?: string | null
     }
+    /** @description text와 url 가운데 하나는 필요하다. 화면 캡처는 기기에서 읽은 글자를 text로 보낸다. image_upload_id는 업로드 기능이 생길 때까지 지원하지 않으며 보내면 400이다 */
     PlaceResolveRequest: {
       text?: string | null
       url?: string | null
@@ -5050,6 +5125,7 @@ export interface components {
       items: components['schemas']['Visit'][]
       nextCursor: string | null
     }
+    /** @description 도착 알림으로 머문 기록은 source=geofence, 일정 카드에 머문 기록은 source=card와 card_id로 보내고 state는 suggested이다. 60분 안에 같은 장소의 방문이 있으면 합친 방문을 돌려주므로 응답의 id가 요청과 다를 수 있다. 기록 제외 구역 안의 신호는 저장하지 않고 400이다 */
     VisitCreateRequest: {
       id: components['schemas']['ID']
       place_id?: components['schemas']['ID'] | null
@@ -5067,6 +5143,18 @@ export interface components {
       visitors?: components['schemas']['Sub'][]
       note?: string | null
       dedup_key?: string | null
+      /** @description Google 장소 번호. place_id가 없을 때 같은 번호의 장소를 찾는다 */
+      google_place_id?: string | null
+      /**
+       * Format: double
+       * @description 타임라인 파일에 적힌 확률
+       */
+      confidence?: number | null
+      /**
+       * Format: int32
+       * @description 묶음의 사진 수. 신뢰도 계산에만 쓰고 저장하지 않는다
+       */
+      photo_count?: number | null
     }
     VisitPatchRequest: {
       version: components['schemas']['Version']
@@ -5184,6 +5272,15 @@ export interface components {
       /** Format: int32 */
       limit?: number
     }
+    /**
+     * @description params의 값은 모두 문자열이다. 적지 않은 코드의 params는 비어 있다. 모르는 코드나 값이 빠진 이유는 표시하지 않는다.
+     *     - near: min(분), mode(walk, car)
+     *     - open_now: time(HH:MM)
+     *     - wish: name(찜한 사람)
+     *     - long_ago: months
+     *     - season: kind(sakura, maple)
+     *     - snow_warning, snow_excluded: cm(토요일과 일요일의 예상 강설량 합)
+     */
     RecommendReason: {
       /** @enum {string} */
       code:
@@ -5197,6 +5294,8 @@ export interface components {
         | 'open_now'
         | 'new_area'
         | 'road_station'
+        | 'snow_warning'
+        | 'snow_excluded'
       params: {
         [key: string]: string
       }
@@ -5260,12 +5359,14 @@ export interface components {
       last_visited_on?: string | null
       weather: components['schemas']['AreaWeather'][]
       reasons: components['schemas']['RecommendReason'][]
+      /** @description 반나절 코스. 배열의 순서가 들르는 순서이다 */
       places: components['schemas']['SavedPlace'][]
       /** Format: int64 */
       estimated_minor_jpy?: number | null
       /** Format: double */
       score: number
     }
+    /** @description 집 위치를 몰라 이동 시간을 계산할 수 없으면 areas가 빈 배열이다 */
     WeekendPlan: {
       /** Format: date */
       saturday: string
@@ -5274,6 +5375,17 @@ export interface components {
       areas: components['schemas']['AreaRecommendation'][]
       /** Format: date-time */
       computed_at: string
+      excluded?: components['schemas']['ExcludedArea'][]
+    }
+    /** @description 점수와 관계없이 추천에서 뺀 지역. snow_excluded는 토요일과 일요일의 예상 강설량 합이 30cm 이상인 경우이다 */
+    ExcludedArea: {
+      area_code: string
+      name: string
+      name_ko?: string | null
+      /** @enum {string} */
+      reason: 'snow_excluded'
+      /** Format: double */
+      snow_cm?: number | null
     }
     RevisitPage: {
       items: components['schemas']['PlaceRecommendation'][]
@@ -5330,6 +5442,7 @@ export interface components {
       /** Format: int64 */
       spent_minor_jpy: number
     }
+    /** @description total에는 소속이 정해지지 않은 지역(所属未定地)을 넣지 않는다 */
     VisitedAreas: {
       country_code: components['schemas']['CountryCode']
       /** Format: int32 */
@@ -5337,7 +5450,10 @@ export interface components {
       /** Format: int32 */
       total: number
       areas: components['schemas']['VisitedArea'][]
-      /** Format: uri */
+      /**
+       * Format: uri
+       * @description 경계 파일 폴더의 주소이며 /로 끝난다. 일본은 jp-01.topojson부터 jp-47.topojson, 한국은 kr.topojson을 붙인다
+       */
       boundaries_url: string
     }
     TripCopyRequest: {
@@ -10179,7 +10295,10 @@ export interface operations {
   }
   getWeekendPlan: {
     parameters: {
-      query?: never
+      query?: {
+        /** @description 0은 당일, 1은 1박. 생략하면 0 */
+        nights?: 0 | 1
+      }
       header?: never
       path?: never
       cookie?: never
@@ -10195,6 +10314,7 @@ export interface operations {
           'application/json': components['schemas']['WeekendPlan']
         }
       }
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['Internal']

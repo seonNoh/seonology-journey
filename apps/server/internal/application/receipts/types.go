@@ -415,6 +415,7 @@ const (
 	ReviewCapture       ReviewKind = "capture"
 	ReviewTransaction   ReviewKind = "transaction"
 	ReviewVisit         ReviewKind = "visit"
+	ReviewCardPlace     ReviewKind = "card_place" // 좌표를 확실하게 찾지 못한 일정 카드
 )
 
 type ReviewQuery struct {

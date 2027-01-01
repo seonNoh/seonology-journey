@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"time"
 
@@ -93,6 +94,16 @@ type NotificationPort interface {
 	BroadcastTripEvent(ctx context.Context, tripID domain.ID, event domain.TripEvent) error
 }
 
+// ErrQuotaExceeded는 서버가 정한 하루 한도를 다 써서 공급자를 부르지 않았다는 뜻이다.
+// 공급자가 돌려준 429와 구분할 때 쓴다. domain.ErrRateLimited로도 판별된다.
+var ErrQuotaExceeded = fmt.Errorf("하루 호출 한도: %w", domain.ErrRateLimited)
+
+// DailyQuota는 공급자 호출 수를 날짜별로 센다.
+type DailyQuota interface {
+	// TakeN은 key의 day 사용량에 count를 더한다. limit을 넘으면 더하지 않고 ErrQuotaExceeded를 반환한다.
+	TakeN(ctx context.Context, key, day string, count, limit int) error
+}
+
 type ProviderRef struct {
 	Provider string
 	ID       string
@@ -105,6 +116,87 @@ type TransitSearchQuery struct {
 	Destination domain.Point
 	DepartureAt *time.Time
 	Modes       []domain.TransitMode
+	// Traffic은 실시간 교통을 반영한다. Google에서는 더 비싼 등급이므로 출발 알림에만 쓴다.
+	Traffic bool
+}
+
+// RouteMatrixQuery는 출발지 하나에서 도착지 여러 곳까지의 이동 시간을 묻는다.
+type RouteMatrixQuery struct {
+	CountryCode  domain.CountryCode
+	Origin       domain.Point
+	Destinations []domain.Point
+	Mode         domain.TransitMode
+}
+
+// RouteMatrixElement는 도착지 한 곳의 결과이다. 경로가 없으면 두 값이 모두 nil이다.
+type RouteMatrixElement struct {
+	DurationMin *int
+	DistanceM   *int
+}
+
+// GoogleSuggestQuery는 입력 중인 글자로 장소를 찾는다. Near가 있으면 그 주변을 먼저 보여 준다.
+type GoogleSuggestQuery struct {
+	Input        string
+	SessionToken string
+	Language     string
+	CountryCode  *domain.CountryCode
+	Near         *domain.Point
+}
+
+type GoogleSuggestion struct {
+	PlaceID string
+	Name    string
+	Address *string
+	Types   []string
+}
+
+// GoogleNearbyQuery는 한 지점 주변의 장소를 찾는다.
+type GoogleNearbyQuery struct {
+	Center   domain.Point
+	RadiusM  float64
+	Types    []string
+	Language string
+	Limit    int
+}
+
+// GooglePlace는 Google이 돌려준 장소이다. 화면에 보여 주기만 하며 ID와 30일 동안의 좌표 외에는 저장하지 않는다.
+// 평점과 사진은 LLM과 임베딩에 넣지 않는다.
+type GooglePlace struct {
+	ID              string
+	Name            string
+	Geom            *domain.Point
+	Address         *string
+	PrimaryType     *string
+	Types           []string
+	MapsURL         *string
+	Phone           *string
+	WebsiteURL      *string
+	Rating          *float64
+	UserRatingCount *int
+	CurrentHours    *GoogleHours
+	RegularHours    *GoogleHours
+	Photos          []GooglePhoto
+}
+
+type GoogleHours struct {
+	OpenNow             *bool
+	NextOpenAt          *time.Time
+	NextCloseAt         *time.Time
+	WeekdayDescriptions []string
+}
+
+// GooglePhoto는 사진과 작성자이다. 작성자 이름을 반드시 함께 표시한다. URL은 GetPhotos가 채운다.
+type GooglePhoto struct {
+	Name     string
+	URL      string
+	WidthPx  int
+	HeightPx int
+	Authors  []GooglePhotoAuthor
+}
+
+type GooglePhotoAuthor struct {
+	Name string
+	URL  *string
 }
 
 type PlaceSearchQuery struct {

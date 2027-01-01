@@ -3,10 +3,13 @@ package main
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
+
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/places"
 )
 
 type config struct {
@@ -26,6 +29,12 @@ type config struct {
 	CalendarEncryptionKey []byte
 	CalendarStateKey      []byte
 	ProviderEnv           providerEnvironment
+	// GoogleLimits는 Google API별 하루 한도이다. 비어 있으면 장소와 이동 시간의 Google 호출을 모두 막는다.
+	GoogleLimits places.GoogleDailyLimits
+	// HotPepperKey가 비어 있으면 장소 상세에서 Hot Pepper 구역을 뺀다.
+	HotPepperKey string
+	// BoundariesURL은 시·군·구 경계 파일 폴더의 주소이며 /로 끝난다.
+	BoundariesURL string
 }
 
 func loadConfig() (config, error) {
@@ -44,6 +53,9 @@ func loadConfig() (config, error) {
 		AdminSubs:  setOf(os.Getenv("JOURNEY_ALLOWED_ADMIN_SUBS")),
 		Origins:    setOf(env("JOURNEY_ALLOWED_ORIGINS", "https://journey.seonology.com")),
 		UploadMIME: setOf(env("JOURNEY_UPLOAD_MIME_TYPES", "image/jpeg,image/png,video/mp4,video/webm,video/quicktime,application/pdf")),
+
+		HotPepperKey:  os.Getenv("JOURNEY_HOTPEPPER_API_KEY"),
+		BoundariesURL: env("JOURNEY_BOUNDARIES_URL", "https://journey.seonology.com/areas/"),
 	}
 	for pattern := range setOf(env("JOURNEY_WS_ORIGIN_PATTERNS", "journey.seonology.com")) {
 		cfg.WSOriginPatterns = append(cfg.WSOriginPatterns, pattern)
@@ -62,6 +74,13 @@ func loadConfig() (config, error) {
 		}
 	}
 	var err error
+	if cfg.GoogleLimits, err = places.ParseGoogleDailyLimits(os.Getenv("JOURNEY_GOOGLE_DAILY_LIMITS")); err != nil {
+		return config{}, fmt.Errorf("JOURNEY_GOOGLE_DAILY_LIMITS: %w", err)
+	}
+	if boundaries, err := url.Parse(cfg.BoundariesURL); err != nil || boundaries.Host == "" || (boundaries.Scheme != "http" && boundaries.Scheme != "https") ||
+		!strings.HasSuffix(boundaries.Path, "/") || boundaries.RawQuery != "" || boundaries.Fragment != "" {
+		return config{}, errors.New("JOURNEY_BOUNDARIES_URL")
+	}
 	cfg.JSONLimit, err = positiveBytes("JOURNEY_MAX_JSON_BYTES", 1<<20, 16<<20)
 	if err != nil {
 		return config{}, err

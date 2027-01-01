@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
@@ -368,7 +369,7 @@ func TestInvalidRequests(t *testing.T) {
 		"unknown mode":     encode(`{"mode":"other","seq":1}`),
 		"negative":         encode(`{"mode":"seq","seq":-1}`),
 		"mixed":            encode(`{"mode":"seq","seq":1,"lastID":"a"}`),
-		"entity too large": encode(`{"mode":"init","seq":1,"entityIdx":17,"lastID":"` + id(1) + `"}`),
+		"entity too large": encode(`{"mode":"init","seq":1,"entityIdx":23,"lastID":"` + id(1) + `"}`),
 		"entity negative":  encode(`{"mode":"init","seq":1,"entityIdx":-1,"lastID":"` + id(1) + `"}`),
 		"no last id":       encode(`{"mode":"init","seq":1,"entityIdx":1}`),
 		"bad last id":      encode(`{"mode":"init","seq":1,"entityIdx":1,"lastID":"1' OR 1=1"}`),
@@ -464,10 +465,75 @@ func TestReceiptImages(t *testing.T) {
 	}
 }
 
+func TestPlaceCover(t *testing.T) {
+	store, cover := newMemory(), "thumb"
+	for n := range 3 {
+		store.save(Key{Place, id(n)}, "")
+		store.rows[n].data = places.SavedPlace{CoverKey: &cover}
+	}
+	store.rows[0].data = places.SavedPlace{}
+	url := func(change Change) *string {
+		t.Helper()
+		place, ok := change.Data.(places.SavedPlace)
+		if !ok {
+			t.Fatalf("place %T", change.Data)
+		}
+		return place.CoverURL
+	}
+	page := list(t, &Service{Repository: store, Storage: &fakeSigner{}}, "", "", 10)
+	if url(page.Changes[0]) != nil || *url(page.Changes[1]) != "https://storage.example/thumb" {
+		t.Fatalf("covers %+v", page.Changes)
+	}
+	// 주소를 만들지 못해도 장소는 보낸다.
+	failing := &fakeSigner{err: domain.ErrProviderUnavailable}
+	for name, service := range map[string]*Service{"no storage": {Repository: store}, "failing storage": {Repository: store, Storage: failing}} {
+		page := list(t, service, "", "", 10)
+		if len(page.Changes) != 3 || url(page.Changes[1]) != nil || url(page.Changes[2]) != nil {
+			t.Errorf("%s: %+v", name, page.Changes)
+		}
+	}
+	if failing.calls != 1 {
+		t.Errorf("failing storage was asked %d times", failing.calls)
+	}
+}
+
+// 장소와 메모는 번호가 같아도 서로 다른 항목이고, 상대의 구역은 삭제로도 알리지 않는다.
+func TestPlaceEntities(t *testing.T) {
+	store := newMemory()
+	store.save(Key{Place, id(1)}, "")
+	store.save(Key{PlaceProfile, id(1)}, "")
+	store.save(Key{PrivateZone, id(1)}, me)
+	store.save(Key{PrivateZone, id(2)}, partner)
+	for i, r := range store.rows {
+		if r.key.Entity == Place {
+			store.rows[i].data = places.SavedPlace{}
+		}
+	}
+	service := &Service{Repository: store}
+	want := []Key{{Place, id(1)}, {PlaceProfile, id(1)}, {PrivateZone, id(1)}}
+	for name, cursor := range map[string]string{"initial": "", "changes": position{Mode: modeSeq}.encode()} {
+		for limit := 1; limit <= 3; limit++ {
+			var got []Key
+			next := cursor
+			for more := true; more; {
+				page := list(t, service, next, "", limit)
+				for _, change := range page.Changes {
+					got = append(got, change.Key)
+				}
+				next, more = page.NextCursor, page.HasMore
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s, limit %d: %v, want %v", name, limit, got, want)
+			}
+		}
+	}
+}
+
 // 처음 받기의 커서가 번호를 담으므로 기존 종류의 순서가 바뀌면 안 된다.
 func TestEntityOrder(t *testing.T) {
 	want := []Entity{"trip", "trip_day", "plan_card", "checklist", "checklist_template", "media", "user_settings", "notification",
-		"household_settings", "account", "category", "merchant", "category_rule", "budget", "transaction", "receipt_scan", "receipt"}
+		"household_settings", "account", "category", "merchant", "category_rule", "budget", "transaction", "receipt_scan", "receipt",
+		"place", "place_profile", "visit", "visit_dish", "wish_place", "private_zone"}
 	if !slices.Equal(Entities(), want) {
 		t.Fatalf("entities %v, want %v", Entities(), want)
 	}

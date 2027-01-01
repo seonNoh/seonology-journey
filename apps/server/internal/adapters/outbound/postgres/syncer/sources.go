@@ -36,7 +36,7 @@ var sources = map[app.Entity]source{
 	},
 	app.PlanCard: {
 		from: "plan_cards" + inTrip, alive: rowAlive + " AND " + tripAlive, key: "r.id", keyType: "uuid",
-		columns: prefixed("id,trip_id,day_id,category,status,title,subtitle,start_at,end_at,timezone,all_day,sort_order,country_code,place_name,place_name_local,address,phone,geofence_radius_m,external_provider,external_place_id,cost_amount::text,cost_currency,booking_ref,notes,calendar_sync_on,alarm_minutes,details,created_by,updated_by,version,created_at,updated_at") +
+		columns: prefixed("id,trip_id,day_id,category,status,title,subtitle,start_at,end_at,timezone,all_day,sort_order,country_code,place_name,place_name_local,address,phone,geofence_radius_m,external_provider,external_place_id,cost_amount::text,cost_currency,booking_ref,notes,calendar_sync_on,alarm_minutes,details,created_by,updated_by,version,created_at,updated_at,coord_source") +
 			",ST_Y(r.geom::geometry),ST_X(r.geom::geometry)",
 		scan: scanPlanCard,
 	},
@@ -87,6 +87,12 @@ var sources = map[app.Entity]source{
 		columns: pgreceipts.ReceiptColumns,
 		scan:    scanWith(pgreceipts.ScanReceipt, func(v receipts.Receipt) (string, int) { return v.ID.String(), v.Version }),
 	},
+	app.Place:        placeSource,
+	app.PlaceProfile: profileSource,
+	app.Visit:        visitSource,
+	app.VisitDish:    dishSource,
+	app.WishPlace:    wishSource,
+	app.PrivateZone:  zoneSource,
 }
 
 func scanTrip(row pgx.Row) (string, app.Item, error) {
@@ -110,7 +116,7 @@ func scanPlanCard(row pgx.Row) (string, app.Item, error) {
 	if err := row.Scan(&v.ID, &v.TripID, &v.DayID, &v.Category, &v.Status, &v.Title, &v.Subtitle, &v.StartAt, &v.EndAt, &v.Timezone, &v.AllDay,
 		&v.SortOrder, &v.CountryCode, &v.PlaceName, &v.PlaceNameLocal, &v.Address, &v.Phone, &v.GeofenceRadiusM, &v.ExternalProvider, &v.ExternalPlaceID,
 		&amount, &v.CostCurrency, &v.BookingRef, &v.Notes, &v.CalendarSyncOn, &v.AlarmMinutes, &details, &v.CreatedBy, &v.UpdatedBy, &v.Version,
-		&v.CreatedAt, &v.UpdatedAt, &lat, &lng); err != nil {
+		&v.CreatedAt, &v.UpdatedAt, &v.CoordSource, &lat, &lng); err != nil {
 		return "", app.Item{}, err
 	}
 	v.Geom = point(lat, lng)

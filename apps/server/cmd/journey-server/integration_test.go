@@ -172,6 +172,7 @@ func sharedStorage() (minioFixture, error) {
 			Env: map[string]string{"MINIO_ROOT_USER": fixture.user, "MINIO_ROOT_PASSWORD": fixture.password},
 			Cmd: []string{"server", "/data"},
 			HostConfigModifier: func(config *container.HostConfig) {
+				config.PortBindings = nat.PortMap{"9000/tcp": {{HostIP: "127.0.0.1"}}}
 				config.Tmpfs = map[string]string{"/data": "rw,mode=1777,size=256m"}
 			},
 			WaitingFor: wait.ForHTTP("/minio/health/ready").WithPort("9000/tcp").WithStartupTimeout(2 * time.Minute),

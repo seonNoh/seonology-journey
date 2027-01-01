@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
@@ -59,6 +60,11 @@ func (s *Service) runExtractExif(ctx context.Context, job domain.OutboxJob) erro
 		}
 		if err := s.Media.Update(ctx, latest); err != nil {
 			return err
+		}
+		if latest.TakenAt != nil && latest.Geom != nil {
+			if _, err := s.Kit.Jobs.EnqueueJob(ctx, places.NewVisitClusterJob(latest.UploaderSub, *latest.TakenAt, now())); err != nil {
+				return err
+			}
 		}
 		key := mediaJobKey(MediaAnalysisJob, id)
 		return s.enqueue(ctx, &tripID, MediaAnalysisJob, &key, id)

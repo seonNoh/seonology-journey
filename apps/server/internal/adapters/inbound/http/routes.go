@@ -360,17 +360,6 @@ func (a *API) GetHereContext(ctx context.Context, req gen.GetHereContextRequestO
 	if err != nil {
 		return nil, err
 	}
-	trip := domain.ID(req.TripId)
-	if value.NextDeparture != nil {
-		if err := a.Service.QueueContextAlert(ctx, sub(ctx), trip, domain.ContextAlert{Departure: value.NextDeparture}); err != nil {
-			return nil, err
-		}
-	}
-	for _, nearby := range value.NearbyCards {
-		if err := a.Service.QueueContextAlert(ctx, sub(ctx), trip, domain.ContextAlert{NearbyCard: &nearby}); err != nil {
-			return nil, err
-		}
-	}
 	return gen.GetHereContext200JSONResponse(hereContextModel(value)), nil
 }
 

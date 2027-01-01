@@ -25,6 +25,7 @@ import (
 	pgledger "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/ledger"
 	pgsync "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
@@ -100,6 +101,8 @@ func TestSyncIntegration(t *testing.T) {
 	t.Run("Visibility", func(t *testing.T) { checkSyncVisibility(t, ctx, f) })
 	t.Run("Ledger", func(t *testing.T) { checkSyncLedger(t, ctx, f, store) })
 	t.Run("LedgerVisibility", func(t *testing.T) { checkSyncLedgerVisibility(t, ctx, f, store) })
+	t.Run("Places", func(t *testing.T) { checkSyncPlaces(t, ctx, f) })
+	t.Run("PlaceVisibility", func(t *testing.T) { checkSyncPlaceVisibility(t, ctx, f, store) })
 	t.Run("Phones", func(t *testing.T) { checkSyncPhones(t, ctx, f) })
 	t.Run("ExpiredCursor", func(t *testing.T) { checkSyncExpired(t, ctx, f) })
 }
@@ -507,6 +510,126 @@ func checkSyncLedgerVisibility(t *testing.T, ctx context.Context, f syncFixture,
 		}
 		if !seen {
 			t.Errorf("%s: the shared transaction is missing or lists private attachments", name)
+		}
+	}
+}
+
+// placeRows는 4단계의 6종을 한 건씩 넣은 행의 번호이다.
+type placeRows struct{ place, hidden, visit, dish, wish, zone domain.ID }
+
+func (f syncFixture) placeRows(t *testing.T, ctx context.Context) placeRows {
+	t.Helper()
+	r := placeRows{place: kitID(t), hidden: kitID(t), visit: kitID(t), dish: kitID(t), wish: kitID(t), zone: kitID(t)}
+	const point = "ST_SetSRID(ST_MakePoint(141.05,43.05),4326)::geography"
+	for id, used := range map[domain.ID]bool{r.place: true, r.hidden: false} {
+		f.exec(t, ctx, `INSERT INTO places (id,source,source_id,name,category,country_code,geom,in_use,spend_per_person_jpy)
+			VALUES ($1::uuid,'overture',$1::uuid::text,'장소','cafe','JP',`+point+`,$2,900)`, id, used)
+	}
+	f.exec(t, ctx, "INSERT INTO place_profiles (place_id,memo,tags) VALUES ($1,'메모','{조용함}')", r.place)
+	f.exec(t, ctx, `INSERT INTO place_visits (id,place_id,state,source,arrived_at,timezone,visited_on,place_name,geom,confidence,visitors,candidates,created_by)
+		VALUES ($1,$2,'confirmed','manual','2026-12-20T03:00:00Z','Asia/Tokyo','2026-12-20','장소',`+point+`,0.9,'{admin-1}',
+			jsonb_build_array(jsonb_build_object('name',jsonb_build_object('original','후보'),'catalog_id',$3::text,'confidence',0.5)),'admin-1')`, r.visit, r.place, r.hidden.String())
+	f.exec(t, ctx, "INSERT INTO visit_ratings (visit_id,user_sub,stars,again) VALUES ($1,'admin-1',5,1),($1,'admin-2',4,0)", r.visit)
+	f.exec(t, ctx, "INSERT INTO visit_dishes (id,visit_id,name,price_minor,currency,liked_by) VALUES ($1,$2,'메뉴',900,'JPY','{admin-1}')", r.dish, r.visit)
+	f.exec(t, ctx, "INSERT INTO wish_places (id,place_id,added_by,liked_by) VALUES ($1,$2,'admin-1','{admin-1,admin-2}')", r.wish, r.place)
+	f.exec(t, ctx, "INSERT INTO private_zones (id,user_sub,label,geom) VALUES ($1,'admin-1','집',"+point+")", r.zone)
+	return r
+}
+
+// 4단계의 6종도 처음 받기와 커서 뒤의 변경이 같은 본문을 주고, 쓰지 않는 장소는 보내지 않는다.
+func checkSyncPlaces(t *testing.T, ctx context.Context, f syncFixture) {
+	now, err := f.service.ListChanges(ctx, "admin-1", "", syncer.FromNow, nil)
+	must(t, err)
+	r := f.placeRows(t, ctx)
+	want := map[syncer.Key]func(any) bool{
+		{Entity: syncer.Place, ID: r.place.String()}: func(v any) bool {
+			d, ok := v.(places.SavedPlace)
+			return ok && d.Name.Original == "장소" && *d.Memo == "메모" && d.Wished && d.VisitCount == 1 && *d.LastVisitedOn == "2026-12-20" &&
+				*d.AverageStars == 4.5 && slices.Equal(d.AgainBy, []string{"admin-1"}) && *d.SpendPerPersonJPY == 900 && d.Geom.Lat == 43.05
+		},
+		{Entity: syncer.PlaceProfile, ID: r.place.String()}: func(v any) bool {
+			d, ok := v.(places.Profile)
+			return ok && d.PlaceID == r.place && d.Tags[0] == "조용함"
+		},
+		{Entity: syncer.Visit, ID: r.visit.String()}: func(v any) bool {
+			d, ok := v.(places.Visit)
+			return ok && *d.PlaceID == r.place && d.VisitedOn == "2026-12-20" && len(d.Ratings) == 2 && len(d.Dishes) == 1 && *d.Candidates[0].CatalogID == r.hidden && d.SpentJPY == nil
+		},
+		{Entity: syncer.VisitDish, ID: r.dish.String()}:   func(v any) bool { d, ok := v.(places.Dish); return ok && d.VisitID == r.visit && d.Price.Minor == 900 },
+		{Entity: syncer.WishPlace, ID: r.wish.String()}:   func(v any) bool { d, ok := v.(places.Wish); return ok && d.PlaceID == r.place && len(d.LikedBy) == 2 },
+		{Entity: syncer.PrivateZone, ID: r.zone.String()}: func(v any) bool { d, ok := v.(places.Zone); return ok && d.Label == "집" && d.RadiusM == 200 },
+	}
+	for name, cursor := range map[string]string{"initial": "", "after cursor": now.NextCursor} {
+		queries, batches := f.tracer.queries.Load(), f.tracer.batches.Load()
+		page := f.list(t, ctx, "admin-1", cursor, syncer.MaxLimit)
+		if trips := f.tracer.queries.Load() - queries + f.tracer.batches.Load() - batches; trips > 3 {
+			t.Errorf("%s used %d round trips", name, trips)
+		}
+		found := 0
+		for _, change := range page.Changes {
+			if change.ID == r.hidden.String() {
+				t.Errorf("%s: a place that nobody uses was sent", name)
+			}
+			check := want[change.Key]
+			if check == nil {
+				continue
+			}
+			if found++; change.Op != syncer.Upsert || !check(change.Data) {
+				t.Errorf("%s: %s %+v", name, change.Entity, change.Data)
+			}
+		}
+		if found != len(want) || cursor != "" && len(page.Changes) != len(want) {
+			t.Errorf("%s: %d of %d rows, %d changes", name, found, len(want), len(page.Changes))
+		}
+	}
+}
+
+func checkSyncPlaceVisibility(t *testing.T, ctx context.Context, f syncFixture, store *postgres.Store) {
+	r := f.placeRows(t, ctx)
+	mine, theirs := map[syncer.Key]int{}, map[syncer.Key]int{}
+	zone := syncer.Key{Entity: syncer.PrivateZone, ID: r.zone.String()}
+	f.drain(t, ctx, "admin-1", "", 100, mine)
+	cursor := f.drain(t, ctx, "admin-2", "", 100, theirs)
+	if mine[zone] != 1 || theirs[zone] != 0 {
+		t.Fatalf("zone: mine %d, theirs %d", mine[zone], theirs[zone])
+	}
+	// 상대의 구역은 만들거나 지워도 삭제 신호가 가지 않는다.
+	f.exec(t, ctx, "INSERT INTO private_zones (id,user_sub,label,geom) VALUES ($1,'admin-1','직장',ST_SetSRID(ST_MakePoint(141,43),4326)::geography)", kitID(t))
+	f.exec(t, ctx, "DELETE FROM private_zones WHERE id=$1", r.zone)
+	if page := f.list(t, ctx, "admin-2", cursor, 100); len(page.Changes) != 0 {
+		t.Errorf("partner's zone: %+v", page.Changes)
+	}
+
+	// 방문에 연결된 개인 지출은 누구의 동기화에도 들어가지 않는다.
+	books := newLedgerFixture(t, ctx, f, store)
+	tx := books.spend(t, ctx, "admin-1", "비밀 가게", 7654321, time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC), ledger.VisibilityPrivate)
+	f.exec(t, ctx, "UPDATE ledger_transactions SET visit_id=$2,place_id=$3,version=version+1 WHERE id=$1", tx.ID, r.visit, r.place)
+	f.exec(t, ctx, "UPDATE place_visits SET note='고침',version=version+1 WHERE id=$1", r.visit)
+	for _, sub := range []string{"admin-1", "admin-2"} {
+		page := f.list(t, ctx, sub, cursor, syncer.MaxLimit)
+		at := slices.IndexFunc(page.Changes, func(c syncer.Change) bool { return c.Key == syncer.Key{Entity: syncer.Visit, ID: r.visit.String()} })
+		if at < 0 || page.Changes[at].Data.(places.Visit).SpentJPY != nil {
+			t.Errorf("%s: visit change %+v", sub, page.Changes)
+		}
+	}
+
+	// 합친 장소와 지운 방문은 삭제로 가고, 지운 방문의 메뉴는 처음 받기에서 빠진다.
+	cursor = f.drain(t, ctx, "admin-2", "", 100, theirs)
+	f.exec(t, ctx, "UPDATE places SET merged_into=$2,version=version+1 WHERE id=$1", r.place, r.hidden)
+	f.exec(t, ctx, "UPDATE place_visits SET deleted_at=now(),version=version+1 WHERE id=$1", r.visit)
+	deleted := map[syncer.Key]bool{}
+	for _, change := range f.list(t, ctx, "admin-2", cursor, 100).Changes {
+		deleted[change.Key] = change.Op == syncer.Delete
+	}
+	place, visit := syncer.Key{Entity: syncer.Place, ID: r.place.String()}, syncer.Key{Entity: syncer.Visit, ID: r.visit.String()}
+	if !deleted[place] || !deleted[visit] {
+		t.Errorf("deleted %v", deleted)
+	}
+	fresh := map[syncer.Key]int{}
+	f.drain(t, ctx, "admin-2", "", 100, fresh)
+	for _, key := range []syncer.Key{place, visit, {Entity: syncer.VisitDish, ID: r.dish.String()}} {
+		if fresh[key] != 0 {
+			t.Errorf("initial copy has %s", key.Entity)
 		}
 	}
 }

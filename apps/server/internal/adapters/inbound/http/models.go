@@ -160,6 +160,7 @@ func planCardModel(value domain.PlanCard) gen.PlanCard {
 		Category:         gen.CardCategory(value.Category),
 		CostAmount:       nullableValue(mapPointer(value.CostAmount, func(value domain.Amount) float64 { return float64(value) / 100 })),
 		CostCurrency:     nullableValue(value.CostCurrency),
+		CoordSource:      nullableValue((*gen.CoordSource)(value.CoordSource)),
 		CountryCode:      nullableValue(mapPointer(value.CountryCode, func(value domain.CountryCode) gen.CountryCode { return gen.CountryCode(value) })),
 		CreatedAt:        value.CreatedAt,
 		CreatedBy:        value.CreatedBy,
