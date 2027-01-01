@@ -19,11 +19,16 @@ var ErrNotConfigured = shared.ErrNotConfigured
 
 const DefaultLiteLLMModel = "gemini-flash"
 
+// redactionHeader는 LiteLLM 기록에서 요청과 응답 본문을 가린다.
+const redactionHeader = "x-litellm-enable-message-redaction"
+
 type LiteLLMConfig struct {
 	HTTP          shared.HTTP
 	APIKey, Model string
 	MaxBytes      int64
 	CacheTTL      time.Duration
+
+	redact bool
 }
 
 func (cfg LiteLLMConfig) Validate() error {
@@ -69,6 +74,7 @@ func NewLiteLLMVoucherAdapter(cfg LiteLLMVoucherConfig, cache shared.Cache) (*Li
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	cfg.redact = true
 	return &LiteLLMVoucherAdapter{cfg.withDefaults(), cache}, nil
 }
 
@@ -150,6 +156,14 @@ var visionSchema = schema(
 	field{"tags", map[string]any{"type": "array", "items": map[string]string{"type": "string"}}},
 )
 
+func liteLLMHeaders(apiKey string, redact bool) http.Header {
+	headers := http.Header{"Authorization": {"Bearer " + apiKey}}
+	if redact {
+		headers.Set(redactionHeader, "true")
+	}
+	return headers
+}
+
 func complete[T any](ctx context.Context, cfg LiteLLMConfig, cache shared.Cache, operation, key, prompt string, part contentPart, format map[string]any, validate func(T) bool) (T, error) {
 	return shared.Cached(ctx, cache, "litellm", operation, key, cfg.CacheTTL, func() (T, error) {
 		var result T
@@ -166,7 +180,7 @@ func complete[T any](ctx context.Context, cfg LiteLLMConfig, cache shared.Cache,
 				Message      struct{ Content, Refusal string }
 			}
 		}
-		if err := cfg.HTTP.Request(ctx, http.MethodPost, "/v1/chat/completions", nil, http.Header{"Authorization": {"Bearer " + cfg.APIKey}}, input, &out); err != nil {
+		if err := cfg.HTTP.Request(ctx, http.MethodPost, "/v1/chat/completions", nil, liteLLMHeaders(cfg.APIKey, cfg.redact), input, &out); err != nil {
 			return result, err
 		}
 		if len(out.Choices) == 0 {

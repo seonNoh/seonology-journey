@@ -21,11 +21,16 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/ws"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/calendar"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/fx"
-	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/places/provider"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres"
 	pgkit "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/kit"
+	pgledger "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/ledger"
+	pgreceipts "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/receipts"
+	pgreview "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/review"
 	pgsync "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/review"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
@@ -81,6 +86,12 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 		override(&providers)
 	}
 	observeProvider := func(provider, outcome string) { external.WithLabelValues(provider, outcome).Inc() }
+	rates := fx.NewFrankfurter(cfg.ProviderEnv.http("FRANKFURTER"))
+	ledgerRepo := pgledger.Repository{Source: store}
+	ledgerService := &ledger.Service{Tx: store, Settings: ledgerRepo, Accounts: ledgerRepo, Categories: ledgerRepo, Merchants: ledgerRepo,
+		Rules: ledgerRepo, Transactions: ledgerRepo, Budgets: ledgerRepo, Summaries: ledgerRepo, Settlements: ledgerRepo,
+		Rates: ledgerRepo, History: ledgerRepo, Provider: ledger.NewFXProvider(rates.Rates)}
+	repositories.ExpenseLedger = pgledger.Expenses{Repository: ledgerRepo, Ledger: ledgerService, Legacy: repositories.Expenses}
 	service := &application.Service{
 		Repositories: repositories, Providers: providers, Presence: hub,
 		Config: application.Config{UploadMIME: cfg.UploadMIME, UploadLimit: cfg.UploadLimit, CalendarRedirectURI: calendar.RedirectURI,
@@ -88,6 +99,13 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 			ObserveProvider:       observeProvider,
 			ObserveConfirm:        func(stage string, elapsed time.Duration) { confirm.WithLabelValues(stage).Observe(elapsed.Seconds()) }},
 	}
+	receiptStore, matchStore := pgreceipts.Store{Source: store}, pgreceipts.MatchStore{Source: store}
+	receiptService := &receipts.Service{Tx: store, Jobs: jobs, Repo: receiptStore, Trips: receiptStore, Matches: matchStore, Ledger: ledgerService,
+		Merchants: ledgerRepo, Storage: providers.Storage, Recognizer: newReceiptRecognizer(cfg.ProviderEnv), Bookings: service, Log: log}
+	matcher := &receipts.Matcher{Tx: store, Receipts: receiptStore, Targets: matchStore, Transactions: ledgerRepo, Ledger: ledgerService}
+	registry.MustRegister(api.NewModelCostCollector(func(ctx context.Context) (string, error) {
+		return receiptStore.ModelCostSince(ctx, monthStart(time.Now()))
+	}))
 	// 구독이 시작되면 변경 신호가 바로 올 수 있으므로 먼저 채운다.
 	changes.Storage = providers.Storage
 	changes.Sender, _ = providers.Push.(syncer.PushSender)
@@ -103,20 +121,27 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 		handlers[kind] = handler
 	}
 	system := application.SystemJobs{Store: postgres.System{Store: store}, Tx: store, Jobs: jobs, Storage: providers.Storage,
-		FX: fx.NewFrankfurter(provider.HTTP{}), Log: log, ObserveProvider: observeProvider}
-	for kind, handler := range system.SystemJobHandlers() {
-		handlers[kind] = handler
+		FX: rates, Log: log, ObserveProvider: observeProvider}
+	for _, group := range []map[string]func(context.Context, domain.OutboxJob) error{
+		system.SystemJobHandlers(), receiptService.JobHandlers(), matcher.JobHandlers(),
+	} {
+		for kind, handler := range group {
+			handlers[kind] = handler
+		}
 	}
 	handlers[syncer.PushJob] = changes.RunPush
 	processor := worker.Worker{Outbox: repositories.Outbox, Handlers: handlers, Log: log, Defer: outbox.Defer,
-		Concurrency: map[string]int{application.MediaAnalysisJob: 1},
-		Timeouts:    map[string]time.Duration{application.MediaAnalysisJob: 100 * time.Second, application.SystemCleanupJob: 10 * time.Minute},
-		ObserveJob:  api.ObserveJobDuration(jobDuration)}
+		Concurrency: map[string]int{application.MediaAnalysisJob: 1, receipts.ParseJob: 2, receipts.MatchJob: 4},
+		Timeouts: map[string]time.Duration{application.MediaAnalysisJob: 100 * time.Second, application.SystemCleanupJob: 10 * time.Minute,
+			receipts.ParseJob: 280 * time.Second, receipts.MatchJob: 20 * time.Second},
+		ObserveJob: api.ObserveJobDuration(jobDuration)}
 	scheduler := worker.Scheduler{Store: postgres.Schedules{Store: store}, JobTypes: slices.Collect(maps.Keys(handlers)), Log: log}
 
 	auth := &api.Authenticator{Issuer: cfg.Issuer, Audience: cfg.Audience, ClientIDs: cfg.ClientIDs, AdminSubs: cfg.AdminSubs, Users: repositories.Users,
 		JWKS: &api.KeySet{URL: cfg.JWKSURL, Client: &http.Client{Timeout: 8 * time.Second}}}
-	handler := (&api.API{Service: service, Sync: changes, Ready: store.Ping, ReadyLog: log}).Handler()
+	handler := (&api.API{Service: service, Sync: changes, Ledger: ledgerService, Receipts: receiptService,
+		Review: &review.Service{Repository: pgreview.Repository{Source: store}, Storage: providers.Storage},
+		Ready:  store.Ping, ReadyLog: log}).Handler()
 	mux := http.NewServeMux()
 	mux.Handle("GET /ws/v1/trips/{tripId}", ws.Handler{Auth: auth, Hub: hub, OriginPatterns: cfg.WSOriginPatterns, Context: ctx, Here: service, Alert: service.QueueContextAlert, PushSessions: repositories.PushDevices})
 	mux.Handle("GET /ws/v1/sync", ws.SyncHandler{Auth: auth, Hub: syncHub, OriginPatterns: cfg.WSOriginPatterns, Context: ctx, PushSessions: repositories.PushDevices})
@@ -165,6 +190,14 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 		return errors.New("listener stopped unexpectedly")
 	}
 	return nil
+}
+
+var homeLocation = time.FixedZone("Asia/Tokyo", 9*60*60)
+
+// monthStart는 모델 비용을 더하기 시작하는 시각이다. 가계부와 같이 도쿄 시간의 1일 0시이다.
+func monthStart(at time.Time) time.Time {
+	at = at.In(homeLocation)
+	return time.Date(at.Year(), at.Month(), 1, 0, 0, 0, 0, homeLocation)
 }
 
 type outboxMetrics struct{ store postgres.Outbox }

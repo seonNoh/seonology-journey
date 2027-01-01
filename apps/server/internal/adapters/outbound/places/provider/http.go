@@ -51,17 +51,29 @@ func HTTPURL(value string) bool {
 }
 
 func (cfg HTTP) Request(ctx context.Context, method, path string, query url.Values, headers http.Header, input, output any) error {
-	body, err := cfg.Do(ctx, method, path, query, headers, input)
+	_, err := cfg.RequestWithHeaders(ctx, method, path, query, headers, input, output)
+	return err
+}
+
+// RequestWithHeaders는 Request와 같고 응답 헤더를 함께 돌려준다.
+func (cfg HTTP) RequestWithHeaders(ctx context.Context, method, path string, query url.Values, headers http.Header, input, output any) (http.Header, error) {
+	body, header, err := cfg.DoWithHeaders(ctx, method, path, query, headers, input)
 	if err != nil || output == nil {
-		return err
+		return header, err
 	}
 	if json.Unmarshal(body, output) != nil {
-		return ErrUnavailable
+		return header, ErrUnavailable
 	}
-	return nil
+	return header, nil
 }
 
 func (cfg HTTP) Do(ctx context.Context, method, path string, query url.Values, headers http.Header, input any) ([]byte, error) {
+	body, _, err := cfg.DoWithHeaders(ctx, method, path, query, headers, input)
+	return body, err
+}
+
+// DoWithHeaders는 Do와 같고 응답 헤더를 함께 돌려준다. 응답을 받지 못하면 헤더는 nil이다.
+func (cfg HTTP) DoWithHeaders(ctx context.Context, method, path string, query url.Values, headers http.Header, input any) ([]byte, http.Header, error) {
 	ctx, cancel := context.WithTimeout(ctx, cfg.Timeout)
 	defer cancel()
 	endpoint := cfg.BaseURL + path
@@ -76,13 +88,13 @@ func (cfg HTTP) Do(ctx context.Context, method, path string, query url.Values, h
 	default:
 		data, err := json.Marshal(input)
 		if err != nil {
-			return nil, ErrUnavailable
+			return nil, nil, ErrUnavailable
 		}
 		body = bytes.NewReader(data)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if err != nil {
-		return nil, ErrUnavailable
+		return nil, nil, ErrUnavailable
 	}
 	if headers != nil {
 		req.Header = headers.Clone()
@@ -92,7 +104,7 @@ func (cfg HTTP) Do(ctx context.Context, method, path string, query url.Values, h
 	}
 	resp, err := cfg.Client.Do(req)
 	if err != nil {
-		return nil, TransportError(ctx)
+		return nil, nil, TransportError(ctx)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if err := StatusError(resp.StatusCode); err != nil {
@@ -106,22 +118,22 @@ func (cfg HTTP) Do(ctx context.Context, method, path string, query url.Values, h
 				for _, item := range envelope.Error.Errors {
 					switch item.Reason {
 					case "rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded":
-						return data, HTTPError{Status: resp.StatusCode, cause: ErrRateLimited}
+						return data, resp.Header, HTTPError{Status: resp.StatusCode, cause: ErrRateLimited}
 					}
 				}
 			}
 		}
-		return data, err
+		return data, resp.Header, err
 	}
 	const maxResponse = 16 << 20
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	if err != nil {
-		return nil, TransportError(ctx)
+		return nil, resp.Header, TransportError(ctx)
 	}
 	if len(data) > maxResponse {
-		return nil, ErrUnavailable
+		return nil, resp.Header, ErrUnavailable
 	}
-	return data, nil
+	return data, resp.Header, nil
 }
 
 type HTTPError struct {

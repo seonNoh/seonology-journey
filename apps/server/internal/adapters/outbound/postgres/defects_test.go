@@ -263,7 +263,7 @@ func TestTripTrashStatements(t *testing.T) {
 		_, _ = Trips{s}.Restore(ctx, id, "admin", time.Now())
 		_ = Trips{s}.ClearCover(ctx, id)
 	})
-	want := []string{"UPDATE trips SET deleted_at=now(),", "UPDATE trip_days SET", "UPDATE checklists SET", "UPDATE media_items SET",
+	want := []string{"UPDATE trips SET deleted_at=now(),", "UPDATE trip_days SET", "UPDATE checklists SET", "UPDATE media_items SET", "UPDATE budgets SET",
 		"UPDATE trips SET deleted_at=NULL,", "UPDATE trips SET cover_media_id=NULL,"}
 	if len(sent) != len(want) {
 		t.Fatalf("statements = %d, want %d", len(sent), len(want))
@@ -282,10 +282,10 @@ func TestRestoreBumpsChildren(t *testing.T) {
 	if _, err := (Trips{store}).Restore(ctx, testID(t), "admin", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if len(tx.sent) != 4 {
+	if len(tx.sent) != 5 {
 		t.Fatalf("statements = %d", len(tx.sent))
 	}
-	for i, table := range []string{"trips", "trip_days", "checklists", "media_items"} {
+	for i, table := range []string{"trips", "trip_days", "checklists", "media_items", "budgets"} {
 		if sql := tx.sent[i].sql; !strings.HasPrefix(sql, "UPDATE "+table+" ") || !strings.Contains(sql, "version=version+1") {
 			t.Errorf("statement %d: %s", i, sql)
 		}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
@@ -28,11 +29,21 @@ const (
 	Media             Entity = "media"
 	UserSettings      Entity = "user_settings"
 	Notification      Entity = "notification"
+	HouseholdSettings Entity = "household_settings"
+	Account           Entity = "account"
+	Category          Entity = "category"
+	Merchant          Entity = "merchant"
+	CategoryRule      Entity = "category_rule"
+	Budget            Entity = "budget"
+	Transaction       Entity = "transaction"
+	ReceiptScan       Entity = "receipt_scan"
+	Receipt           Entity = "receipt"
 )
 
 // entities는 읽기 함수가 있는 항목 종류이며 처음 받기의 순서이다.
 // 처음 받기의 커서가 이 목록의 번호를 담으므로 새 종류는 끝에만 추가한다.
-var entities = []Entity{Trip, TripDay, PlanCard, Checklist, ChecklistTemplate, Media, UserSettings, Notification}
+var entities = []Entity{Trip, TripDay, PlanCard, Checklist, ChecklistTemplate, Media, UserSettings, Notification,
+	HouseholdSettings, Account, Category, Merchant, CategoryRule, Budget, Transaction, ReceiptScan, Receipt}
 
 // Entities는 읽기 함수가 있는 항목 종류를 처음 받기의 순서대로 반환한다.
 func Entities() []Entity { return slices.Clone(entities) }
@@ -48,7 +59,7 @@ const (
 	signedURLTTL = 15 * time.Minute
 )
 
-// Key는 항목 하나를 가리킨다. user_settings의 ID는 UUID가 아닌 사용자 식별자이다.
+// Key는 항목 하나를 가리킨다. user_settings의 ID는 사용자 식별자, household_settings의 ID는 항상 "1"이고 나머지는 UUID이다.
 type Key struct {
 	Entity Entity
 	ID     string
@@ -57,7 +68,10 @@ type Key struct {
 // Item은 항목의 현재 행이다. Data의 형식은 다음과 같다.
 //
 //	trip domain.Trip, trip_day domain.TripDay, plan_card domain.PlanCard, checklist domain.Checklist,
-//	checklist_template Template, media ports.MediaView, user_settings Settings, notification Notice
+//	checklist_template Template, media ports.MediaView, user_settings Settings, notification Notice,
+//	household_settings ledger.HouseholdSettings, account ledger.Account, category ledger.Category,
+//	merchant ledger.Merchant, category_rule ledger.CategoryRule, budget ledger.Budget,
+//	transaction ledger.Transaction, receipt_scan receipts.Scan, receipt receipts.Receipt
 type Item struct {
 	Version int
 	Data    any
@@ -165,7 +179,7 @@ type Signer interface {
 // Service는 변경 목록을 만들고 연결이 끊긴 휴대폰에 보낼 신호를 등록한다.
 type Service struct {
 	Repository Repository
-	// Storage가 nil이면 사진의 주소를 비워 보낸다.
+	// Storage가 nil이면 사진의 주소와 영수증의 이미지를 비워 보낸다.
 	Storage Signer
 
 	// Phones, Jobs, Sender는 휴대폰 신호에 쓴다. 하나라도 nil이면 신호를 등록하지 않는다.
@@ -243,8 +257,7 @@ func (s *Service) initial(ctx context.Context, userSub string, at *position, lim
 		keys = keys[:limit]
 		last := keys[limit-1]
 		page.HasMore = true
-		page.NextCursor = position{Mode: modeInitial, Seq: snapshot,
-			EntityIndex: slices.Index(entities, last.Entity), LastID: last.ID}.encode()
+		page.NextCursor = resumeAfter(snapshot, last).encode()
 	}
 	items, err := s.items(ctx, userSub, keys)
 	if err != nil {
@@ -258,6 +271,17 @@ func (s *Service) initial(ctx context.Context, userSub string, at *position, lim
 		}
 	}
 	return page, nil
+}
+
+// resumeAfter는 last 다음 항목부터 이어서 받을 위치이다.
+// 가구 설정은 한 행뿐이고 ID가 커서에 담을 수 있는 UUID가 아니므로 다음 종류의 처음을 가리킨다.
+func resumeAfter(snapshot int64, last Key) position {
+	next := position{Mode: modeInitial, Seq: snapshot, EntityIndex: slices.Index(entities, last.Entity), LastID: last.ID}
+	if last.Entity == HouseholdSettings {
+		next.EntityIndex++
+		next.LastID = domain.ID{}.String()
+	}
+	return next
 }
 
 // changesAfter는 순번이 after보다 큰 변경을 보낸다. 본문은 기록 당시가 아니라 현재 행에서 읽는다.
@@ -306,24 +330,55 @@ func (s *Service) items(ctx context.Context, userSub string, keys []Key) (map[Ke
 	if err != nil {
 		return nil, err
 	}
-	signer := s.Storage
+	signer := s.Storage // 저장소를 쓸 수 없으면 nil로 바꿔 나머지 항목에는 묻지 않는다.
 	for _, key := range keys {
 		item, ok := items[key]
-		if !ok || key.Entity != Media {
+		if !ok {
 			continue
 		}
-		media, ok := item.Data.(domain.MediaItem)
-		if !ok {
-			return nil, fmt.Errorf("media item has type %T", item.Data)
+		switch key.Entity {
+		case Media:
+			media, ok := item.Data.(domain.MediaItem)
+			if !ok {
+				return nil, fmt.Errorf("media item has type %T", item.Data)
+			}
+			view := ports.MediaView{Versioned: ports.Versioned[domain.MediaItem]{Value: media, Version: media.Version}}
+			if signer != nil && !sign(ctx, signer, &view) {
+				signer = nil
+			}
+			item.Data = view
+		case Receipt:
+			receipt, ok := item.Data.(receipts.Receipt)
+			if !ok {
+				return nil, fmt.Errorf("receipt item has type %T", item.Data)
+			}
+			if receipt.Images, ok = signImages(ctx, signer, receipt.Images); !ok {
+				signer = nil
+			}
+			item.Data = receipt
+		default:
+			continue
 		}
-		view := ports.MediaView{Versioned: ports.Versioned[domain.MediaItem]{Value: media, Version: media.Version}}
-		if signer != nil && !sign(ctx, signer, &view) {
-			signer = nil // 저장소를 쓸 수 없으면 나머지 사진에도 묻지 않는다.
-		}
-		item.Data = view
 		items[key] = item
 	}
 	return items, nil
+}
+
+// signImages는 저장소가 URL에 넣은 R2 키를 조회 주소로 바꾼 사본을 반환한다.
+// 주소는 응답의 필수 값이므로 만들지 못하면 키를 내보내지 않고 이미지를 비운다.
+func signImages(ctx context.Context, signer Signer, images []receipts.PageImage) ([]receipts.PageImage, bool) {
+	if signer == nil {
+		return nil, true
+	}
+	signed := slices.Clone(images)
+	for i := range signed {
+		address, err := signer.PresignDownload(ctx, signed[i].URL, signedURLTTL)
+		if err != nil {
+			return nil, false
+		}
+		signed[i].URL = address.URL
+	}
+	return signed, true
 }
 
 // sign은 사진의 조회 주소를 채운다. 주소는 선택 값이라 만들지 못해도 다른 변경까지 막지 않는다.

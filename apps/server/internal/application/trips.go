@@ -59,12 +59,23 @@ func (s *Service) CreateTrip(ctx context.Context, sub string, in ports.TripCreat
 		if err := s.Days.CreateMany(ctx, days); err != nil {
 			return err
 		}
+		if err := s.syncBudgets(ctx, trip); err != nil {
+			return err
+		}
 		if trip.Status == domain.TripCompleted {
 			return s.queueCuration(ctx, trip)
 		}
 		return nil
 	})
 	return ports.TripDetail{Trip: trip, Days: versionedDays(days)}, err
+}
+
+// syncBudgets는 여행의 두 예산 칸을 새 예산에 반영한다. 여행을 저장한 트랜잭션에서 부른다.
+func (s *Service) syncBudgets(ctx context.Context, trip domain.Trip) error {
+	if s.ExpenseLedger == nil {
+		return nil
+	}
+	return s.ExpenseLedger.SyncTripBudgets(ctx, trip.ID, trip.BudgetJPY, trip.BudgetKRW)
 }
 
 // missingDays는 여행 기간에 있지만 existing에 없는 일차를 날짜 순서로 만든다. 번호는 있는 번호 뒤에 이어 붙인다.
@@ -173,6 +184,11 @@ func (s *Service) PatchTrip(ctx context.Context, sub string, id domain.ID, in po
 		result, err = s.Trips.Update(ctx, trip, in.Version)
 		if err != nil {
 			return err
+		}
+		if in.BudgetJPY.Set || in.BudgetKRW.Set {
+			if err := s.syncBudgets(ctx, result); err != nil {
+				return err
+			}
 		}
 		if previous.StartDate != result.StartDate || previous.EndDate != result.EndDate {
 			if err := s.changePeriod(ctx, result); err != nil {

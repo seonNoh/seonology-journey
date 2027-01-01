@@ -1,6 +1,9 @@
 package http
 
 import (
+	"context"
+	"errors"
+	"strconv"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -32,4 +35,34 @@ func ObserveJobDuration(hist *prometheus.HistogramVec) func(jobType, outcome str
 	return func(jobType, outcome string, elapsed time.Duration) {
 		hist.WithLabelValues(jobType, outcome).Observe(elapsed.Seconds())
 	}
+}
+
+const modelCostTimeout = time.Second
+
+var modelCost = prometheus.NewDesc("journey_model_cost_month_usd", "Receipt model spending in the current month in US dollars.", nil, nil)
+
+type modelCostMetrics struct {
+	query func(context.Context) (string, error)
+}
+
+// NewModelCostCollector에는 이번 달 영수증 인식 비용을 십진 문자열로 돌려주는 함수를 넘긴다.
+// 비용은 DB가 numeric으로 더하며 여기에서 내보낼 때만 부동소수점으로 바꾼다. 파드마다 같은 값을 내보내므로 대시보드에서는 max()로 읽는다.
+func NewModelCostCollector(query func(context.Context) (string, error)) prometheus.Collector {
+	return modelCostMetrics{query: query}
+}
+
+func (m modelCostMetrics) Describe(ch chan<- *prometheus.Desc) { ch <- modelCost }
+
+func (m modelCostMetrics) Collect(ch chan<- prometheus.Metric) {
+	ctx, cancel := context.WithTimeout(context.Background(), modelCostTimeout)
+	defer cancel()
+	total, err := m.query(ctx)
+	if err == nil {
+		value, parseErr := strconv.ParseFloat(total, 64)
+		if parseErr == nil {
+			ch <- prometheus.MustNewConstMetric(modelCost, prometheus.GaugeValue, value)
+			return
+		}
+	}
+	ch <- prometheus.NewInvalidMetric(modelCost, errors.New("model cost unavailable"))
 }

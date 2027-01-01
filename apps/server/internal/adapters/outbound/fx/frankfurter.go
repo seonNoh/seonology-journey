@@ -5,9 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
+	"math/big"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -22,7 +23,19 @@ const (
 	source     = "ecb"
 )
 
-var quotes = []string{"KRW", "USD"}
+// quotes는 유럽중앙은행이 고시하는 통화이다. 가계부의 통화 가운데 TWD와 VND는 고시하지 않아 넣지 않는다.
+var quotes = []string{"AUD", "EUR", "GBP", "HKD", "KRW", "SGD", "THB", "USD"}
+
+// ratePattern은 지수가 지나치게 큰 값을 막는다. big.Rat은 그런 값도 받아들여 메모리를 많이 쓴다.
+var ratePattern = regexp.MustCompile(`^[0-9]{1,20}(\.[0-9]{1,30})?([eE][+-]?[0-9]{1,2})?$`)
+
+func validRate(value string) bool {
+	if !ratePattern.MatchString(value) {
+		return false
+	}
+	rate, ok := new(big.Rat).SetString(value)
+	return ok && rate.Sign() > 0
+}
 
 // Frankfurter는 https://api.frankfurter.dev/v2/rates를 부른다. 인증 키가 없다.
 type Frankfurter struct{ http provider.HTTP }
@@ -53,8 +66,7 @@ func (f Frankfurter) Rates(ctx context.Context, from time.Time) ([]application.F
 			continue // 기준 통화 자신의 환율 1
 		}
 		date, err := time.Parse(time.DateOnly, row.Date)
-		value, rateErr := row.Rate.Float64()
-		if err != nil || rateErr != nil || row.Base != base || !slices.Contains(quotes, row.Quote) || value <= 0 || math.IsInf(value, 0) {
+		if err != nil || row.Base != base || !slices.Contains(quotes, row.Quote) || !validRate(row.Rate.String()) {
 			return nil, fmt.Errorf("환율 응답의 값이 올바르지 않습니다: %w", provider.ErrUnavailable)
 		}
 		rates = append(rates, application.FXRate{Date: date, Base: base, Quote: row.Quote, Source: source, Rate: row.Rate.String()})

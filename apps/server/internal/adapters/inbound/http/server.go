@@ -19,14 +19,19 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/http/gen"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 )
 
 type API struct {
 	unimplemented
-	Service *application.Service
-	Sync    SyncChanges
-	Ready   func(context.Context) error
+	Service  *application.Service
+	Sync     SyncChanges
+	Ledger   ledger.UseCases
+	Receipts receipts.UseCases
+	Review   receipts.ReviewUseCases
+	Ready    func(context.Context) error
 	// ReadyLog는 /readyz의 실패 이유를 남긴다. nil이면 slog.Default()를 사용한다.
 	ReadyLog *slog.Logger
 }

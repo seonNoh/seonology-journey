@@ -105,6 +105,7 @@ var retentions = []struct{ table, expired string }{
 	{"outbox_jobs", "status='done' AND updated_at<$1::timestamptz-interval '7 days'"},
 	{"plan_cards", "deleted_at<$1::timestamptz-interval '30 days'"},
 	{"checklists", "deleted_at<$1::timestamptz-interval '30 days'"},
+	{"receipts", "deleted_at<$1::timestamptz-interval '30 days'"}, // 스캔을 남기고 영수증만 지운 경우. 스캔은 TakeExpiredFiles가 지운다
 	{"location_points", "recorded_at<$1::timestamptz-interval '30 days'"},
 	{"notifications", "read_at<$1::timestamptz-interval '90 days'"},
 	{"recommendations", "computed_at<$1::timestamptz-interval '90 days'"},
@@ -135,6 +136,14 @@ func (r System) PurgeRows(ctx context.Context, at time.Time) (map[string]int64, 
 	if err != nil {
 		failed = append(failed, fmt.Errorf("sync_changes: %w", err))
 	}
+	err = r.batches(func() (int64, error) {
+		count, err := r.purgeTransactions(ctx, at)
+		removed["ledger_transactions"] += count
+		return count, err
+	})
+	if err != nil {
+		failed = append(failed, fmt.Errorf("ledger_transactions: %w", err))
+	}
 	// 결제 알림과 메일의 원문만 비우고 읽은 결과는 남긴다. 기한은 거래를 확정할 때 정해진다.
 	tag, err := r.db(ctx).Exec(ctx, `UPDATE ledger_captures SET raw_enc=NULL,raw_key_id=NULL
 		WHERE raw_enc IS NOT NULL AND raw_expires_at<$1`, at)
@@ -151,6 +160,36 @@ func (System) batches(run func() (int64, error)) error {
 			return err
 		}
 	}
+}
+
+// purgeTransactions는 휴지통에서 30일이 지난 거래를 지운다.
+//
+// 옛 지출에서 옮긴 거래는 expenses의 행도 같은 트랜잭션에서 지운다. 남기면 다음 fx.fetch가 옮기지 않은 지출로 보고 거래를 다시 만든다.
+// 지우는 거래를 환불한 거래는 연결만 끊고 남긴다. 정산한 뒤에 지운 거래는 다음 정산이 차액을 돌려줄 때까지 남긴다.
+func (r System) purgeTransactions(ctx context.Context, at time.Time) (int64, error) {
+	var count int64
+	err := r.WithinTx(ctx, func(ctx context.Context) error {
+		ids, err := collect(ctx, r.db(ctx), scanID, `SELECT t.id FROM ledger_transactions t
+			WHERE t.deleted_at<$1::timestamptz-interval '30 days' AND NOT (t.visible_to IS NULL
+				AND EXISTS (SELECT 1 FROM ledger_shares h WHERE h.transaction_id=t.id AND h.settled_minor_jpy<>0))
+			ORDER BY t.id LIMIT $2 FOR UPDATE SKIP LOCKED`, at, purgeBatch)
+		if err != nil || len(ids) == 0 {
+			return err
+		}
+		for _, sql := range []string{
+			`UPDATE ledger_transactions SET refund_of=NULL,version=version+1,updated_at=now()
+				WHERE refund_of=ANY($1::uuid[]) AND id<>ALL($1::uuid[])`,
+			`DELETE FROM expenses e USING ledger_transactions t WHERE t.id=ANY($1::uuid[]) AND e.id=t.legacy_expense_id`,
+			`DELETE FROM ledger_transactions WHERE id=ANY($1::uuid[])`,
+		} {
+			if err := execute(ctx, r.db(ctx), sql, ids); err != nil {
+				return err
+			}
+		}
+		count = int64(len(ids))
+		return nil
+	})
+	return count, err
 }
 
 // purgeChanges는 90일이 지난 변경 순번을 앞에서부터 지우고 sync_head.first_seq를 남은 첫 순번으로 옮긴다.
@@ -259,6 +298,16 @@ func (r System) TakeExpiredFiles(ctx context.Context, at time.Time, limit int) (
 			) RETURNING r2_key
 		)
 		SELECT array_remove(ARRAY[r2_key], NULL) FROM gone`,
+		// 휴지통의 스캔과 3일 안에 올리기를 마치지 못한 스캔이다. 영수증은 스캔과 함께 지워지므로 살아 있는 영수증이 있으면 남긴다.
+		`WITH gone AS (
+			SELECT s.id FROM receipt_scans s
+			WHERE (s.deleted_at<$1::timestamptz-interval '30 days' OR (s.state='uploading' AND s.created_at<$1::timestamptz-interval '3 days'))
+				AND NOT EXISTS (SELECT 1 FROM receipts p WHERE p.scan_id=s.id AND p.deleted_at IS NULL)
+			ORDER BY s.created_at LIMIT $2 FOR UPDATE SKIP LOCKED
+		), removed AS (
+			DELETE FROM receipt_scans WHERE id IN (SELECT id FROM gone)
+		)
+		SELECT ARRAY(SELECT f.r2_key FROM receipt_files f WHERE f.scan_id=g.id) FROM gone g`,
 	} {
 		taken, err := collect(ctx, r.db(ctx), scanKeys, sql, at, limit)
 		if err != nil {

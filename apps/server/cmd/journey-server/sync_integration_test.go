@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,9 +22,13 @@ import (
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres"
 	pgkit "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/kit"
+	pgledger "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/ledger"
 	pgsync "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/syncer"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
+	money "git.seonology.com/seonology/seonology-journey/apps/server/internal/domain/ledger"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 	"git.seonology.com/seonology/seonology-journey/apps/server/migrations"
 )
@@ -92,11 +98,16 @@ func TestSyncIntegration(t *testing.T) {
 	t.Run("InitialKeepsConcurrentChanges", func(t *testing.T) { checkSyncInitial(t, ctx, f) })
 	t.Run("TrashedTripHidesChildren", func(t *testing.T) { checkSyncTrash(t, ctx, f) })
 	t.Run("Visibility", func(t *testing.T) { checkSyncVisibility(t, ctx, f) })
+	t.Run("Ledger", func(t *testing.T) { checkSyncLedger(t, ctx, f, store) })
+	t.Run("LedgerVisibility", func(t *testing.T) { checkSyncLedgerVisibility(t, ctx, f, store) })
 	t.Run("Phones", func(t *testing.T) { checkSyncPhones(t, ctx, f) })
 	t.Run("ExpiredCursor", func(t *testing.T) { checkSyncExpired(t, ctx, f) })
 }
 
-// 8종을 한 건씩 넣고 처음 받기와 커서 뒤의 변경이 같은 본문을 주는지 확인한다.
+// seededRows는 마이그레이션이 넣는 분류 38건과 가구 설정 1건이다. 처음 받기에만 나온다.
+const seededRows = 38 + 1
+
+// 2단계까지의 8종을 한 건씩 넣고 처음 받기와 커서 뒤의 변경이 같은 본문을 주는지 확인한다.
 func checkSyncEntities(t *testing.T, ctx context.Context, f syncFixture) {
 	now, err := f.service.ListChanges(ctx, "admin-1", "", syncer.FromNow, nil)
 	must(t, err)
@@ -135,18 +146,30 @@ func checkSyncEntities(t *testing.T, ctx context.Context, f syncFixture) {
 		{Entity: syncer.Notification, ID: notice.String()}: func(v any) bool { d, ok := v.(syncer.Notice); return ok && d.Params["minutes"] == "15" },
 	}
 	for name, cursor := range map[string]string{"initial": "", "after cursor": now.NextCursor} {
+		seeded := map[syncer.Entity]int{}
 		queries, batches := f.tracer.queries.Load(), f.tracer.batches.Load()
 		page := f.list(t, ctx, "admin-1", cursor, syncer.MaxLimit)
 		if trips := f.tracer.queries.Load() - queries + f.tracer.batches.Load() - batches; trips > 3 {
 			t.Errorf("%s used %d round trips", name, trips)
 		}
-		if page.HasMore || len(page.Changes) != len(want) {
-			t.Fatalf("%s: %d changes, want %d: %+v", name, len(page.Changes), len(want), page.Changes)
+		rows := len(want)
+		if cursor == "" {
+			rows += seededRows
+		}
+		if page.HasMore || len(page.Changes) != rows {
+			t.Fatalf("%s: %d changes, want %d: %+v", name, len(page.Changes), rows, page.Changes)
 		}
 		for _, change := range page.Changes {
+			if change.Entity == syncer.Category || change.Entity == syncer.HouseholdSettings {
+				seeded[change.Entity]++
+				continue
+			}
 			if check := want[change.Key]; check == nil || change.Op != syncer.Upsert || *change.Version != 1 || !check(change.Data) {
 				t.Errorf("%s: %+v", name, change)
 			}
+		}
+		if cursor == "" && (seeded[syncer.Category] != 38 || seeded[syncer.HouseholdSettings] != 1) || cursor != "" && len(seeded) != 0 {
+			t.Errorf("%s: seeded rows %v", name, seeded)
 		}
 	}
 }
@@ -230,6 +253,261 @@ func checkSyncVisibility(t *testing.T, ctx context.Context, f syncFixture) {
 	key := syncer.Key{Entity: syncer.Notification, ID: notice.String()}
 	if mine[key] != 0 || theirs[key] != 1 {
 		t.Fatalf("mine %d, theirs %d", mine[key], theirs[key])
+	}
+}
+
+// ledgerFixture는 실제 가계부 서비스로 자료를 저장한다. 영수증과 수집한 결제는 SQL로 넣는다.
+type ledgerFixture struct {
+	syncFixture
+	*ledger.Service
+	card, food domain.ID
+}
+
+func newLedgerFixture(t *testing.T, ctx context.Context, f syncFixture, store *postgres.Store) ledgerFixture {
+	t.Helper()
+	repo := pgledger.Repository{Source: store}
+	l := ledgerFixture{syncFixture: f, card: kitID(t), Service: &ledger.Service{Tx: store, Settings: repo, Accounts: repo, Categories: repo, Merchants: repo,
+		Rules: repo, Transactions: repo, History: repo, Budgets: repo, Rates: repo}}
+	_, err := l.CreateAccount(ctx, "admin-1", ledger.AccountInput{ID: l.card, Name: "공동 카드", Kind: ledger.AccountCreditCard, Currency: "JPY"})
+	must(t, err)
+	must(t, f.db.QueryRow(ctx, "SELECT id FROM ledger_categories WHERE code='food.grocery'").Scan(&l.food))
+	return l
+}
+
+func (f ledgerFixture) spend(t *testing.T, ctx context.Context, sub, merchant string, minor int64, at time.Time, visibility ledger.Visibility) ledger.Transaction {
+	t.Helper()
+	tx, err := f.Create(ctx, sub, ledger.TransactionInput{ID: kitID(t), Type: ledger.TypeExpense, OccurredAt: at, OccurredTZ: "Asia/Tokyo",
+		Total: money.Money{Minor: minor, Currency: "JPY"}, MerchantName: &merchant, AccountID: &f.card, CategoryID: &f.food, Visibility: &visibility})
+	must(t, err)
+	return tx
+}
+
+// receipt는 사진 한 장과 영수증 한 장이 있는 스캔을 거래에 붙인다.
+func (f ledgerFixture) receipt(t *testing.T, ctx context.Context, sub string, tx domain.ID, visibility ledger.Visibility) (scan, receipt domain.ID) {
+	t.Helper()
+	scan, receipt = kitID(t), kitID(t)
+	f.exec(t, ctx, "INSERT INTO receipt_scans (id,source,owner_sub,visibility,state,raw_result) VALUES ($1,'camera',$2,$3,'done','{}')", scan, sub, visibility)
+	f.exec(t, ctx, `INSERT INTO receipt_files (id,scan_id,page,r2_key,mime_type,byte_size,sha256_hex)
+		VALUES ($1,$2::uuid,1,'receipts/'||$2::text,'image/jpeg',10,repeat('c',64))`, kitID(t), scan)
+	f.exec(t, ctx, `INSERT INTO receipts (id,scan_id,seq,pages,owner_sub,visibility,transaction_id,merchant_name,total_minor,currency,issued_on,review_state)
+		VALUES ($1,$2,1,'{1}',$3,$4,$5,'가게',1200,'JPY','2026-12-10','confirmed')`, receipt, scan, sub, visibility, tx)
+	return scan, receipt
+}
+
+// 가계부와 영수증 9종의 본문이 처음 받기와 커서 뒤의 변경에서 같고, 예산의 이월이 예산 목록과 같은지 확인한다.
+func checkSyncLedger(t *testing.T, ctx context.Context, f syncFixture, store *postgres.Store) {
+	// 예산의 분류와 주인마다 지난 지출이 다르므로 이월을 모두 비교한다.
+	now, err := f.service.ListChanges(ctx, "admin-1", "", syncer.FromNow, nil)
+	must(t, err)
+	l := newLedgerFixture(t, ctx, f, store)
+	at := time.Date(2026, 12, 10, 3, 0, 0, 0, time.UTC)
+	tx := l.spend(t, ctx, "admin-1", "동기화 가게", 1200, at, ledger.VisibilityShared)
+	l.spend(t, ctx, "admin-1", "동기화 가게", 700, at, ledger.VisibilityPrivate)
+	l.spend(t, ctx, "admin-2", "동기화 가게", 5000, at, ledger.VisibilityPrivate)
+	l.spend(t, ctx, "admin-2", "동기화 가게", 300, at.AddDate(0, -1, 0), ledger.VisibilityShared)
+	scan, receipt := l.receipt(t, ctx, "admin-1", tx.ID, ledger.VisibilityShared)
+	rule, err := l.CreateRule(ctx, "admin-1", ledger.CategoryRuleInput{ID: kitID(t), Field: "merchant", Operator: "equals", Value: "동기화 규칙", CategoryID: l.food})
+	must(t, err)
+	f.exec(t, ctx, "UPDATE household_settings SET month_start_day=5,version=version+1")
+	t.Cleanup(func() { f.exec(t, ctx, "UPDATE household_settings SET month_start_day=1,version=version+1") })
+	var parent domain.ID
+	must(t, f.db.QueryRow(ctx, "SELECT parent_id FROM ledger_categories WHERE id=$1", l.food).Scan(&parent))
+	me, both, surplus := "admin-1", ledger.RolloverBoth, ledger.RolloverSurplus
+	yen := func(minor int64) money.Money { return money.Money{Minor: minor, Currency: "JPY"} }
+	for _, month := range []domain.Date{"2026-11-01", "2026-12-01", "2027-01-01"} {
+		_, err := l.ReplaceBudgets(ctx, me, ledger.BudgetReplace{Month: &month, Budgets: []ledger.BudgetInput{
+			{Amount: yen(1000), Rollover: &both}, {CategoryID: &parent, Amount: yen(2000), Rollover: &surplus},
+			{CategoryID: &l.food, OwnerSub: &me, Amount: yen(600), Rollover: &both}, {CategoryID: &l.food, Amount: yen(400)}}})
+		must(t, err)
+	}
+
+	queries, batches := f.tracer.queries.Load(), f.tracer.batches.Load()
+	changed := f.list(t, ctx, me, now.NextCursor, syncer.MaxLimit)
+	if trips := f.tracer.queries.Load() - queries + f.tracer.batches.Load() - batches; trips > 3 {
+		t.Errorf("ledger changes used %d round trips", trips)
+	}
+	fresh := map[syncer.Key]any{}
+	for cursor, more := "", true; more; {
+		page := f.list(t, ctx, me, cursor, 1) // 모든 종류가 한 번씩 쪽의 마지막이 된다.
+		for _, change := range page.Changes {
+			fresh[change.Key] = change.Data
+		}
+		cursor, more = page.NextCursor, page.HasMore
+	}
+	found := map[syncer.Entity]int{}
+	data := map[syncer.Key]any{}
+	for _, change := range changed.Changes {
+		found[change.Entity]++
+		data[change.Key] = change.Data
+		if change.Op != syncer.Upsert || !reflect.DeepEqual(change.Data, fresh[change.Key]) {
+			t.Errorf("%v %s: %+v, initial %+v", change.Key, change.Op, change.Data, fresh[change.Key])
+		}
+	}
+	// 거래는 공동 2건과 내 개인 거래 1건이다.
+	want := map[syncer.Entity]int{syncer.HouseholdSettings: 1, syncer.Account: 1, syncer.Merchant: 1, syncer.CategoryRule: 1, syncer.Budget: 12,
+		syncer.Transaction: 3, syncer.ReceiptScan: 1, syncer.Receipt: 1}
+	if !reflect.DeepEqual(found, want) {
+		t.Errorf("changes %v, want %v", found, want)
+	}
+	key := func(entity syncer.Entity, id fmt.Stringer) syncer.Key {
+		return syncer.Key{Entity: entity, ID: id.String()}
+	}
+	if v, ok := data[syncer.Key{Entity: syncer.HouseholdSettings, ID: "1"}].(ledger.HouseholdSettings); !ok || v.MonthStartDay != 5 {
+		t.Errorf("household settings %+v", v)
+	}
+	if v, ok := data[key(syncer.Account, l.card)].(ledger.Account); !ok || v.BalanceMinor != -7200 {
+		t.Errorf("account %+v", v)
+	}
+	if v, ok := data[key(syncer.CategoryRule, rule.ID)].(ledger.CategoryRule); !ok || v.CategoryID != l.food {
+		t.Errorf("rule %+v", v)
+	}
+	if v, ok := data[key(syncer.Transaction, tx.ID)].(ledger.Transaction); !ok || len(v.Entries) != 1 || len(v.Splits) != 1 || len(v.Shares) != 2 ||
+		!slices.Equal(v.ReceiptIDs, []domain.ID{receipt}) || v.Entries[0].BaseJPY+v.Splits[0].BaseJPY != 0 || *v.MerchantName != "동기화 가게" {
+		t.Errorf("transaction %+v", v)
+	}
+	if v, ok := data[key(syncer.ReceiptScan, scan)].(receipts.Scan); !ok || !slices.Equal(v.ReceiptIDs, []domain.ID{receipt}) {
+		t.Errorf("scan %+v", v)
+	}
+	// 이 서비스에는 저장소가 없으므로 R2 키 대신 빈 목록을 보낸다.
+	if v, ok := data[key(syncer.Receipt, receipt)].(receipts.Receipt); !ok || v.TransactionID == nil || *v.TransactionID != tx.ID || len(v.Images) != 0 {
+		t.Errorf("receipt %+v", v)
+	}
+
+	for _, sub := range []string{"admin-1", "admin-2"} {
+		limit := 100
+		page, err := l.ListBudgets(ctx, sub, ledger.BudgetQuery{PageRequest: ports.PageRequest{Limit: &limit}})
+		must(t, err)
+		synced := map[syncer.Key]any{}
+		for _, change := range f.list(t, ctx, sub, now.NextCursor, syncer.MaxLimit).Changes {
+			if change.Entity == syncer.Budget {
+				synced[change.Key] = change.Data
+			}
+		}
+		carried := 0
+		for _, budget := range page.Items {
+			if budget.CarriedMinor != 0 {
+				carried++
+			}
+			if got := synced[key(syncer.Budget, budget.ID)]; !reflect.DeepEqual(got, budget) {
+				t.Errorf("%s budget %+v, list %+v", sub, got, budget)
+			}
+		}
+		if len(synced) != len(page.Items) || carried < 3 {
+			t.Errorf("%s: %d synced budgets, %d listed, %d carried", sub, len(synced), len(page.Items), carried)
+		}
+	}
+
+	// 여행을 휴지통에 옮기면 여행 예산도 사라진다.
+	trip, budget := f.trip(t, ctx), kitID(t)
+	f.exec(t, ctx, "INSERT INTO budgets (id,kind,trip_id,amount_minor,currency) VALUES ($1,'trip',$2,1000,'JPY')", budget, trip)
+	copied := map[syncer.Key]int{}
+	cursor := f.drain(t, ctx, me, now.NextCursor, 100, copied)
+	if copied[key(syncer.Budget, budget)] == 0 {
+		t.Error("trip budget is missing")
+	}
+	f.exec(t, ctx, "UPDATE trips SET deleted_at=now(),version=version+1 WHERE id=$1", trip)
+	f.exec(t, ctx, "UPDATE budgets SET version=version+1 WHERE id=$1", budget)
+	f.drain(t, ctx, me, cursor, 100, copied)
+	if copied[key(syncer.Budget, budget)] != 0 {
+		t.Error("budget of a trashed trip is still synced")
+	}
+}
+
+// 공동에서 개인으로 바꾼 거래는 상대의 기기에서 지워지고, 그 뒤로 개인 자료는 상대에게 한 건도 가지 않아야 한다.
+func checkSyncLedgerVisibility(t *testing.T, ctx context.Context, f syncFixture, store *postgres.Store) {
+	l := newLedgerFixture(t, ctx, f, store)
+	at := time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)
+	tx := l.spend(t, ctx, "admin-1", "공개 가게", 900, at, ledger.VisibilityShared)
+	scan, receipt := l.receipt(t, ctx, "admin-1", tx.ID, ledger.VisibilityShared)
+	open := l.spend(t, ctx, "admin-1", "공개 가게", 100, at, ledger.VisibilityShared)
+	device := map[syncer.Key]int{}
+	cursor := f.drain(t, ctx, "admin-2", "", 100, device)
+	switched := []syncer.Key{{Entity: syncer.Transaction, ID: tx.ID.String()}, {Entity: syncer.ReceiptScan, ID: scan.String()}, {Entity: syncer.Receipt, ID: receipt.String()}}
+	for _, key := range switched {
+		if device[key] == 0 {
+			t.Fatalf("partner did not receive the shared %v", key)
+		}
+	}
+
+	private := ledger.VisibilityPrivate
+	saved, err := l.Patch(ctx, "admin-1", tx.ID, ledger.TransactionPatch{Version: tx.Version, Visibility: &private})
+	must(t, err)
+	if saved.Visibility != private {
+		t.Fatalf("patched transaction %+v", saved)
+	}
+	f.exec(t, ctx, "UPDATE receipt_scans SET visibility='private',version=version+1 WHERE id=$1", scan)
+	f.exec(t, ctx, "UPDATE receipts SET visibility='private',version=version+1 WHERE id=$1", receipt)
+	page := f.list(t, ctx, "admin-2", cursor, syncer.MaxLimit)
+	deleted := map[syncer.Key]bool{}
+	for _, change := range page.Changes {
+		if change.Op == syncer.Delete && change.Data == nil {
+			deleted[change.Key] = true
+		}
+	}
+	for _, key := range switched {
+		if !deleted[key] {
+			t.Errorf("%v was not deleted for the partner: %+v", key, page.Changes)
+		}
+	}
+	cursor = page.NextCursor
+
+	// 처음부터 개인인 자료, 개인으로 바꾼 뒤의 수정, 공동 거래에 붙은 개인 영수증과 수집한 결제
+	secret := l.spend(t, ctx, "admin-1", "비밀 가게", 7777, at, private)
+	saved, err = l.Patch(ctx, "admin-1", tx.ID, ledger.TransactionPatch{Version: saved.Version, Note: ports.PatchField[string]{Set: true, Value: new(string)}})
+	must(t, err)
+	hiddenScan, hiddenReceipt := l.receipt(t, ctx, "admin-1", open.ID, private)
+	capture := kitID(t)
+	f.exec(t, ctx, "INSERT INTO ledger_captures (id,source,dedup_key,owner_sub,transaction_id) VALUES ($1,'notification','sync','admin-1',$2)", capture, open.ID)
+	account := kitID(t)
+	me := "admin-1"
+	_, err = l.CreateAccount(ctx, me, ledger.AccountInput{ID: account, Name: "비상금", Kind: ledger.AccountBank, Currency: "JPY", OwnerSub: &me, Visibility: &private})
+	must(t, err)
+	budget := kitID(t)
+	f.exec(t, ctx, "INSERT INTO budgets (id,kind,month,owner_sub,amount_minor,currency) VALUES ($1,'monthly','2030-01-01','admin-1',1000,'JPY')", budget)
+	f.exec(t, ctx, "UPDATE ledger_transactions SET version=version+1 WHERE id=$1", open.ID)
+
+	mine := map[syncer.Key]any{}
+	for _, change := range f.list(t, ctx, "admin-1", cursor, syncer.MaxLimit).Changes {
+		mine[change.Key] = change.Data
+	}
+	hidden := []syncer.Key{{Entity: syncer.Transaction, ID: secret.ID.String()}, {Entity: syncer.Transaction, ID: saved.ID.String()},
+		{Entity: syncer.ReceiptScan, ID: hiddenScan.String()}, {Entity: syncer.Receipt, ID: hiddenReceipt.String()},
+		{Entity: syncer.Account, ID: account.String()}, {Entity: syncer.Budget, ID: budget.String()}}
+	for _, key := range hidden {
+		if mine[key] == nil {
+			t.Errorf("the owner did not receive %v", key)
+		}
+	}
+	openKey := syncer.Key{Entity: syncer.Transaction, ID: open.ID.String()}
+	if v, ok := mine[openKey].(ledger.Transaction); !ok || !slices.Equal(v.ReceiptIDs, []domain.ID{hiddenReceipt}) || !slices.Equal(v.CaptureIDs, []domain.ID{capture}) {
+		t.Errorf("owner's transaction %+v", v)
+	}
+
+	for name, start := range map[string]string{"initial": "", "changes": cursor} {
+		seen := false
+		for at, more := start, true; more; {
+			page := f.list(t, ctx, "admin-2", at, 7)
+			for _, change := range page.Changes {
+				body, err := json.Marshal(change.Data)
+				must(t, err)
+				if slices.Contains(hidden, change.Key) || slices.Contains(switched, change.Key) {
+					t.Errorf("%s: partner received %v %s", name, change.Key, change.Op)
+				}
+				for _, private := range []string{"비밀 가게", "비상금", tx.ID.String(), secret.ID.String(), scan.String(), receipt.String(),
+					hiddenScan.String(), hiddenReceipt.String(), capture.String(), account.String(), budget.String()} {
+					if strings.Contains(string(body), private) {
+						t.Errorf("%s: %v contains private data %s", name, change.Key, private)
+					}
+				}
+				if v, ok := change.Data.(ledger.Transaction); ok && change.Key == openKey {
+					seen = len(v.ReceiptIDs) == 0 && len(v.CaptureIDs) == 0
+				}
+			}
+			at, more = page.NextCursor, page.HasMore
+		}
+		if !seen {
+			t.Errorf("%s: the shared transaction is missing or lists private attachments", name)
+		}
 	}
 }
 

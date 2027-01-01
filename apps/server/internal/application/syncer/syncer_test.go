@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
@@ -300,7 +301,7 @@ func TestChangesUseCurrentRow(t *testing.T) {
 	shared, hidden, removed := Key{Trip, id(1)}, Key{Notification, id(2)}, Key{PlanCard, id(3)}
 	store.save(shared, "")
 	store.save(shared, "")
-	store.save(Key{"budget", id(9)}, "") // 읽기 함수가 없는 종류
+	store.save(Key{"recurring_rule", id(9)}, "") // 읽기 함수가 없는 종류
 	store.save(removed, "")
 	store.remove(removed)
 	store.save(hidden, "")
@@ -334,8 +335,8 @@ func TestChangesUseCurrentRow(t *testing.T) {
 
 func TestCursorUsesRawRows(t *testing.T) {
 	store := newMemory()
-	store.save(Key{"budget", id(1)}, "")
-	store.save(Key{"account", id(2)}, "")
+	store.save(Key{"recurring_rule", id(1)}, "")
+	store.save(Key{"capture", id(2)}, "")
 	store.save(Key{Trip, id(1)}, "")
 	store.save(Key{Trip, id(1)}, "")
 	store.save(Key{Trip, id(3)}, "")
@@ -367,7 +368,7 @@ func TestInvalidRequests(t *testing.T) {
 		"unknown mode":     encode(`{"mode":"other","seq":1}`),
 		"negative":         encode(`{"mode":"seq","seq":-1}`),
 		"mixed":            encode(`{"mode":"seq","seq":1,"lastID":"a"}`),
-		"entity too large": encode(`{"mode":"init","seq":1,"entityIdx":8,"lastID":"` + id(1) + `"}`),
+		"entity too large": encode(`{"mode":"init","seq":1,"entityIdx":17,"lastID":"` + id(1) + `"}`),
 		"entity negative":  encode(`{"mode":"init","seq":1,"entityIdx":-1,"lastID":"` + id(1) + `"}`),
 		"no last id":       encode(`{"mode":"init","seq":1,"entityIdx":1}`),
 		"bad last id":      encode(`{"mode":"init","seq":1,"entityIdx":1,"lastID":"1' OR 1=1"}`),
@@ -417,6 +418,83 @@ func TestMediaAddresses(t *testing.T) {
 	page = list(t, &Service{Repository: store, Storage: signer}, "", "", 10)
 	if view, ok = page.Changes[2].Data.(ports.MediaView); !ok || len(page.Changes) != 3 || view.OriginalURL != nil || signer.calls != 1 {
 		t.Fatalf("media without storage %+v after %d calls", page.Changes, signer.calls)
+	}
+}
+
+func TestReceiptImages(t *testing.T) {
+	store := newMemory()
+	store.save(Key{Trip, id(1)}, "")
+	pages := []receipts.PageImage{{Page: 1, URL: "receipts/a"}, {Page: 2, URL: "receipts/b"}}
+	for n := range 3 {
+		store.save(Key{Receipt, id(n)}, "")
+		store.rows[n+1].data = receipts.Receipt{Images: pages}
+	}
+	images := func(change Change) []receipts.PageImage {
+		t.Helper()
+		receipt, ok := change.Data.(receipts.Receipt)
+		if !ok {
+			t.Fatalf("receipt %T", change.Data)
+		}
+		return receipt.Images
+	}
+	page := list(t, &Service{Repository: store, Storage: &fakeSigner{}}, "", "", 10)
+	for _, change := range page.Changes[1:] {
+		if got := images(change); len(got) != 2 || got[0].URL != "https://storage.example/receipts/a" || got[1].URL != "https://storage.example/receipts/b" {
+			t.Fatalf("images %+v", got)
+		}
+	}
+	if pages[0].URL != "receipts/a" {
+		t.Fatal("the stored row was changed")
+	}
+	// 주소를 만들지 못하면 R2 키 대신 빈 목록을 보내고 다른 변경은 그대로 보낸다.
+	failing := &fakeSigner{err: domain.ErrProviderUnavailable}
+	for name, service := range map[string]*Service{"no storage": {Repository: store}, "failing storage": {Repository: store, Storage: failing}} {
+		page := list(t, service, "", "", 10)
+		if len(page.Changes) != 4 {
+			t.Fatalf("%s: %d changes", name, len(page.Changes))
+		}
+		for _, change := range page.Changes[1:] {
+			if got := images(change); len(got) != 0 {
+				t.Errorf("%s: images %+v", name, got)
+			}
+		}
+	}
+	if failing.calls != 1 {
+		t.Errorf("failing storage was asked %d times", failing.calls)
+	}
+}
+
+// 처음 받기의 커서가 번호를 담으므로 기존 종류의 순서가 바뀌면 안 된다.
+func TestEntityOrder(t *testing.T) {
+	want := []Entity{"trip", "trip_day", "plan_card", "checklist", "checklist_template", "media", "user_settings", "notification",
+		"household_settings", "account", "category", "merchant", "category_rule", "budget", "transaction", "receipt_scan", "receipt"}
+	if !slices.Equal(Entities(), want) {
+		t.Fatalf("entities %v, want %v", Entities(), want)
+	}
+}
+
+// 가구 설정이 쪽의 마지막이어도 다음 쪽은 계정의 처음부터 이어진다.
+func TestInitialContinuesAfterHouseholdSettings(t *testing.T) {
+	store := newMemory()
+	store.save(Key{Notification, id(1)}, me)
+	store.save(Key{HouseholdSettings, "1"}, "")
+	store.save(Key{Account, id(1)}, "")
+	store.save(Key{Account, id(2)}, partner)
+	store.save(Key{Category, id(1)}, "")
+	service := &Service{Repository: store}
+	for limit := 1; limit <= 4; limit++ {
+		var got []Key
+		cursor := ""
+		for more := true; more; {
+			page := list(t, service, cursor, "", limit)
+			for _, change := range page.Changes {
+				got = append(got, change.Key)
+			}
+			cursor, more = page.NextCursor, page.HasMore
+		}
+		if want := []Key{{Notification, id(1)}, {HouseholdSettings, "1"}, {Account, id(1)}, {Category, id(1)}}; !slices.Equal(got, want) {
+			t.Errorf("limit %d: %v, want %v", limit, got, want)
+		}
 	}
 }
 

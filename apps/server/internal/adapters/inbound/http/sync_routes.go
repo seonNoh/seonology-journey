@@ -9,6 +9,8 @@ import (
 	"github.com/oapi-codegen/nullable"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/http/gen"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
@@ -91,6 +93,24 @@ func syncData(value any) (gen.JsonObject, error) {
 		model = settings
 	case syncer.Notice:
 		model = syncNoticeModel(value)
+	case ledger.HouseholdSettings:
+		model = householdSettingsModel(value)
+	case ledger.Account:
+		model = accountModel(value)
+	case ledger.Category:
+		model = ledgerCategoryModel(value)
+	case ledger.Merchant:
+		model = merchantModel(value)
+	case ledger.CategoryRule:
+		model = categoryRuleModel(value)
+	case ledger.Budget:
+		model = budgetModel(value)
+	case ledger.Transaction:
+		model = transactionModel(value)
+	case receipts.Scan:
+		model = receiptScanModel(value)
+	case receipts.Receipt:
+		model = receiptModel(value)
 	default:
 		return nil, fmt.Errorf("unsupported data %T", value)
 	}

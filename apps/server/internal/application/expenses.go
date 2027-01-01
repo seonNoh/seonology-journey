@@ -8,22 +8,48 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
 
-func (s *Service) ListExpenses(ctx context.Context, _ string, tripID domain.ID, query ports.PageRequest) (ports.ExpensePage, error) {
+// ExpenseLedger는 기존 /expenses를 새 가계부로 처리하는 저장소이다. nil이면 Expenses를 그대로 쓴다.
+// userSub가 볼 수 없는 거래는 목록과 합계에서 빠지고, 식별자로 찾으면 domain.ErrNotFound이다.
+type ExpenseLedger interface {
+	List(ctx context.Context, userSub string, tripID domain.ID, page ports.PageRequest) (ports.Page[domain.Expense], ports.ExpenseTotals, error)
+	Get(ctx context.Context, userSub string, id domain.ID) (domain.Expense, error)
+	// Create는 저장한 값을 반환한다. 금액의 소수는 반올림한다. timezone은 여행의 시간대이며 거래의 날짜를 정한다.
+	Create(ctx context.Context, userSub string, expense domain.Expense, timezone string) (domain.Expense, error)
+	// Update는 달라진 칸만 고친다. 기존 형식으로 나타낼 수 없는 거래의 금액이나 분류를 바꾸면 domain.ErrValidation이다.
+	Update(ctx context.Context, userSub string, id domain.ID, in ports.ExpensePatchInput) (domain.Expense, error)
+	Delete(ctx context.Context, userSub string, id domain.ID) error
+	// SyncTripBudgets는 여행의 두 예산 칸을 새 예산에 반영한다. 여행을 저장하는 트랜잭션에서 부른다.
+	SyncTripBudgets(ctx context.Context, tripID domain.ID, budgetJPY, budgetKRW *int64) error
+}
+
+func (s *Service) ListExpenses(ctx context.Context, sub string, tripID domain.ID, query ports.PageRequest) (ports.ExpensePage, error) {
 	var result ports.ExpensePage
 	if _, err := s.Trips.Get(ctx, tripID); err != nil {
 		return result, err
 	}
-	values, err := s.Expenses.List(ctx, tripID, query)
+	values, totals, err := s.listExpenses(ctx, sub, tripID, query)
 	if err != nil {
 		return result, err
 	}
+	result.Totals = totals
 	result.Items = make([]ports.Versioned[domain.Expense], 0, len(values.Items))
 	result.NextCursor = values.NextCursor
 	for _, value := range values.Items {
 		result.Items = append(result.Items, wrapVersion(value, value.Version))
 	}
-	result.Totals, err = s.Expenses.Totals(ctx, tripID)
-	return result, err
+	return result, nil
+}
+
+func (s *Service) listExpenses(ctx context.Context, sub string, tripID domain.ID, query ports.PageRequest) (ports.Page[domain.Expense], ports.ExpenseTotals, error) {
+	if s.ExpenseLedger != nil {
+		return s.ExpenseLedger.List(ctx, sub, tripID, query)
+	}
+	values, err := s.Expenses.List(ctx, tripID, query)
+	if err != nil {
+		return values, ports.ExpenseTotals{}, err
+	}
+	totals, err := s.Expenses.Totals(ctx, tripID)
+	return values, totals, err
 }
 
 func (s *Service) CreateExpense(ctx context.Context, sub string, tripID domain.ID, in ports.ExpenseCreateInput) (ports.Versioned[domain.Expense], error) {
@@ -34,16 +60,24 @@ func (s *Service) CreateExpense(ctx context.Context, sub string, tripID domain.I
 	value := domain.Expense{ID: id, TripID: tripID, DayID: in.DayID, CardID: in.CardID, ReceiptMediaID: in.ReceiptMediaID, Category: in.Category,
 		MerchantName: in.MerchantName, Amount: in.Amount, Currency: option(in.Currency, domain.CurrencyJPY),
 		PaymentMethod: option(in.PaymentMethod, "card"), SpentAt: option(in.SpentAt, now()), Notes: in.Notes, CreatedBy: sub, Version: 1}
-	if _, err := s.Trips.Get(ctx, tripID); err != nil {
+	trip, err := s.Trips.Get(ctx, tripID)
+	if err != nil {
 		return ports.Versioned[domain.Expense]{}, err
 	}
 	if err := s.validateExpense(ctx, value); err != nil {
 		return ports.Versioned[domain.Expense]{}, err
 	}
+	if s.ExpenseLedger != nil {
+		saved, err := s.ExpenseLedger.Create(ctx, sub, value, trip.Timezone)
+		return wrapVersion(saved, saved.Version), err
+	}
 	return wrapVersion(value, 1), s.Expenses.Create(ctx, value)
 }
 
-func (s *Service) PatchExpense(ctx context.Context, _ string, id domain.ID, in ports.ExpensePatchInput) (ports.Versioned[domain.Expense], error) {
+func (s *Service) PatchExpense(ctx context.Context, sub string, id domain.ID, in ports.ExpensePatchInput) (ports.Versioned[domain.Expense], error) {
+	if s.ExpenseLedger != nil {
+		return s.patchLedgerExpense(ctx, sub, id, in)
+	}
 	value, err := s.Expenses.Get(ctx, id)
 	if err != nil {
 		return ports.Versioned[domain.Expense]{}, err
@@ -71,21 +105,53 @@ func (s *Service) PatchExpense(ctx context.Context, _ string, id domain.ID, in p
 	return wrapVersion(value, value.Version), nil
 }
 
+// patchLedgerExpense는 보낸 칸만 확인한다. 새 가계부의 거래에는 가게 이름이 없거나 금액이 음수인 환불도 있다.
+func (s *Service) patchLedgerExpense(ctx context.Context, sub string, id domain.ID, in ports.ExpensePatchInput) (ports.Versioned[domain.Expense], error) {
+	var result ports.Versioned[domain.Expense]
+	current, err := s.ExpenseLedger.Get(ctx, sub, id)
+	if err != nil {
+		return result, err
+	}
+	if err := checkVersion(current.Version, in.Version); err != nil {
+		return result, err
+	}
+	if in.Currency != nil && !in.Currency.Valid() {
+		return result, domain.ErrValidation
+	}
+	for _, text := range []*string{in.Category, in.MerchantName, in.PaymentMethod} {
+		if text != nil && strings.TrimSpace(*text) == "" {
+			return result, domain.ErrValidation
+		}
+	}
+	if err := s.checkExpenseLinks(ctx, current.TripID, in.DayID.Value, in.CardID.Value, in.ReceiptMediaID.Value); err != nil {
+		return result, err
+	}
+	saved, err := s.ExpenseLedger.Update(ctx, sub, id, in)
+	return wrapVersion(saved, saved.Version), err
+}
+
 func (s *Service) validateExpense(ctx context.Context, value domain.Expense) error {
 	if !value.Currency.Valid() || value.Amount < 0 || strings.TrimSpace(value.Category) == "" ||
 		strings.TrimSpace(value.MerchantName) == "" || strings.TrimSpace(value.PaymentMethod) == "" {
 		return domain.ErrValidation
 	}
-	if err := s.checkDay(ctx, value.TripID, value.DayID); err != nil {
-		return err
-	}
-	if err := s.checkCard(ctx, value.TripID, value.CardID); err != nil {
-		return err
-	}
-	return s.checkMedia(ctx, value.TripID, value.ReceiptMediaID)
+	return s.checkExpenseLinks(ctx, value.TripID, value.DayID, value.CardID, value.ReceiptMediaID)
 }
 
-func (s *Service) DeleteExpense(ctx context.Context, _ string, id domain.ID) error {
+func (s *Service) checkExpenseLinks(ctx context.Context, tripID domain.ID, dayID, cardID, mediaID *domain.ID) error {
+	if err := s.checkDay(ctx, tripID, dayID); err != nil {
+		return err
+	}
+	if err := s.checkCard(ctx, tripID, cardID); err != nil {
+		return err
+	}
+	return s.checkMedia(ctx, tripID, mediaID)
+}
+
+func (s *Service) DeleteExpense(ctx context.Context, sub string, id domain.ID) error {
+	if s.ExpenseLedger != nil {
+		return s.ExpenseLedger.Delete(ctx, sub, id)
+	}
 	return s.Expenses.Delete(ctx, id)
 }
 

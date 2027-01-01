@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
@@ -544,7 +545,23 @@ func (s *Service) DeleteMedia(ctx context.Context, _ string, id domain.ID) error
 	})
 }
 
+// voucherTimeout은 1.15.1의 예약표 요청이 기다리는 시간이다.
+const voucherTimeout = 8 * time.Second
+
+// ParseTravelVoucher는 요청 안에서 예약표를 읽는다. 새 앱과 웹은 영수증 작업의 ParseBooking을 쓴다.
 func (s *Service) ParseTravelVoucher(ctx context.Context, sub string, tripID domain.ID, document ports.Document) (domain.VoucherDraft, error) {
+	return s.parseVoucher(ctx, sub, tripID, document, voucherTimeout)
+}
+
+var _ receipts.BookingParser = (*Service)(nil)
+
+// ParseBooking은 receipt.parse 작업이 예약표로 판정한 파일을 읽는다. 제한 시간은 작업이 ctx로 정한다.
+func (s *Service) ParseBooking(ctx context.Context, sub string, tripID domain.ID, file ports.Document) (domain.VoucherDraft, error) {
+	return s.parseVoucher(ctx, sub, tripID, file, 0)
+}
+
+// parseVoucher는 예약표를 읽고 원본을 여행의 사진으로 저장한다. limit가 0이면 ctx의 제한 시간만 쓴다.
+func (s *Service) parseVoucher(ctx context.Context, sub string, tripID domain.ID, document ports.Document, limit time.Duration) (domain.VoucherDraft, error) {
 	var result domain.VoucherDraft
 	if _, err := s.Trips.Get(ctx, tripID); err != nil {
 		return result, err
@@ -559,8 +576,11 @@ func (s *Service) ParseTravelVoucher(ctx context.Context, sub string, tripID dom
 	if err != nil || http.DetectContentType(data) != in.MIMEType {
 		return result, domain.ErrValidation
 	}
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	defer cancel()
+	if limit > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, limit)
+		defer cancel()
+	}
 	result, err = s.Parser.ParseTravelVoucher(ctx, ports.Document{MIMEType: document.MIMEType, Body: bytes.NewReader(data)})
 	if err := s.recordProvider("document_parser", err); err != nil {
 		return result, providerError(err)
@@ -568,13 +588,20 @@ func (s *Service) ParseTravelVoucher(ctx context.Context, sub string, tripID dom
 	if result.Details == nil || result.Details.Category() != result.Category || result.Details.Validate() != nil {
 		return result, domain.ErrProviderUnavailable
 	}
-	err = s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	result.MediaID, err = s.saveVoucher(ctx, sub, tripID, in, ext, data)
+	return result, err
+}
+
+// saveVoucher는 예약표 원본을 저장하고 사진 식별자를 반환한다. 같은 파일이 여행에 있으면 그 사진을 쓴다.
+func (s *Service) saveVoucher(ctx context.Context, sub string, tripID domain.ID, in ports.MediaUploadInput, ext string, data []byte) (domain.ID, error) {
+	var mediaID domain.ID
+	err := s.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		if err := s.TripLocker.LockTrip(ctx, tripID); err != nil {
 			return err
 		}
 		existing, err := s.Media.GetByTripSHA256(ctx, tripID, in.SHA256Hex)
 		if err == nil {
-			result.MediaID = existing.ID
+			mediaID = existing.ID
 			return nil
 		}
 		if !errors.Is(err, domain.ErrNotFound) {
@@ -590,10 +617,10 @@ func (s *Service) ParseTravelVoucher(ctx context.Context, sub string, tripID dom
 		}
 		media := domain.MediaItem{ID: id, TripID: &tripID, UploaderSub: sub, MediaType: domain.MediaVoucher, R2OriginalKey: key,
 			SHA256Hex: in.SHA256Hex, MIMEType: in.MIMEType, ByteSize: in.ByteSize, AIStatus: domain.AIDone, IsGroupPrimary: true, Version: 1, CreatedAt: now()}
-		result.MediaID = id
+		mediaID = id
 		return s.Media.Create(ctx, media)
 	})
-	return result, err
+	return mediaID, err
 }
 
 func (s *Service) storeThumbnails(ctx context.Context, source image.Image, orientation int, small, large string) error {

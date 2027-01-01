@@ -1,0 +1,423 @@
+{
+ "travel": [
+  {
+   "meters": 500,
+   "mode": "walk",
+   "minutes": 8.4375,
+   "score": 0.495
+  },
+  {
+   "meters": 1500,
+   "mode": "walk",
+   "minutes": 25.3125,
+   "score": 0.1213
+  },
+  {
+   "meters": 4000,
+   "mode": "city",
+   "minutes": 12.96,
+   "score": 0.5955
+  },
+  {
+   "meters": 20000,
+   "mode": "suburb",
+   "minutes": 32.4,
+   "score": 0.2736
+  }
+ ],
+ "weather": [
+  {
+   "kind": "outdoor",
+   "rain": 0.1,
+   "temp": 20,
+   "score": 0.9
+  },
+  {
+   "kind": "outdoor",
+   "rain": 0.1,
+   "temp": 5,
+   "score": 0.63
+  },
+  {
+   "kind": "outdoor",
+   "rain": 0.8,
+   "temp": 20,
+   "score": 0.2
+  },
+  {
+   "kind": "indoor",
+   "rain": 0.8,
+   "temp": 20,
+   "score": 0.94
+  },
+  {
+   "kind": "onsen",
+   "rain": 0.2,
+   "temp": -3,
+   "score": 1.0
+  },
+  {
+   "kind": "outdoor",
+   "rain": 0,
+   "temp": 29,
+   "score": 0.7
+  }
+ ],
+ "budget": [
+  {
+   "cost": 1500,
+   "left": 4000,
+   "score": 1.0
+  },
+  {
+   "cost": 5000,
+   "left": 4000,
+   "score": 0.75
+  },
+  {
+   "cost": 9000,
+   "left": 4000,
+   "score": 0.0
+  },
+  {
+   "cost": null,
+   "left": 4000,
+   "score": 0.6
+  },
+  {
+   "cost": 1000,
+   "left": 0,
+   "score": 0.0
+  }
+ ],
+ "taste": [
+  {
+   "stars": [
+    [
+     5,
+     5,
+     4
+    ],
+    [
+     4,
+     4
+    ]
+   ],
+   "score": 0.6917
+  },
+  {
+   "stars": [
+    [],
+    []
+   ],
+   "score": 0.625
+  },
+  {
+   "stars": [
+    [
+     5,
+     5,
+     5,
+     5
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   "score": 0.5938
+  }
+ ],
+ "novelty": [
+  {
+   "in": {
+    "wished": true
+   },
+   "score": 1.0
+  },
+  {
+   "in": {},
+   "score": 0.6
+  },
+  {
+   "in": {
+    "stars": 4.5,
+    "days": 30,
+    "category": "restaurant"
+   },
+   "score": 0.4379
+  },
+  {
+   "in": {
+    "stars": 4.5,
+    "days": 400,
+    "category": "restaurant"
+   },
+   "score": 0.8999
+  },
+  {
+   "in": {
+    "stars": 5,
+    "days": 10,
+    "category": "cafe"
+   },
+   "score": 0.3789
+  },
+  {
+   "in": {
+    "stars": 5,
+    "days": 400,
+    "category": "museum",
+    "again": [
+     1,
+     -1
+    ]
+   },
+   "score": null
+  }
+ ],
+ "nearby": {
+  "in": {
+   "t": 0.495,
+   "o": 1,
+   "w": 0.73,
+   "b": 1,
+   "l": 0.7,
+   "n": 0.6
+  },
+  "score": 0.7133
+ },
+ "weekend_travel": [
+  {
+   "minutes": 75,
+   "nights": 0,
+   "score": 1
+  },
+  {
+   "minutes": 120,
+   "nights": 0,
+   "score": 0.6667
+  },
+  {
+   "minutes": 200,
+   "nights": 0,
+   "score": 0
+  },
+  {
+   "minutes": 240,
+   "nights": 1,
+   "score": 0.6667
+  }
+ ],
+ "places": [
+  {
+   "scores": [
+    0.9,
+    0.8,
+    0.7
+   ],
+   "sum": 1.988
+  },
+  {
+   "scores": [
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6
+   ],
+   "sum": 2.4967
+  }
+ ],
+ "visited": [
+  {
+   "days": null,
+   "score": 1.0
+  },
+  {
+   "days": 30,
+   "score": 0.1535
+  },
+  {
+   "days": 365,
+   "score": 0.8684
+  }
+ ],
+ "weekend": [
+  {
+   "in": {
+    "t": 1,
+    "w": 0.8,
+    "p": 0.9,
+    "v": 1,
+    "e": 0.5,
+    "snow_cm": 0
+   },
+   "score": 0.875
+  },
+  {
+   "in": {
+    "t": 1,
+    "w": 0.8,
+    "p": 0.9,
+    "v": 1,
+    "e": 0.5,
+    "snow_cm": 18
+   },
+   "score": 0.525
+  },
+  {
+   "in": {
+    "t": 1,
+    "w": 0.8,
+    "p": 0.9,
+    "v": 1,
+    "e": 0.5,
+    "snow_cm": 32
+   },
+   "score": null
+  }
+ ],
+ "mmr": {
+  "items": [
+   [
+    "a",
+    0.9,
+    "cafe",
+    1
+   ],
+   [
+    "b",
+    0.88,
+    "cafe",
+    1
+   ],
+   [
+    "c",
+    0.7,
+    "onsen",
+    2
+   ],
+   [
+    "d",
+    0.65,
+    "park",
+    3
+   ],
+   [
+    "e",
+    0.6,
+    "cafe",
+    4
+   ]
+  ],
+  "k": 3,
+  "picked": [
+   "a",
+   "c",
+   "d"
+  ]
+ },
+ "drive_fallback": [
+  {
+   "meters": 30000,
+   "minutes": 35.375
+  },
+  {
+   "meters": 100000,
+   "minutes": 106.25
+  }
+ ],
+ "clusters": {
+  "photos": [
+   [
+    "2026-10-10T10:02:00+09:00",
+    43.197,
+    140.994
+   ],
+   [
+    "2026-10-10T10:20:00+09:00",
+    43.1975,
+    140.9948
+   ],
+   [
+    "2026-10-10T10:41:00+09:00",
+    43.1972,
+    140.9943
+   ],
+   [
+    "2026-10-10T11:05:00+09:00",
+    43.12,
+    141.15
+   ],
+   [
+    "2026-10-10T11:30:00+09:00",
+    43.055,
+    141.34
+   ],
+   [
+    "2026-10-10T11:48:00+09:00",
+    43.0551,
+    141.3402
+   ],
+   [
+    "2026-10-10T18:30:00+09:00",
+    43.0552,
+    141.3401
+   ]
+  ],
+  "visits": [
+   {
+    "start": "2026-10-10T10:02:00+09:00",
+    "end": "2026-10-10T10:41:00+09:00",
+    "count": 3,
+    "lat": 43.19723,
+    "lng": 140.99437,
+    "confidence": 0.8
+   },
+   {
+    "start": "2026-10-10T11:30:00+09:00",
+    "end": "2026-10-10T11:48:00+09:00",
+    "count": 2,
+    "lat": 43.05505,
+    "lng": 141.3401,
+    "confidence": 0.6
+   },
+   {
+    "start": "2026-10-10T18:30:00+09:00",
+    "end": "2026-10-10T18:30:00+09:00",
+    "count": 1,
+    "lat": 43.0552,
+    "lng": 141.3401,
+    "confidence": 0.4
+   }
+  ]
+ },
+ "photo_visit": [
+  {
+   "count": 5,
+   "minutes": 40,
+   "confidence": 0.8
+  },
+  {
+   "count": 3,
+   "minutes": 4,
+   "confidence": 0.6
+  },
+  {
+   "count": 2,
+   "minutes": 0,
+   "confidence": 0.6
+  },
+  {
+   "count": 1,
+   "minutes": 0,
+   "confidence": 0.4
+  }
+ ]
+}

@@ -31,8 +31,20 @@ func TestReadersFilterRows(t *testing.T) {
 		app.Media:             {"r.deleted_at IS NULL", "t.deleted_at IS NULL", "LEFT JOIN trips"},
 		app.UserSettings:      {kit.VisibleClause("r", 2)},
 		app.Notification:      {kit.VisibleClause("r", 2)},
+		app.HouseholdSettings: nil,
+		app.Account:           {kit.VisibleClause("r", 2)},
+		app.Category:          nil,
+		app.Merchant:          nil,
+		app.CategoryRule:      nil,
+		app.Budget:            {kit.VisibleClause("r", 2), "t.deleted_at IS NULL", "LEFT JOIN trips"},
+		app.Transaction:       {kit.VisibleClause("r", 2), "r.deleted_at IS NULL"},
+		app.ReceiptScan:       {kit.VisibleClause("r", 2), "r.deleted_at IS NULL"},
+		app.Receipt:           {kit.VisibleClause("r", 2), "r.deleted_at IS NULL"},
 	}
 	for entity, source := range maps.All(sources) {
+		if _, ok := conditions[entity]; !ok {
+			t.Errorf("%s: no expected conditions", entity)
+		}
 		first, firstArgs := source.keys("sub-seon", "", 10)
 		next, nextArgs := source.keys("sub-seon", "last", 10)
 		items, itemArgs := source.items("sub-seon", []string{"a"})

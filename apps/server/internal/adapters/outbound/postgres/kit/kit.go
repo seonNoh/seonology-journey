@@ -51,6 +51,13 @@ func VisibleClause(alias string, param int) string {
 	return "(" + column + " IS NULL OR " + column + " = $" + strconv.Itoa(param) + ")"
 }
 
+// OpenPageClause는 상대의 개인 영수증이 함께 찍힌 쪽을 빼는 조건이다. 영수증의 사진을 읽는 모든 조회에 넣는다.
+// file은 receipt_files의 별칭이고 param은 내 식별자를 넘기는 자리 번호이다.
+func OpenPageClause(file string, param int) string {
+	return "NOT EXISTS (SELECT 1 FROM receipts hidden WHERE hidden.scan_id = " + file + ".scan_id AND hidden.deleted_at IS NULL AND " +
+		file + ".page = ANY(hidden.pages) AND NOT " + VisibleClause("hidden", param) + ")"
+}
+
 // DatabaseError는 PostgreSQL 오류를 도메인 오류로 바꾼다.
 func DatabaseError(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {

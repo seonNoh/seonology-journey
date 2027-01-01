@@ -51,8 +51,26 @@ func TestRates(t *testing.T) {
 		}
 	}
 	query := seen.URL.Query()
-	if seen.URL.Path != "/v2/rates" || query.Get("base") != "JPY" || query.Get("quotes") != "KRW,USD" || query.Get("providers") != "ecb" || query.Get("from") != "2026-12-20" {
+	if seen.URL.Path != "/v2/rates" || query.Get("base") != "JPY" || query.Get("quotes") != "AUD,EUR,GBP,HKD,KRW,SGD,THB,USD" || query.Get("providers") != "ecb" || query.Get("from") != "2026-12-20" {
 		t.Fatalf("request = %s", seen.URL)
+	}
+}
+
+// 2026-12-24의 실제 응답이다. 가계부의 통화 가운데 유럽중앙은행이 고시하는 8개가 모두 있다.
+func TestRatesOfAllQuotes(t *testing.T) {
+	client, _ := serve(t, http.StatusOK, `[{"date":"2026-12-24","base":"JPY","quote":"AUD","rate":0.0094752},
+		{"date":"2026-12-24","base":"JPY","quote":"EUR","rate":0.0057733},{"date":"2026-12-24","base":"JPY","quote":"GBP","rate":0.0048333},
+		{"date":"2026-12-24","base":"JPY","quote":"HKD","rate":0.048395},{"date":"2026-12-24","base":"JPY","quote":"KRW","rate":8.2416},
+		{"date":"2026-12-24","base":"JPY","quote":"SGD","rate":0.0080215},{"date":"2026-12-24","base":"JPY","quote":"THB","rate":0.20938},
+		{"date":"2026-12-24","base":"JPY","quote":"USD","rate":6.1746e-3}]`)
+	rates, err := client.Rates(t.Context(), time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC))
+	if err != nil || len(rates) != len(quotes) {
+		t.Fatalf("rates = %+v, %v", rates, err)
+	}
+	for i, quote := range quotes {
+		if rates[i].Quote != quote {
+			t.Errorf("rate %d = %s, want %s", i, rates[i].Quote, quote)
+		}
 	}
 }
 
@@ -71,6 +89,8 @@ func TestRatesFailures(t *testing.T) {
 		{"빈 목록", http.StatusOK, "[]", domain.ErrProviderUnavailable},
 		{"날짜 오류", http.StatusOK, `[{"date":"12/29","base":"JPY","quote":"KRW","rate":8.1}]`, domain.ErrProviderUnavailable},
 		{"0인 환율", http.StatusOK, `[{"date":"2026-12-29","base":"JPY","quote":"KRW","rate":0}]`, domain.ErrProviderUnavailable},
+		{"지수가 큰 환율", http.StatusOK, `[{"date":"2026-12-29","base":"JPY","quote":"KRW","rate":1e999999999}]`, domain.ErrProviderUnavailable},
+		{"고시하지 않는 통화", http.StatusOK, `[{"date":"2026-12-29","base":"JPY","quote":"TWD","rate":0.2}]`, domain.ErrProviderUnavailable},
 		{"환율 없음", http.StatusOK, `[{"date":"2026-12-29","base":"JPY","quote":"KRW"}]`, domain.ErrProviderUnavailable},
 		{"다른 기준 통화", http.StatusOK, `[{"date":"2026-12-29","base":"EUR","quote":"KRW","rate":1500}]`, domain.ErrProviderUnavailable},
 		{"일부만 잘못됨", http.StatusOK, `[{"date":"2026-12-29","base":"JPY","quote":"KRW","rate":8.1},{"date":"2026-12-29","base":"JPY","quote":"USD","rate":-1}]`, domain.ErrProviderUnavailable},

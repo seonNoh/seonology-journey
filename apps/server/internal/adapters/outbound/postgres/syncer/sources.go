@@ -6,6 +6,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	pgledger "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/ledger"
+	pgreceipts "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/receipts"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	app "git.seonology.com/seonology/seonology-journey/apps/server/internal/application/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 )
@@ -61,6 +65,27 @@ var sources = map[app.Entity]source{
 		from: "notifications r", alive: "true", key: "r.id", keyType: "uuid", scoped: true,
 		columns: prefixed("id,kind,params,link,created_at,read_at,version"),
 		scan:    scanNotice,
+	},
+	app.HouseholdSettings: ledgerSource(pgledger.SettingsSync, func(v ledger.HouseholdSettings) (string, int) { return householdID, v.Version }),
+	app.Account:           ledgerSource(pgledger.AccountSync, func(v ledger.Account) (string, int) { return v.ID.String(), v.Version }),
+	app.Category:          ledgerSource(pgledger.CategorySync, func(v ledger.Category) (string, int) { return v.ID.String(), v.Version }),
+	app.Merchant:          ledgerSource(pgledger.MerchantSync, func(v ledger.Merchant) (string, int) { return v.ID.String(), v.Version }),
+	app.CategoryRule:      ledgerSource(pgledger.RuleSync, func(v ledger.CategoryRule) (string, int) { return v.ID.String(), v.Version }),
+	app.Budget: {
+		from: "budgets" + maybeInTrip, alive: tripAlive, key: "r.id", keyType: "uuid", scoped: true,
+		columns: budgetColumns,
+		scan:    scanBudget,
+	},
+	app.Transaction: ledgerSource(pgledger.TransactionSync, func(v ledger.Transaction) (string, int) { return v.ID.String(), v.Version }),
+	app.ReceiptScan: {
+		from: "receipt_scans r", alive: rowAlive, key: "r.id", keyType: "uuid", scoped: true,
+		columns: pgreceipts.ScanColumns,
+		scan:    scanWith(pgreceipts.ScanScan, func(v receipts.Scan) (string, int) { return v.ID.String(), v.Version }),
+	},
+	app.Receipt: {
+		from: "receipts r", alive: rowAlive, key: "r.id", keyType: "uuid", scoped: true,
+		columns: pgreceipts.ReceiptColumns,
+		scan:    scanWith(pgreceipts.ScanReceipt, func(v receipts.Receipt) (string, int) { return v.ID.String(), v.Version }),
 	},
 }
 

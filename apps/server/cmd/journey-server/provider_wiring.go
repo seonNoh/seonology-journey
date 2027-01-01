@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -20,6 +22,7 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/r2"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/transit"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
@@ -144,6 +147,63 @@ func configureAI(cfg config, cache provider.Cache, providers *application.Provid
 	}, cache); err == nil {
 		providers.Curation = adapter
 	}
+}
+
+// newReceiptRecognizer는 LiteLLM 설정이 없으면 항상 실패하는 인식기를 반환한다. 작업은 다시 시도하다가 스캔을 인식 실패로 남긴다.
+func newReceiptRecognizer(env providerEnvironment) receipts.Recognizer {
+	adapter, err := ai.NewReceiptAdapter(ai.ReceiptConfig{HTTP: env.http("LITELLM"), APIKey: env("LITELLM_API_KEY"),
+		PrimaryModel: env.fallback("LITELLM_MODEL_RECEIPT", env("LITELLM_MODEL")), FallbackModel: env("LITELLM_MODEL_RECEIPT_FALLBACK"),
+		Prompt: receipts.Prompt, Schema: receipts.Schema})
+	if err != nil {
+		return unavailableRecognizer{}
+	}
+	return receiptRecognizer{adapter}
+}
+
+type unavailableRecognizer struct{}
+
+func (unavailableRecognizer) Recognize(context.Context, receipts.RecognizeInput) (receipts.Recognition, error) {
+	return receipts.Recognition{}, domain.ErrProviderUnavailable
+}
+
+func (unavailableRecognizer) ReceiptHasPDF([]receipts.Page) bool { return false }
+func (unavailableRecognizer) ShouldFallback(error, bool) bool    { return false }
+
+// receiptRecognizer는 모델 어댑터를 receipt.parse 작업에 연결한다.
+type receiptRecognizer struct{ adapter *ai.ReceiptAdapter }
+
+// Recognize는 오류가 있어도 사용량을 함께 반환한다. 잘리거나 거절된 답에도 비용이 든다.
+func (r receiptRecognizer) Recognize(ctx context.Context, in receipts.RecognizeInput) (receipts.Recognition, error) {
+	out, err := r.adapter.Recognize(ctx, ai.ReceiptRequest{Model: ai.ReceiptModel(in.Model), Effort: in.Effort, Pages: receiptPages(in.Pages),
+		Captured: in.Captured, Country: in.Country, Feedback: in.Feedback})
+	return receipts.Recognition{Raw: out.Raw, Usage: receipts.Usage(out.Usage)}, receiptError(err)
+}
+
+func (receiptRecognizer) ReceiptHasPDF(pages []receipts.Page) bool {
+	return ai.ReceiptHasPDF(receiptPages(pages))
+}
+
+func (receiptRecognizer) ShouldFallback(err error, hasPDF bool) bool {
+	return ai.ShouldFallback(err, hasPDF)
+}
+
+func receiptPages(pages []receipts.Page) []ai.ReceiptPage {
+	out := make([]ai.ReceiptPage, len(pages))
+	for i, page := range pages {
+		out[i] = ai.ReceiptPage(page)
+	}
+	return out
+}
+
+func receiptError(err error) error {
+	for _, known := range []struct{ from, to error }{
+		{ai.ErrReceiptTruncated, receipts.ErrTruncated}, {ai.ErrReceiptRefused, receipts.ErrRefused}, {ai.ErrReceiptFormat, receipts.ErrFormat},
+	} {
+		if errors.Is(err, known.from) {
+			return fmt.Errorf("%w: %w", known.to, err)
+		}
+	}
+	return err
 }
 
 type signedImageSource struct{ storage ports.StoragePort }

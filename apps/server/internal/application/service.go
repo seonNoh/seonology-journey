@@ -54,6 +54,7 @@ type Repositories struct {
 	Cards               ports.CardRepository
 	Media               ports.MediaRepository
 	Expenses            ports.ExpenseRepository
+	ExpenseLedger       ExpenseLedger
 	Checklists          ports.ChecklistRepository
 	CalendarConnections ports.CalendarConnectionRepository
 	CalendarMappings    ports.CalendarMappingRepository

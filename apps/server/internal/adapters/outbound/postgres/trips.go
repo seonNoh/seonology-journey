@@ -66,6 +66,7 @@ func (r Trips) bumpChildren(ctx context.Context, id domain.ID) error {
 		"UPDATE trip_days SET updated_at=now(), version=version+1 WHERE trip_id=$1",
 		"UPDATE checklists SET updated_at=now(), version=version+1 WHERE trip_id=$1 AND deleted_at IS NULL",
 		"UPDATE media_items SET updated_at=now(), version=version+1 WHERE trip_id=$1 AND deleted_at IS NULL",
+		"UPDATE budgets SET updated_at=now(), version=version+1 WHERE trip_id=$1",
 	} {
 		if err := execute(ctx, r.db(ctx), sql, id); err != nil {
 			return err
