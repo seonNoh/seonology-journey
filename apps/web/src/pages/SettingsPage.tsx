@@ -13,6 +13,7 @@ import { Icon } from '@/components/Icon'
 import { ListRow } from '@/components/ListRow'
 import { useToast } from '@/components/Toast'
 import { Button, EmptyState, Field, Pill, Select, Toggle } from '@/components/ui'
+import { PrivateZonesSection } from '@/features/places/PrivateZonesSection'
 import { CalendarSection } from '@/features/settings/CalendarSection'
 import { FailedJobsSection } from '@/features/settings/FailedJobsSection'
 import { PushSection } from '@/features/settings/PushSection'
@@ -131,6 +132,8 @@ export function SettingsPage() {
       </Section>
 
       <HideAmounts />
+
+      <PrivateZonesSection />
 
       <PushSection />
 

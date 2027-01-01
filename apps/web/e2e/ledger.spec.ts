@@ -79,7 +79,8 @@ test('지출 입력: 금액만 넣고 저장하면 합계에 반영되고, 상�
   await page.getByTestId('detail-delete').click()
   await expect(page).toHaveURL(/\/ledger$/)
   await expect.poll(() => digits(page, 'ledger-spent')).toBe(before)
-  await toast(page, '1건을 삭제했습니다.').getByTestId('toast-action').click()
+  // 알림은 5초 뒤에 사라진다. click()은 등장 동작이 끝나기를 기다려 부하가 크면 5초를 넘기므로, 이 파일의 알림에는 이벤트를 바로 보낸다
+  await toast(page, '1건을 삭제했습니다.').getByTestId('toast-action').dispatchEvent('click')
   await expect(toast(page, '되돌렸습니다.')).toBeVisible()
   await expect.poll(() => digits(page, 'ledger-spent')).toBe(before + 2000n)
   await expectContractClean(request)
@@ -100,7 +101,7 @@ test('환율이 없는 통화는 엔 금액을 함께 받고, 이체와 환불�
   await expect(page.getByTestId('new-problem')).toContainText('엔 환산액')
   await page.getByTestId('new-yen').fill('580')
   await page.getByTestId('new-save').click()
-  await toast(page, '저장했습니다.').getByTestId('toast-action').click()
+  await toast(page, '저장했습니다.').getByTestId('toast-action').dispatchEvent('click')
   await expect(page.getByTestId('detail-total')).toHaveText('120.50 TWD')
   await expect(page.getByTestId('detail-yen')).toHaveText('580엔')
 
@@ -109,7 +110,7 @@ test('환율이 없는 통화는 엔 금액을 함께 받고, 이체와 환불�
   await page.getByTestId('new-amount').fill('20.50')
   await page.getByTestId('new-yen').fill('100')
   await page.getByTestId('new-save').click()
-  await toast(page, '저장했습니다.').last().getByTestId('toast-action').click()
+  await toast(page, '저장했습니다.').last().getByTestId('toast-action').dispatchEvent('click')
   await expect(page.getByTestId('detail-total')).toHaveText('+20.50 TWD')
   await expect(page.getByTestId('value-refund')).toContainText('야시장')
 
@@ -119,7 +120,7 @@ test('환율이 없는 통화는 엔 금액을 함께 받고, 이체와 환불�
   await page.getByTestId('new-amount').fill('1000')
   await page.getByTestId('new-received').fill('9200')
   await page.getByTestId('new-save').click()
-  await toast(page, '저장했습니다.').last().getByTestId('toast-action').click()
+  await toast(page, '저장했습니다.').last().getByTestId('toast-action').dispatchEvent('click')
   await expect(page.getByTestId('value-account')).toContainText('9,200원')
   await expectContractClean(request)
 })
@@ -172,7 +173,7 @@ test('거래 목록: 기간 전환과 조건, 여러 건의 분류와 여행을 
   await page.getByTestId('select-toggle').click()
   await rows.nth(0).getByRole('checkbox').check()
   await page.getByTestId('batch-delete').click()
-  await toast(page, '1건을 삭제했습니다.').getByTestId('toast-action').click()
+  await toast(page, '1건을 삭제했습니다.').getByTestId('toast-action').dispatchEvent('click')
   await expect(toast(page, '되돌렸습니다.')).toBeVisible()
   await expectContractClean(request)
 })
@@ -235,7 +236,9 @@ test('예산: 지난달 복사와 되돌리기, 3개월 중앙값, 이월 방식
   await page.getByTestId('budget-copy').click()
   await expect(toast(page, '지난달 예산을 복사했습니다.')).toBeVisible()
   await expect(rows).toHaveCount(count)
-  await toast(page, '지난달 예산을 복사했습니다.').getByTestId('toast-action').click()
+  await toast(page, '지난달 예산을 복사했습니다.')
+    .getByTestId('toast-action')
+    .dispatchEvent('click')
   await expect(rows).toHaveCount(0)
 
   // 이미 예산이 있으면 먼저 묻는다

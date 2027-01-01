@@ -265,6 +265,10 @@ test('WebSocket: 4401로 닫히면 토큰을 갱신하고 기다리지 않고 �
   await login(page)
   const id = await ongoingTripId(request)
   await page.goto(`/trips/${id}`)
+  // 화면을 처음 그리는 동안은 브라우저가 멈춰 재연결이 늦어진다. 다 그린 뒤에 끊어 재연결에 걸린 시간만 잰다
+  await expect(page.getByTestId('card-tile').first()).toBeVisible()
+  await expect(page.getByTestId('map').or(page.getByTestId('trip-nav-guide')).first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
   await expect.poll(async () => (await mockStats(request)).ws.log.length).toBe(1)
   const first = await mockStats(request)
 

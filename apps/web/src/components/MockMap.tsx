@@ -1,5 +1,5 @@
 import { COLOR_PRIMARY } from '@/lib/cardMeta'
-import { markerStyle, type MapProps } from './mapTypes'
+import { markerStyle, markerText, NO_LINES, type MapProps } from './mapTypes'
 
 /**
  * 시험용 지도(`VITE_MAP_PROVIDER=mock`). 키 없이 e2e를 돌리기 위해 마커와 경로를 평면 좌표로만 그린다.
@@ -7,8 +7,9 @@ import { markerStyle, type MapProps } from './mapTypes'
  */
 export default function MockMap({
   markers,
-  lines = [],
+  lines = NO_LINES,
   selectedId,
+  hoverId,
   focusId,
   onMarkerClick,
   className = '',
@@ -34,6 +35,7 @@ export default function MockMap({
       data-marker-count={markers.length}
       data-line-count={lines.length}
       data-focus-id={focusId}
+      data-hover-id={hoverId ?? undefined}
       className={`relative overflow-hidden bg-bg-weak ${className}`}
     >
       <svg
@@ -62,7 +64,7 @@ export default function MockMap({
           onClick={() => onMarkerClick?.(m.id)}
           className="absolute -translate-x-1/2 -translate-y-1/2"
           style={{
-            ...markerStyle(m, m.id === selectedId, COLOR_PRIMARY),
+            ...markerStyle(m, m.id === selectedId, COLOR_PRIMARY, m.id === hoverId),
             position: 'absolute',
             // 옮길 화면이 없으므로 고른 마커를 키워 보인다
             ...(m.id === focusId ? { scale: '1.5', zIndex: 1 } : {}),
@@ -70,7 +72,7 @@ export default function MockMap({
             top: `${sy(m.lat)}%`,
           }}
         >
-          {m.count ? String(m.count) : null}
+          {markerText(m)}
         </button>
       ))}
     </div>

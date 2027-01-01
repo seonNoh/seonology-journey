@@ -170,6 +170,9 @@ test('자판만으로 확인함을 끝까지 처리하고 되돌린다', async (
     Number(/남은 (\d+)건/.exec(await page.getByTestId('review-count').innerText())![1])
   const start = await count()
 
+  // 일정 위치는 제외할 수 없으므로 다음 카드에서 시작한다
+  for (let i = 0; i < start && (await card.getAttribute('data-kind')) === 'card_place'; i++)
+    await page.keyboard.press('j')
   // 되돌리기: 카드와 건수가 돌아온다
   const first = await card.getAttribute('aria-label')
   await page.keyboard.press('x')
@@ -184,6 +187,15 @@ test('자판만으로 확인함을 끝까지 처리하고 되돌린다', async (
       const before = await count()
       const kind = await card.getAttribute('data-kind')
       if (kind === 'receipt') await expect(card).toContainText('품목')
+      // 일정 위치는 제외할 수 없어 장소를 정한다
+      if (kind === 'card_place') {
+        await page.getByTestId('place-query').fill('라멘')
+        await page.getByTestId('place-run').click()
+        await page.getByTestId('place-result').first().click()
+        // 그사이에 미확정 거래가 다시 나올 수 있어 합계가 아니라 이 종류의 건수를 본다
+        await expect(page.getByTestId('review-filter-card_place')).toContainText('0')
+        continue
+      }
       // 실패한 영수증과 예약은 확정할 수 없다
       await page.keyboard.press(
         kind === 'receipt' ? (i % 2 ? 's' : 'Enter') : kind === 'transaction' ? 'c' : 'x',

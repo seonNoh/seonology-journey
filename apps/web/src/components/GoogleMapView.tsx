@@ -8,6 +8,8 @@ import {
   DEFAULT_MAP_CENTER,
   DEFAULT_MAP_ZOOM,
   markerStyle,
+  markerText,
+  NO_LINES,
   type MapLine,
   type MapMarker,
   type MapProps,
@@ -18,9 +20,12 @@ function Overlay({
   markers,
   lines,
   selectedId,
+  hoverId,
   focusId,
   onMarkerClick,
-}: Pick<MapProps, 'markers' | 'selectedId' | 'focusId' | 'onMarkerClick'> & { lines: MapLine[] }) {
+}: Pick<MapProps, 'markers' | 'selectedId' | 'hoverId' | 'focusId' | 'onMarkerClick'> & {
+  lines: MapLine[]
+}) {
   const map = useMap()
   const focus = focusId ? markers.find((m) => m.id === focusId) : undefined
   const focused = useRef(false)
@@ -74,15 +79,17 @@ function Overlay({
           key={m.id}
           position={{ lat: m.lat, lng: m.lng }}
           title={m.label}
+          // 가리키거나 고른 핀이 겹친 핀에 가리지 않게 한다
+          zIndex={m.id === hoverId ? 2 : m.id === selectedId ? 1 : null}
           onClick={() => onMarkerClick?.(m.id)}
         >
           <button
             type="button"
             aria-label={m.label ?? m.id}
             data-testid="map-marker"
-            style={markerStyle(m, m.id === selectedId, COLOR_PRIMARY)}
+            style={markerStyle(m, m.id === selectedId, COLOR_PRIMARY, m.id === hoverId)}
           >
-            {m.count ? String(m.count) : null}
+            {markerText(m)}
           </button>
         </AdvancedMarker>
       ))}
@@ -92,8 +99,9 @@ function Overlay({
 
 export default function GoogleMapView({
   markers,
-  lines = [],
+  lines = NO_LINES,
   selectedId,
+  hoverId,
   focusId,
   onMarkerClick,
   className = '',
@@ -127,6 +135,7 @@ export default function GoogleMapView({
             markers={markers}
             lines={lines}
             selectedId={selectedId}
+            hoverId={hoverId}
             focusId={focusId}
             onMarkerClick={onMarkerClick}
           />

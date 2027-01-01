@@ -6,6 +6,7 @@ import { apiStats, handleApi, resetApi, VAPID_PUBLIC_KEY } from './api'
 import { expireCursors, recordChange, resetChanges } from './changes'
 import { imageSize } from './image'
 import { control, handleOidc, oidcStats, resetOidc } from './oidc'
+import { discoverControl, resetDiscover, setDiscover } from './places'
 import { PALETTES, receiptPng, scenePng, sha256Hex } from './png'
 import { recognition, resetRecognition } from './receipts'
 import { Spec } from './spec'
@@ -24,7 +25,7 @@ const SPEC_PATH =
   process.env.OPENAPI_PATH ??
   resolve(import.meta.dirname, '../../../../packages/api-schema/openapi.yaml')
 
-const spec = new Spec(SPEC_PATH)
+export const spec = new Spec(SPEC_PATH)
 store.origin = ORIGIN
 seed()
 
@@ -96,6 +97,7 @@ const server = createServer(async (req, res) => {
       resetApi()
       resetChanges()
       resetRecognition()
+      resetDiscover()
       resetWs()
       return send(res, 200, { ok: true })
     }
@@ -113,11 +115,17 @@ const server = createServer(async (req, res) => {
       if (typeof b.delayMs === 'number') recognition.delayMs = b.delayMs
       return send(res, 200, recognition)
     }
+    // 추천의 상태를 정한다: Google 한도 초과, 빈 결과, 지역별 강설량(places.ts의 DiscoverControl)
+    if (url.pathname === '/__mock/discover' && req.method === 'POST') {
+      const problem = setDiscover(JSON.parse((await readBody(req)).toString('utf8') || '{}'))
+      return problem ? send(res, 400, { error: problem }) : send(res, 200, discoverControl)
+    }
     if (url.pathname === '/__mock/stats') {
       return send(res, 200, {
         oidc: oidcStats,
         api: apiStats,
         ws: wsStats,
+        visitBatches: apiStats.visitBatches,
         uploads: store.uploadLog,
         pushDevices: [...store.pushDevices.values()],
         retriedJobs: store.retriedJobs,
@@ -141,6 +149,17 @@ const server = createServer(async (req, res) => {
             ids.map((id) => store.media.get(id)?.item.ai_caption ?? ''),
           ]),
         ),
+        /** 저장한 장소만 넣는다 */
+        places: [...store.places.values()]
+          .filter((p) => p._in_use)
+          .map((p) => ({ id: p.id, name: p.name.original, source: p.source, area: p.area_code })),
+        visits: [...store.visits.values()].map((v) => ({
+          id: v.id,
+          place_id: v.place_id,
+          state: v.state,
+          source: v.source,
+          version: v.version,
+        })),
         cards: [...store.cards.values()].map((c) => ({
           id: c.id,
           trip_id: c.trip_id,
@@ -283,6 +302,8 @@ const server = createServer(async (req, res) => {
   }
 })
 
+// 기본값 5초이면 시험이 다시 쓰려는 연결을 서버가 먼저 닫아 ECONNRESET이 날 수 있다. 시험 한 건의 제한 시간보다 길게 둔다
+server.keepAliveTimeout = 600_000
 attachWebSocket(server, spec)
 server.listen(PORT, () =>
   console.log(`[mock] Journey mock server on ${ORIGIN} (spec: ${SPEC_PATH})`),

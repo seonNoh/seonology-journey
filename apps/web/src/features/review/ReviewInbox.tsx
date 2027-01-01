@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useReceipt, useReceiptScanMutations, useReview } from '@/api/receipts'
-import type { ReviewItem, ReviewKind } from '@/api/types'
+import { ApiError } from '@/api/client'
+import { qk, qkAll } from '@/api/keys'
+import type { Place, ReviewItem, ReviewKind } from '@/api/types'
 import { Chip } from '@/components/Chip'
 import { Icon } from '@/components/Icon'
 import { ListRow } from '@/components/ListRow'
@@ -13,14 +16,26 @@ import { Button, ErrorNotice, Skeleton } from '@/components/ui'
 import { OriginalViewer } from '@/features/receipts/OriginalViewer'
 import { ReceiptDropZone } from '@/features/receipts/ReceiptDrop'
 import { watchScan } from '@/features/receipts/uploads'
-import { useErrorReporter } from '@/hooks/useErrorReporter'
-import { editPath, isJobFailure, kindIcon, ReviewCard, useItemTitle, whenOf } from './ReviewCard'
+import { errorText, useErrorReporter } from '@/hooks/useErrorReporter'
+import { useSuggestedVisit, visitCandidates, visitTarget } from './PlaceCards'
+import {
+  canEdit,
+  canExclude,
+  editPath,
+  isJobFailure,
+  isMoney,
+  kindIcon,
+  ReviewCard,
+  useItemTitle,
+  VisitPhoto,
+  whenOf,
+} from './ReviewCard'
 import { SHORTCUTS, useShortcuts, type Command } from './shortcuts'
 import { itemKey, useQueue } from './useQueue'
 import { NO_CHOICE, useReviewActions, type CardChoice } from './useReviewActions'
 
-const FILTERS = ['receipt', 'receipt_failed', 'transaction'] as const
-/** 이 단계에서 다루는 종류. 결제 알림과 방문은 뒤 단계에서 넣는다 */
+const FILTERS = ['receipt', 'receipt_failed', 'transaction', 'visit', 'card_place'] as const
+/** 이 단계에서 다루는 종류. 결제 알림은 뒤 단계에서 넣는다 */
 const KNOWN: readonly ReviewKind[] = [...FILTERS, 'booking']
 /** 남은 카드가 이보다 적으면 다음 쪽을 받는다 */
 const PREFETCH = 5
@@ -33,6 +48,16 @@ function Original({ item }: { item: ReviewItem | undefined }) {
       : item?.image_url
         ? [{ page: 1, url: item.image_url }]
         : []
+  if (item?.kind === 'card_place' || (item?.kind === 'visit' && !item.image_url)) return null
+  if (item?.kind === 'visit')
+    return (
+      <div className="sticky top-[calc(var(--bar-h)+var(--safe-top))] p-4">
+        <VisitPhoto
+          url={item.image_url!}
+          className="max-h-[calc(100dvh-var(--bar-h)-var(--safe-top)-32px)]"
+        />
+      </div>
+    )
   return (
     <OriginalViewer
       // 다른 영수증의 배율과 스크롤을 이어받지 않는다
@@ -87,9 +112,14 @@ export function ReviewInbox({ onPick }: { onPick: () => void }) {
   const review = useReview({ kind })
   const { retry } = useReceiptScanMutations()
   const actions = useReviewActions()
-  const queue = useQueue((e, item) =>
-    report(e, item.kind === 'transaction' ? 'transaction' : 'receipt'),
-  )
+  const qc = useQueryClient()
+  const queue = useQueue((e, item) => {
+    if (item.kind === 'card_place') return void report(e, 'card', [qkAll.cards, qkAll.review])
+    if (item.kind !== 'visit')
+      return void report(e, item.kind === 'transaction' ? 'transaction' : 'receipt')
+    notify(e instanceof ApiError ? errorText(t, e) : t('common.error'), 'error')
+    for (const queryKey of [qk.visits, qkAll.review]) void qc.invalidateQueries({ queryKey })
+  })
   const [selected, setSelected] = useState<string | null>(null)
   const [choices, setChoices] = useState<Readonly<Record<string, CardChoice>>>({})
   const card = useRef<HTMLElement>(null)
@@ -108,6 +138,7 @@ export function ReviewInbox({ onPick }: { onPick: () => void }) {
   const current: ReviewItem | undefined = items[at]
   const currentKey = current ? itemKey(current) : null
   const choice = (currentKey && choices[currentKey]) || NO_CHOICE
+  const suggested = useSuggestedVisit(current)
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = review
   useEffect(() => {
@@ -179,13 +210,12 @@ export function ReviewInbox({ onPick }: { onPick: () => void }) {
         undoToast('review.did.later', item)
         return advance()
       case 'exclude':
-        if (isJobFailure(item)) return
+        if (!canExclude(item)) return
         queue.act(item, () => actions.exclude(item))
         undoToast('review.did.exclude', item)
         return advance()
       case 'edit':
-        if (item.kind !== 'booking' && !isJobFailure(item))
-          void nav(editPath(item), { state: { from: 'review' } })
+        if (canEdit(item)) void nav(editPath(item), { state: { from: 'review' } })
         return
       case 'retry':
         if (item.kind !== 'receipt_failed' || isJobFailure(item)) return
@@ -197,8 +227,14 @@ export function ReviewInbox({ onPick }: { onPick: () => void }) {
       case 'pick1':
       case 'pick2':
       case 'pick3': {
-        const id = item.category_ids[Number(command.slice(4)) - 1]
-        if (!id || (item.kind !== 'receipt' && item.kind !== 'transaction')) return
+        const nth = Number(command.slice(4)) - 1
+        if (item.kind === 'visit') {
+          const place_id = visitCandidates(suggested.visit)[nth]?.catalog_id
+          if (!place_id) return
+          return setChoices((cur) => ({ ...cur, [itemKey(item)]: { ...choice, place_id } }))
+        }
+        const id = item.category_ids[nth]
+        if (!id || !isMoney(item)) return
         return setChoices((cur) => ({
           ...cur,
           [itemKey(item)]: { ...choice, category_id: choice.category_id === id ? null : id },
@@ -206,6 +242,17 @@ export function ReviewInbox({ onPick }: { onPick: () => void }) {
       }
       case 'confirm':
       case 'total': {
+        if (item.kind === 'visit') {
+          const { visit } = suggested
+          // 후보를 보기 전에는 어느 장소로 확정하는지 알 수 없다
+          if (command === 'total' || !visit) return
+          const target = visitTarget(visit, choice)
+          queue.act(item, () =>
+            actions.confirmVisit(item, target === (visit.place_id ?? null) ? undefined : target),
+          )
+          undoToast('review.did.confirm', item)
+          return advance()
+        }
         if (item.kind !== 'receipt' && (item.kind !== 'transaction' || command === 'total')) return
         if (item.kind === 'receipt' && !item.amount) {
           notify(t('review.needAmount'), 'error')
@@ -236,6 +283,14 @@ export function ReviewInbox({ onPick }: { onPick: () => void }) {
     }
   }
   useShortcuts(run)
+  const locate = (place: Place) => {
+    if (!current || current.kind !== 'card_place') return
+    if (!place.geom) return notify(t('review.cardPlace.noPoint'), 'error')
+    const item = current
+    queue.act(item, () => actions.locateCard(item, place))
+    undoToast('review.did.locate', item)
+    advance()
+  }
 
   if (review.error && !review.data)
     return (
@@ -334,6 +389,8 @@ export function ReviewInbox({ onPick }: { onPick: () => void }) {
             choice={choice}
             onChoice={(c) => setChoices((cur) => ({ ...cur, [itemKey(current)]: c }))}
             onCommand={run}
+            suggested={suggested}
+            onLocate={locate}
           />
           {items.length > 1 ? (
             <section aria-label={t('review.waiting')}>

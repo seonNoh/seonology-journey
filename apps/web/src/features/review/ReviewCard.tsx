@@ -2,7 +2,7 @@ import { forwardRef, useRef, useState, type PointerEvent, type ReactNode } from 
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useReceipt } from '@/api/receipts'
-import type { ReviewItem } from '@/api/types'
+import type { Place, ReviewItem } from '@/api/types'
 import { Chip } from '@/components/Chip'
 import { Icon, type IconName } from '@/components/Icon'
 import { useMoneyText } from '@/components/TransactionRow'
@@ -14,11 +14,24 @@ import { OriginalCrop } from '@/features/receipts/OriginalViewer'
 import { CheckBadge } from '@/features/receipts/ReceiptEditor'
 import { actionLink, useFailureText } from '@/features/receipts/ScanStatus'
 import { formatDateTime, formatLongDate } from '@/lib/format'
+import { CardPlaceBody, VisitBody, type SuggestedVisit } from './PlaceCards'
 import type { Command } from './shortcuts'
 import type { CardChoice } from './useReviewActions'
 
 /** 카드를 이만큼 밀면 확정하거나 미룬다 */
 const SWIPE_PX = 96
+
+/** 분류와 금액이 있는 종류 */
+export const isMoney = (item: ReviewItem): boolean =>
+  item.kind === 'receipt' || item.kind === 'transaction'
+
+/** 확인 화면이나 입력 화면을 열 수 있는 종류 */
+export const canEdit = (item: ReviewItem): boolean =>
+  isMoney(item) || (item.kind === 'receipt_failed' && !isJobFailure(item))
+
+/** 일정 카드는 지우지 않고는 뺄 수 없어 위치를 정하거나 미루기만 한다 */
+export const canExclude = (item: ReviewItem): boolean =>
+  item.kind !== 'card_place' && !isJobFailure(item)
 
 /**
  * 영수증과 관계없는 서버 작업의 실패. 서버는 같은 종류로 보내고 `title`에 작업 이름을 적는다.
@@ -41,7 +54,11 @@ export const kindIcon = (item: ReviewItem): IconName =>
       ? 'triangle-alert'
       : item.kind === 'booking'
         ? 'ticket'
-        : 'receipt'
+        : item.kind === 'visit'
+          ? 'map-pin'
+          : item.kind === 'card_place'
+            ? 'map'
+            : 'receipt'
 
 /** 이 브라우저의 시간대로 읽는 시각 */
 export const whenOf = (item: ReviewItem): string | null =>
@@ -58,7 +75,25 @@ export function useItemTitle() {
       ? t('review.jobFailed')
       : item.kind === 'receipt_failed'
         ? t('receipt.scan.failed')
-        : (ja ? null : item.subtitle) || item.title || t('parts.noMerchant')
+        : item.kind === 'visit'
+          ? item.title || t('review.visit.untitled')
+          : item.kind === 'card_place'
+            ? item.title
+            : (ja ? null : item.subtitle) || item.title || t('parts.noMerchant')
+}
+
+/** 방문에 붙은 사진 */
+export function VisitPhoto({ url, className = '' }: { url: string; className?: string }) {
+  const { t } = useTranslation()
+  return (
+    <img
+      src={url}
+      alt={t('review.visit.photo')}
+      draggable={false}
+      className={`w-full rounded-input bg-bg-weak object-contain ${className}`}
+      data-testid="review-visit-photo"
+    />
+  )
 }
 
 function useSwipe(onRight: (() => void) | null, onLeft: () => void) {
@@ -99,11 +134,15 @@ interface ReviewCardProps {
   choice: CardChoice
   onChoice: (choice: CardChoice) => void
   onCommand: (command: Command) => void
+  /** 방문의 시각과 후보. 다른 종류에서는 쓰지 않는다 */
+  suggested: SuggestedVisit
+  /** 일정 카드의 위치로 고른 장소 */
+  onLocate: (place: Place) => void
 }
 
 /** 지금 확인할 한 건. 밀기로 하는 일은 모두 버튼에도 있다 */
 export const ReviewCard = forwardRef<HTMLElement, ReviewCardProps>(function ReviewCard(
-  { item, choice, onChoice, onCommand },
+  { item, choice, onChoice, onCommand, suggested, onLocate },
   ref,
 ) {
   const { t, i18n } = useTranslation()
@@ -114,7 +153,8 @@ export const ReviewCard = forwardRef<HTMLElement, ReviewCardProps>(function Revi
   const receipt = useReceipt(item.kind === 'receipt' ? item.id : undefined).data
 
   const job = isJobFailure(item)
-  const canConfirm = item.kind === 'receipt' || item.kind === 'transaction'
+  const spendable = isMoney(item)
+  const canConfirm = spendable || (item.kind === 'visit' && !!suggested.visit)
   const swipe = useSwipe(canConfirm ? () => onCommand('confirm') : null, () => onCommand('later'))
   const result = receipt ? checkDraft(receipt, draftOf(receipt)) : null
   const candidates = item.category_ids.slice(0, 3)
@@ -122,11 +162,13 @@ export const ReviewCard = forwardRef<HTMLElement, ReviewCardProps>(function Revi
   const match = receipt && !receipt.transaction_id ? receipt.suggested.matches[0] : undefined
   const linking = match !== undefined && choice.match_id !== null
 
-  const when = item.occurred_at
-    ? receipt?.issued_on
-      ? formatLongDate(receipt.issued_on, i18n.language)
-      : whenOf(item)
-    : null
+  // 방문은 그곳의 시간대로 본문에 적는다
+  const when =
+    item.occurred_at && item.kind !== 'visit'
+      ? receipt?.issued_on
+        ? formatLongDate(receipt.issued_on, i18n.language)
+        : whenOf(item)
+      : null
   const image =
     receipt?.images[0] ?? (item.image_url ? { page: 1, url: item.image_url } : undefined)
   const suspects = result?.status === 'off' || (receipt?.unsure.length ?? 0) > 0
@@ -148,7 +190,11 @@ export const ReviewCard = forwardRef<HTMLElement, ReviewCardProps>(function Revi
       style={swipe.dx ? { transform: `translateX(${swipe.dx}px)` } : undefined}
       className="elevation-card flex touch-pan-y flex-col gap-4 rounded-card border border-line bg-bg-raised p-4"
     >
-      {item.kind === 'transaction' ? null : (
+      {item.kind === 'transaction' || item.kind === 'card_place' ? null : item.kind === 'visit' ? (
+        item.image_url ? (
+          <VisitPhoto url={item.image_url} className="h-40 sm:hidden" />
+        ) : null
+      ) : (
         <div className="sm:hidden">
           <OriginalCrop page={image} className="h-40" />
         </div>
@@ -214,7 +260,12 @@ export const ReviewCard = forwardRef<HTMLElement, ReviewCardProps>(function Revi
         </div>
       ) : null}
 
-      {canConfirm ? (
+      {item.kind === 'visit' ? (
+        <VisitBody suggested={suggested} choice={choice} onChoice={onChoice} />
+      ) : null}
+      {item.kind === 'card_place' ? <CardPlaceBody onPick={onLocate} /> : null}
+
+      {spendable ? (
         <div className="flex flex-col gap-2">
           <p className="text-sub text-muted">
             {item.kind === 'receipt' && !picked && candidates.length > 1
@@ -257,7 +308,7 @@ export const ReviewCard = forwardRef<HTMLElement, ReviewCardProps>(function Revi
         {item.kind === 'receipt_failed' && !job
           ? action('retry', t('receipt.retry'), 'primary')
           : null}
-        {item.kind === 'booking' || job ? null : (
+        {!canEdit(item) ? null : (
           <Link
             to={editPath(item)}
             state={{ from: 'review' }}
@@ -269,7 +320,13 @@ export const ReviewCard = forwardRef<HTMLElement, ReviewCardProps>(function Revi
         )}
         {item.kind === 'receipt' ? action('total', t('receipt.saveTotal')) : null}
         {action('later', t('review.later'))}
-        {job ? null : action('exclude', t('receipt.exclude'), 'danger')}
+        {canExclude(item)
+          ? action(
+              'exclude',
+              t(item.kind === 'visit' ? 'review.visit.exclude' : 'receipt.exclude'),
+              'danger',
+            )
+          : null}
       </div>
       {job ? <p className="text-sub text-muted">{t('review.jobBody')}</p> : null}
       {item.kind === 'booking' ? (

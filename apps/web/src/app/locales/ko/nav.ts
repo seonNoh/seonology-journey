@@ -23,6 +23,7 @@ export const nav = {
     photos: '사진 올리기',
     receipt: '영수증 찍기',
     expense: '지출 입력',
+    place: '장소 기록',
   },
   sync: {
     pending: '전송 대기',

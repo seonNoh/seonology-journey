@@ -5,7 +5,7 @@ const getAccessToken = vi.hoisted(() => vi.fn<(force?: boolean) => Promise<strin
 vi.mock('./auth', () => ({ getAccessToken }))
 
 import { api } from './client'
-import { createSyncClient, keysForChange, type SyncClient } from './sync'
+import { createSyncClient, keysForChange, type SyncClient } from './syncClient'
 import type { SyncChange } from './types'
 
 class FakeSocket {
@@ -251,6 +251,17 @@ describe('다시 연결', () => {
     expect(FakeSocket.last.url).toMatch(/\/ws\/v1\/sync$/)
   })
 
+  it('늦게 시작하면 첫 커서를 받은 뒤 모든 조회를 한 번 다시 읽는다', async () => {
+    client = createSyncClient(qc, { late: true })
+    client.start()
+    await flush()
+    expect(queries).toEqual([{ from: 'now' }])
+    expect(invalidated).toEqual(['all'])
+    FakeSocket.last.onclose?.({ code: 1006 })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(invalidated).toEqual(['all'])
+  })
+
   it('멈추면 연결을 닫고 다시 연결하지 않는다', async () => {
     await open()
     const socket = FakeSocket.last
@@ -327,6 +338,41 @@ describe('keysForChange', () => {
       upsert('household_settings'),
       [['household'], ['ledger', 'summary'], ['ledger', 'settlement']],
     ],
+    ['private_zone', upsert('private_zone'), [['private-zones']]],
+    ['private_zone 삭제', del('private_zone'), [['private-zones']]],
+    [
+      'place',
+      upsert('place'),
+      [['places', 'list'], ['places', 'one', 'X'], ['visits'], ['discover']],
+    ],
+    [
+      'place_profile',
+      upsert('place_profile'),
+      [['places', 'list'], ['places', 'one', 'X'], ['discover']],
+    ],
+    [
+      'visit',
+      upsert('visit', { place_id: 'P' }),
+      [
+        ['places', 'list'],
+        ['places', 'one', 'P'],
+        ['visits'],
+        ['visited-areas'],
+        ['review'],
+        ['discover'],
+      ],
+    ],
+    [
+      '장소를 모르는 visit',
+      upsert('visit', { place_id: null }),
+      [['places', 'list'], ['visits'], ['visited-areas'], ['review'], ['discover']],
+    ],
+    ['캐시에 없는 visit_dish 삭제', del('visit_dish'), [['places', 'one'], ['visits']]],
+    [
+      'wish_place',
+      upsert('wish_place', { place_id: 'P' }),
+      [['places', 'list'], ['places', 'one', 'P'], ['wishes'], ['discover']],
+    ],
     ['뒤 단계의 항목', upsert('recurring_rule'), []],
   ])('%s', (_name, change, keys) => {
     expect(keysForChange(qc, change)).toEqual(keys)
@@ -343,6 +389,25 @@ describe('keysForChange', () => {
     ])
     expect(keysForChange(qc, del('checklist'))).toEqual([['checklists', 'T']])
     expect(keysForChange(qc, del('trip_day'))).toEqual([['trip', 'T']])
+  })
+
+  it('장소 상세는 그 변경이 담긴 것만 다시 읽는다', () => {
+    const detail = (id: string, over: object = {}) =>
+      qc.setQueryData(['places', 'one', id], { place: { id }, visits: [], wish: null, ...over })
+    detail('other')
+    detail('old', { visits: [{ id: 'X', dishes: [] }] })
+    detail('dish', { visits: [{ id: 'V', dishes: [{ id: 'D' }] }] })
+    detail('wished', { wish: { id: 'W' } })
+    const details = (change: SyncChange) =>
+      keysForChange(qc, change)
+        .filter((k) => k[0] === 'places' && k[1] === 'one')
+        .map((k) => k[2])
+    expect(details(del('visit'))).toEqual(['old'])
+    // 방문을 다른 장소로 옮기면 옛 장소와 새 장소를 모두 다시 읽는다
+    expect(details(upsert('visit', { place_id: 'new' }))).toEqual(['new', 'old'])
+    expect(details(upsert('visit_dish', { visit_id: 'V' }))).toEqual(['dish'])
+    expect(details({ ...del('visit_dish'), id: 'D' })).toEqual(['dish'])
+    expect(details({ ...del('wish_place'), id: 'W' })).toEqual(['wished'])
   })
 
   it('캐시에 없는 삭제는 그 종류 전체를 무효화한다', () => {

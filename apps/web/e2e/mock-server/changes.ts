@@ -7,6 +7,7 @@ import {
   transactionOut,
   type LedgerKind,
 } from './ledger'
+import { isPlaceKind, PLACE_KINDS, placeRows, placeSyncRow, type PlaceKind } from './places'
 import { receiptOut, scanOut } from './receipts'
 import { settingsOf, store, subOf, withOrigin, type Rec } from './store'
 
@@ -23,6 +24,7 @@ export type Entity =
   | 'user_settings'
   | 'household_settings'
   | LedgerKind
+  | PlaceKind
 
 interface Entry {
   seq: number
@@ -106,6 +108,7 @@ function current(entity: Entity, id: string, user: string): Rec | undefined {
     case 'household_settings':
       return store.household
     default: {
+      if (isPlaceKind(entity)) return placeSyncRow(entity, id, user)
       const row = currentRow(entity, id, user)
       return row && ledgerOut(entity, row, user)
     }
@@ -165,6 +168,11 @@ export function listChanges(
     ...LEDGER_KINDS.flatMap((kind) =>
       [...ledgerRows(kind).keys()]
         .filter((id) => currentRow(kind, id, user))
+        .map((id) => ({ entity: kind, id })),
+    ),
+    ...PLACE_KINDS.flatMap((kind) =>
+      [...placeRows(kind).keys()]
+        .filter((id) => placeSyncRow(kind, id, user))
         .map((id) => ({ entity: kind, id })),
     ),
   ]

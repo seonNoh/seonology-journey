@@ -19,7 +19,7 @@ test.beforeEach(async ({ page, request }) => {
 
 const vis = (page: Page, id: string) => page.locator(`[data-testid="${id}"]:visible`)
 
-test('오늘: 다음 일정, 다가오는 여행, 남은 날과 3단계 메뉴만 보인다', async ({
+test('오늘: 다음 일정, 다가오는 여행, 남은 날과 4단계 메뉴만 보인다', async ({
   page,
   request,
 }, info) => {
@@ -27,8 +27,8 @@ test('오늘: 다음 일정, 다가오는 여행, 남은 날과 3단계 메뉴�
   await expect(page.getByTestId('upcoming-trip').first()).toContainText(/출발까지 \d+일/)
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link')).toHaveText(
     info.project.name === 'fold'
-      ? ['', '', '', '', '']
-      : ['오늘', '여행', '사진', '가계부', '설정'],
+      ? ['', '', '', '', '', '']
+      : ['오늘', '여행', '사진', '장소', '가계부', '설정'],
   )
   await shot(page, info, 'today')
   await page.getByTestId('today-calendar').click()
@@ -37,6 +37,39 @@ test('오늘: 다음 일정, 다가오는 여행, 남은 날과 3단계 메뉴�
   await shot(page, info, 'calendar')
   await expectContractClean(request)
 })
+
+for (const lang of ['ko', 'ja'] as const)
+  test(`아래 메뉴 6개는 320px와 390px에서 넘치거나 줄지 않는다(${lang})`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'mobile', '640px 미만에만 아래 메뉴가 있다')
+    await page.evaluate((l) => localStorage.setItem('journey:lang', l), lang)
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('/places')
+      await expect(page.getByTestId('place-list')).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('lang', lang)
+      const links = page.getByTestId('bottom-nav').getByRole('link')
+      await expect(links).toHaveText(
+        lang === 'ko'
+          ? ['오늘', '여행', '사진', '장소', '가계부', '설정']
+          : ['今日', '旅行', '写真', '場所', '家計簿', '設定'],
+      )
+      const size = await page.evaluate(() => {
+        const nav = document.querySelector('[data-testid=bottom-nav]')!
+        const box = nav.getBoundingClientRect()
+        return {
+          page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          outside: box.left < 0 || box.right > innerWidth,
+          cut: [...nav.querySelectorAll('span')]
+            .filter((e) => e.scrollWidth > e.clientWidth)
+            .map((e) => e.textContent),
+        }
+      })
+      expect(size, `${lang} ${width}px`).toEqual({ page: 0, outside: false, cut: [] })
+      await shot(page, info, `nav-${lang}-${width}`)
+    }
+  })
 
 test('여행 목록: 진행·예정 여정과 갤러리 아카이브, 달력 링크', async ({ page, request }, info) => {
   await openTrips(page)

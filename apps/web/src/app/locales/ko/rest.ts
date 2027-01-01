@@ -11,6 +11,11 @@ import { book } from './book'
 import { bookSettings } from './bookSettings'
 import { receipt } from './receipt'
 import { review } from './review'
+import { places } from './places'
+import { discover } from './discover'
+import { areas } from './areas'
+import { timeline } from './timeline'
+import { zones } from './zones'
 
 /** 첫 화면을 그린 뒤에 받는 문구 */
 export const rest = {
@@ -27,4 +32,9 @@ export const rest = {
   ...bookSettings,
   ...receipt,
   ...review,
+  ...places,
+  ...discover,
+  ...areas,
+  ...timeline,
+  ...zones,
 }

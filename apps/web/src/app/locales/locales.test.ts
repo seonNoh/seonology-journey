@@ -5,6 +5,7 @@ import { ja } from './ja'
 import { ko } from './ko'
 import { first } from './ko/first'
 import { LABELS } from '@/components/labels'
+import { PLACE_CATEGORIES } from '@/features/places/placeMeta'
 
 function flatten(o: Record<string, unknown>, prefix = ''): string[] {
   return Object.entries(o).flatMap(([k, v]) =>
@@ -63,7 +64,16 @@ describe('locales', () => {
     }
     visit(join(SRC, 'App.tsx'))
     expect([...seen].some((f) => f.endsWith('TodayPage.tsx'))).toBe(true)
-    for (const later of ['SettingsPage.tsx', 'UploadTripSheet.tsx', 'upload.ts', 'moreIcons.ts'])
+    for (const later of [
+      'SettingsPage.tsx',
+      'UploadTripSheet.tsx',
+      'upload.ts',
+      'moreIcons.ts',
+      'PlaceRoutes.tsx',
+      'syncClient.ts',
+      'places.ts',
+      'discover.ts',
+    ])
       expect(
         [...seen].filter((f) => f.endsWith(`/${later}`)),
         later,
@@ -88,6 +98,13 @@ describe('locales', () => {
       expect(new Set(groups).size, lang).toBe(groups.length)
       // 조합 파일에 빠진 영역이 있으면 개수가 달라진다
       expect(groups.sort(), lang).toEqual(Object.keys(lang === 'ko' ? ko : ja).sort())
+    }
+  })
+
+  it('장소 영역의 문구는 첫 화면에 넣지 않는다', () => {
+    for (const group of ['places', 'discover', 'areas', 'timeline', 'zones']) {
+      expect(Object.keys(ko), group).toContain(group)
+      expect(Object.keys(first), group).not.toContain(group)
     }
   })
 
@@ -170,6 +187,7 @@ describe('locales', () => {
         'rule',
         'household',
       ],
+      'places.category': [...PLACE_CATEGORIES],
       'settings.notificationsKind': ['departure', 'nearby'],
       'settings.themes': ['system', 'light', 'dark'],
       'trip.tabs': ['label', 'plan', 'ledger', 'checklist', 'photos'],

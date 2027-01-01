@@ -50,6 +50,11 @@ vi.mock('@/pages/LedgerSettingsPage', () => ({ LedgerSettingsPage: stub('ledger-
 vi.mock('@/pages/LedgerPricesPage', () => ({ LedgerPricesPage: stub('ledger-prices') }))
 vi.mock('@/pages/ReviewPage', () => ({ ReviewPage: stub('review') }))
 vi.mock('@/pages/ReceiptPage', () => ({ ReceiptPage: stub('receipt') }))
+vi.mock('@/pages/PlacesPage', () => ({ PlacesPage: stub('places') }))
+vi.mock('@/pages/PlaceDetailPage', () => ({ PlaceDetailPage: stub('place-detail') }))
+vi.mock('@/pages/VisitedMapPage', () => ({ VisitedMapPage: stub('visited-map') }))
+vi.mock('@/pages/TimelineImportPage', () => ({ TimelineImportPage: stub('timeline-import') }))
+vi.mock('@/pages/DiscoverPage', () => ({ DiscoverPage: stub('discover') }))
 vi.mock('@/pages/LoginPage', () => ({ LoginPage: stub('login') }))
 vi.mock('@/pages/ForbiddenPage', () => ({ ForbiddenPage: stub('forbidden') }))
 vi.mock('@/pages/NotFoundPage', () => ({ NotFoundPage: stub('not-found') }))
@@ -101,6 +106,11 @@ describe('웹 주소', () => {
     ['/ledger/prices?q=a', 'ledger-prices'],
     ['/review?scan=s1', 'review'],
     ['/receipts/r1', 'receipt'],
+    ['/places?status=wished&category=cafe', 'places'],
+    ['/places/01900000-0000-7000-8000-000000000001', 'place-detail'],
+    ['/places/map?country=JP&pref=01', 'visited-map'],
+    ['/places/import', 'timeline-import'],
+    ['/discover?kind=nearby', 'discover'],
     ['/login', 'login'],
     ['/forbidden', 'forbidden'],
   ])('%s', async (path, page) => {
@@ -113,8 +123,8 @@ describe('웹 주소', () => {
     '/ledger/import',
     '/receipts',
     '/household',
-    '/places',
-    '/discover',
+    '/places/p1/edit',
+    '/discover/nearby',
     '/search?q=a',
     '/recaps/2026',
     '/media/m1',
@@ -132,10 +142,10 @@ describe('웹 주소', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/trips?tab=archive')
   })
 
-  it('가계부 메뉴를 켠다', async () => {
+  it('장소와 가계부 메뉴를 켠다', async () => {
     open('/')
     await screen.findByTestId('page')
-    expect(shell.features).toEqual(['ledger'])
+    expect(shell.features).toEqual(['places', 'ledger'])
   })
 
   it('건너뛰기 링크의 문구를 언어에 맞춰 넘긴다', async () => {

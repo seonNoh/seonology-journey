@@ -59,12 +59,31 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: '뒤로' })).toBeInTheDocument()
   })
 
+  it('장소 첫 화면에는 뒤로 버튼이 없고 그 아래 화면과 추천에는 있다', () => {
+    const first = open('/places')
+    expect(screen.queryByRole('button', { name: '뒤로' })).toBeNull()
+    first.unmount()
+    const map = open('/places/map')
+    expect(screen.getByRole('button', { name: '뒤로' })).toBeInTheDocument()
+    map.unmount()
+    open('/discover')
+    expect(screen.getByRole('button', { name: '뒤로' })).toBeInTheDocument()
+  })
+
+  it('기록 버튼에서 장소 등록으로 간다', async () => {
+    open()
+    await userEvent.click(screen.getByTestId('capture-fab'))
+    await userEvent.click(screen.getByTestId('capture-place'))
+    expect(screen.getByTestId('where')).toHaveTextContent('/places?add=1')
+  })
+
   it('기록 버튼에서 지출 입력으로 간다', async () => {
     open()
     await userEvent.click(screen.getByTestId('capture-fab'))
     expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
       '영수증 찍기',
       '지출 입력',
+      '장소 기록',
       '사진 찍기',
       '사진 올리기',
     ])

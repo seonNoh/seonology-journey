@@ -1,5 +1,6 @@
 import { encodePolyline, type LngLat } from '../../src/lib/polyline'
 import { seedLedger } from './ledger-seed'
+import { seedPlaces, type WeekendSeed } from './places-seed'
 import { PALETTES, sha256Hex } from './png'
 import { nowIso, uuidv7 } from './util'
 
@@ -84,6 +85,20 @@ export const store = {
   receiptFiles: new Map<string, ReceiptFile[]>(),
   /** 품목은 `items`에 함께 둔다 */
   receipts: new Map<string, Rec>(),
+  /** 장소 자료. `_in_use`가 참이어야 저장한 장소이다 */
+  places: new Map<string, Rec>(),
+  /** 장소 ID별 메모 */
+  placeProfiles: new Map<string, Rec>(),
+  visits: new Map<string, Rec>(),
+  dishes: new Map<string, Rec>(),
+  wishes: new Map<string, Rec>(),
+  /** 기록 제외 구역. `_owner_sub`에게만 보인다 */
+  zones: new Map<string, Rec>(),
+  /** 추천에서 뺀 곳. `사용자:장소 ID`별 만료 시각(ms) */
+  dismissed: new Map<string, number>(),
+  weekendAreas: [] as WeekendSeed[],
+  /** 좌표를 확실하게 찾지 못한 일정 카드 */
+  cardsWithoutPlace: new Set<string>(),
   pending: new Map<string, PendingUpload>(),
   calendar: null as Rec | null,
   /** 서버가 발급한 캘린더 연결 state. 한 번만 쓸 수 있다 */
@@ -898,6 +913,8 @@ export function seed(): void {
   })
 
   seedLedger({ ongoing: A, past: C, today })
+  // 거래에 방문을 연결하므로 가계부 다음에 만든다
+  seedPlaces({ ongoing: A, planned: B, past: C, today })
 }
 
 export function putPhoto(tripId: string, id: string, over: Rec, palette: number, origin = ''): Rec {

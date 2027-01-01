@@ -43,12 +43,16 @@ interface Route {
   reqSchema?: object
   resSchema?: string
   noAuth?: boolean
+  /** 정의에 없는 본문 필드와 쿼리도 거절한다. 정의에 `additionalProperties: false`가 거의 없어 검증기만으로는 통과한다 */
+  strict?: boolean
 }
 
 export const apiStats = {
   requests: 0,
   validationFailures: [] as string[],
   calendarConnectBodies: [] as Rec[],
+  /** `/visits:batch`가 받은 본문의 원문. 검증에 실패한 요청도 남긴다 */
+  visitBatches: [] as string[],
   unauthorized: 0,
   /** `Idempotency-Key`를 보낸 요청, 저장된 응답을 돌려준 요청, 내용이 달라 거부한 요청의 수 */
   idempotency: { keyed: 0, replayed: 0, mismatched: 0 },
@@ -58,6 +62,7 @@ export function resetApi(): void {
   apiStats.requests = 0
   apiStats.validationFailures = []
   apiStats.calendarConnectBodies = []
+  apiStats.visitBatches = []
   apiStats.unauthorized = 0
   apiStats.idempotency = { keyed: 0, replayed: 0, mismatched: 0 }
   saved.clear()
@@ -229,6 +234,7 @@ export async function handleApi(
   }
 
   const raw = await readBody(req)
+  if (matched.opId === 'importVisits') apiStats.visitBatches.push(raw.toString('utf8'))
   const ctype = String(req.headers['content-type'] ?? '')
   let body: any
   if (ctype.includes('application/json') && raw.length > 0) {
@@ -248,6 +254,18 @@ export async function handleApi(
     apiStats.validationFailures.push(`REQ ${matched.opId} ${msg}`)
     fail(bad(msg))
     return true
+  }
+  if (matched.strict) {
+    const extra = [
+      ...spec.undeclaredInRequest(matched.opId, body),
+      ...spec.queryProblems(matched.opId, url.searchParams),
+    ]
+    if (extra.length > 0) {
+      const msg = `요청이 정의와 다릅니다: ${extra.join('; ')}`
+      apiStats.validationFailures.push(`REQ ${matched.opId} ${msg}`)
+      fail(bad(msg))
+      return true
+    }
   }
 
   let slot: IdempotencySlot | null
@@ -284,8 +302,15 @@ export async function handleApi(
   const validator = matched.resSchema
     ? spec.schema(matched.resSchema)
     : spec.response(matched.opId, result.status)
-  if (result.body !== undefined && validator && !validator(result.body)) {
-    const msg = `응답이 정의와 다릅니다(${matched.opId} ${result.status}): ${spec.describeErrors(validator)}`
+  const problems: string[] = []
+  if (result.body !== undefined && validator && !validator(result.body))
+    problems.push(spec.describeErrors(validator))
+  if (matched.strict && !spec.hasResponse(matched.opId, result.status))
+    problems.push('정의에 없는 응답 코드')
+  if (matched.strict && result.body !== undefined)
+    problems.push(...spec.undeclaredInResponse(matched.opId, result.status, result.body))
+  if (problems.length > 0) {
+    const msg = `응답이 정의와 다릅니다(${matched.opId} ${result.status}): ${problems.join('; ')}`
     apiStats.validationFailures.push(`RES ${msg}`)
     send(res, 500, { error: { code: 'INTERNAL', message: msg, traceId } })
     return true

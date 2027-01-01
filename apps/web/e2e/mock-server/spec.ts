@@ -86,6 +86,84 @@ export class Spec {
     return this.compile(`req:${opId}`, op?.requestBody?.content?.['application/json']?.schema)
   }
 
+  hasResponse(opId: string, status: number): boolean {
+    return !!this.ops.get(opId)?.responses?.[String(status)]
+  }
+
+  /** 컴포넌트 스키마와 어긋난 곳과 정의에 없는 필드 */
+  problemsIn(name: string, value: unknown): string[] {
+    const check = this.schema(name)
+    const ref = { $ref: `#/components/schemas/${name}` }
+    return [...(check(value) ? [] : [this.describeErrors(check)]), ...this.undeclared(ref, value)]
+  }
+
+  /** 요청 본문에서 정의에 없는 필드의 위치. 예: `visits[0].memo` */
+  undeclaredInRequest(opId: string, body: unknown): string[] {
+    const content = this.ops.get(opId)?.requestBody?.content?.['application/json']
+    return body !== undefined && !content
+      ? ['정의에 없는 본문']
+      : this.undeclared(content?.schema, body)
+  }
+
+  undeclaredInResponse(opId: string, status: number, body: unknown): string[] {
+    const res = this.resolve(this.ops.get(opId)?.responses?.[String(status)])
+    return this.undeclared(res?.content?.['application/json']?.schema, body)
+  }
+
+  /** `anyOf`처럼 나뉜 정의는 한쪽에라도 있는 필드를 인정한다 */
+  private undeclared(schema: Json | undefined, value: unknown, at = ''): string[] {
+    const nodes = this.flatten(schema)
+    if (Array.isArray(value)) {
+      const items = nodes.find((n) => n.items)?.items
+      return items ? value.flatMap((v, i) => this.undeclared(items, v, `${at}[${i}]`)) : []
+    }
+    if (!value || typeof value !== 'object') return []
+    const props: Json = Object.assign({}, ...nodes.map((n) => n.properties ?? {}))
+    const open = nodes.some((n) => n.additionalProperties)
+    return Object.entries(value).flatMap(([k, v]) => {
+      const path = at ? `${at}.${k}` : k
+      if (Object.hasOwn(props, k)) return this.undeclared(props[k], v, path)
+      return open ? [] : [`정의에 없는 필드 ${path}`]
+    })
+  }
+
+  private flatten(schema: Json | undefined): Json[] {
+    const s = this.resolve(schema)
+    if (!s) return []
+    return [
+      s,
+      ...[s.anyOf, s.oneOf, s.allOf].flatMap((list) =>
+        (list ?? []).flatMap((x: Json) => this.flatten(x)),
+      ),
+    ]
+  }
+
+  /** 정의에 없는 쿼리, 빠진 필수 쿼리, 형식이 다른 값 */
+  queryProblems(opId: string, query: URLSearchParams): string[] {
+    const params = ((this.ops.get(opId)?.parameters ?? []) as Json[])
+      .map((p) => this.resolve(p)!)
+      .filter((p) => p.in === 'query')
+    const known = new Map(params.map((p) => [p.name as string, p]))
+    const missing = params.filter((p) => p.required && !query.has(p.name))
+    return [
+      ...missing.map((p) => `필수 쿼리 ${p.name}이(가) 없음`),
+      ...[...query].flatMap(([name, text]) => {
+        const p = known.get(name)
+        if (!p) return [`정의에 없는 쿼리 ${name}`]
+        const type = this.resolve(p.schema)?.type
+        const numeric = type === 'integer' || type === 'number'
+        const value =
+          numeric && text.trim() !== ''
+            ? Number(text)
+            : type === 'boolean'
+              ? text === 'true' || (text === 'false' ? false : text)
+              : text
+        const check = this.compile(`query:${opId}:${name}`, p.schema)!
+        return check(value) ? [] : [`쿼리 ${name}: ${this.describeErrors(check)}`]
+      }),
+    ]
+  }
+
   describeErrors(v: ValidateFunction): string {
     return (v.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.message}`).join('; ')
   }

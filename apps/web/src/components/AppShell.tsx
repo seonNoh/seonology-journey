@@ -27,7 +27,7 @@ function useShellWidth(): ShellWidth {
 }
 
 /** 메뉴의 첫 화면에는 뒤로 버튼을 두지 않는다 */
-const ROOTS = ['/', '/trips', '/gallery', '/ledger', '/settings']
+const ROOTS = ['/', '/trips', '/gallery', '/places', '/ledger', '/settings']
 
 function Header({ width }: { width: ShellWidth }) {
   const { t } = useTranslation()
@@ -152,6 +152,13 @@ function Capture() {
             icon: 'pencil',
             onSelect: () => void nav('/ledger/new'),
             testId: 'capture-expense',
+          },
+          {
+            key: 'place',
+            label: label('capture.place'),
+            icon: 'map-pin',
+            onSelect: () => void nav('/places?add=1'),
+            testId: 'capture-place',
           },
           {
             key: 'camera',

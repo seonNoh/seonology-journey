@@ -40,6 +40,18 @@ export const qk = {
   receiptScan: (id: string) => ['receipt-scan', id] as const,
   priceHistory: (q: string) => ['price-history', q] as const,
   review: (filters: object) => ['review', filters] as const,
+  placeList: (filters: object, limit: number) => ['places', 'list', filters, limit] as const,
+  place: (id: string) => ['places', 'one', id] as const,
+  visits: ['visits'] as const,
+  visitList: (filters: object, limit: number) => ['visits', filters, limit] as const,
+  wishes: ['wishes'] as const,
+  wishList: (filters: object) => ['wishes', filters] as const,
+  privateZones: ['private-zones'] as const,
+  visitedAreas: (country: string) => ['visited-areas', country] as const,
+  /** 추천 전체의 앞부분. 좌표는 조회 키에 넣지 않는다 */
+  discover: ['discover'] as const,
+  weekend: (nights: number) => ['discover', 'weekend', nights] as const,
+  revisits: (limit: number) => ['discover', 'revisit', limit] as const,
   here: (tripId: string, lat?: string, lng?: string) =>
     lat === undefined ? (['here', tripId] as const) : (['here', tripId, lat, lng] as const),
 }
@@ -62,4 +74,7 @@ export const qkAll = {
   receiptScan: ['receipt-scan'] as const,
   priceHistory: ['price-history'] as const,
   review: ['review'] as const,
+  placeLists: ['places', 'list'] as const,
+  placeDetails: ['places', 'one'] as const,
+  visitedAreas: ['visited-areas'] as const,
 }

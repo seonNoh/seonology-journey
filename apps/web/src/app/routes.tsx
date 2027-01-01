@@ -45,6 +45,8 @@ const LedgerPricesPage = lazyPage(() =>
 )
 const ReviewPage = lazyPage(() => import('@/pages/ReviewPage').then((m) => m.ReviewPage))
 const ReceiptPage = lazyPage(() => import('@/pages/ReceiptPage').then((m) => m.ReceiptPage))
+// 장소와 추천의 화면 다섯 개는 주소까지 한 파일로 묶어 첫 화면의 크기를 줄인다
+const PlaceRoutes = lazyPage(() => import('./PlaceRoutes').then((m) => m.PlaceRoutes))
 const LoginPage = lazyPage(() => import('@/pages/LoginPage').then((m) => m.LoginPage))
 const NotFoundPage = lazyPage(() => import('@/pages/NotFoundPage').then((m) => m.NotFoundPage))
 
@@ -54,15 +56,15 @@ const page = (Page: ComponentType) => (
   </PageFrame>
 )
 
-/** 이번 단계까지 켠 메뉴. 장소는 4단계, 가계 현황은 6단계에서 켠다 */
-const FEATURES: readonly NavFeature[] = ['ledger']
+/** 이번 단계까지 켠 메뉴. 가계 현황은 6단계에서 켠다 */
+const FEATURES: readonly NavFeature[] = ['places', 'ledger']
 
 function Shell() {
   const { t } = useTranslation()
   return <AppShell skipLabel={t('nav.skip')} features={FEATURES} />
 }
 
-/** 뒤 단계의 주소(/places, /household 등)는 그 단계에서 넣는다. 그때까지는 없는 주소로 처리한다 */
+/** 뒤 단계의 주소(/household, /search 등)는 그 단계에서 넣는다. 그때까지는 없는 주소로 처리한다 */
 export function AppRoutes() {
   return (
     <Routes>
@@ -93,6 +95,8 @@ export function AppRoutes() {
           <Route path="ledger/:id" element={page(TransactionDetailPage)} />
           <Route path="review" element={page(ReviewPage)} />
           <Route path="receipts/:receiptId" element={page(ReceiptPage)} />
+          <Route path="places/*" element={page(PlaceRoutes)} />
+          <Route path="discover/*" element={page(PlaceRoutes)} />
           <Route path="settings" element={page(SettingsPage)} />
           <Route path="settings/calendar/callback" element={page(CalendarCallbackPage)} />
           <Route path="*" element={page(NotFoundPage)} />

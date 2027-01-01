@@ -7,6 +7,7 @@ import {
   type Page,
   type TestInfo,
 } from '@playwright/test'
+import { timelineLeaks, visitBatchProblems } from './fixtures/timeline'
 
 export const MOCK = `http://localhost:${process.env.E2E_API_PORT ?? 4010}`
 export const APP = `http://localhost:${process.env.E2E_APP_PORT ?? 4173}`
@@ -82,6 +83,8 @@ export interface MockStats {
       rejected: number
     }
   }
+  /** `/visits:batch`가 받은 본문의 원문. 받은 순서이며 거절한 요청도 들어 있다 */
+  visitBatches: string[]
   uploads: {
     mediaId: string
     kind: 'media' | 'poster'
@@ -110,11 +113,43 @@ export interface MockIds {
     countries: string[]
     timezone: string
   }[]
+  /** 저장한 장소. `name`은 원어 이름이다 */
+  places: { id: string; name: string; source: string; area: string | null }[]
+  visits: {
+    id: string
+    place_id: string | null
+    state: 'suggested' | 'confirmed' | 'rejected'
+    source: string
+    version: number
+  }[]
   cards: { id: string; trip_id: string; title: string; category: string; version: number }[]
 }
 
 export async function mockIds(request: APIRequestContext): Promise<MockIds> {
   return (await request.get(`${MOCK}/__mock/ids`)).json()
+}
+
+/** 원어 이름으로 저장한 장소의 ID를 찾는다 */
+export async function placeId(request: APIRequestContext, name: string): Promise<string> {
+  const found = (await mockIds(request)).places.find((p) => p.name === name)
+  expect(found, `예시 장소 「${name}」`).toBeTruthy()
+  return found!.id
+}
+
+/** 추천의 상태. 적지 않은 항목은 그대로 두며 `resetMock`이 처음 값으로 되돌린다 */
+export async function mockDiscover(
+  request: APIRequestContext,
+  state: {
+    /** Google의 하루 한도를 넘긴 상태 */
+    google_exhausted?: boolean
+    /** 추천 결과가 모두 빈 상태 */
+    empty?: boolean
+    /** 지역 코드별 이틀 강설량(cm). 15 이상은 주의, 30 이상은 제외 */
+    snow?: Record<string, number>
+  },
+): Promise<void> {
+  const r = await request.post(`${MOCK}/__mock/discover`, { data: state })
+  expect(r.ok(), await r.text()).toBeTruthy()
 }
 
 export async function ongoingTripId(request: APIRequestContext): Promise<string> {
@@ -194,6 +229,16 @@ export async function expectContractClean(request: APIRequestContext): Promise<v
   expect(s.ws.invalidOutgoing).toEqual([])
   expect(s.ws.invalidIncoming).toEqual([])
   expect(s.oidc.pkceFailures).toBe(0)
+}
+
+/** 타임라인 가져오기가 보낸 본문에 허용하지 않은 필드와 집, 직장, 구역의 정보가 없는지 확인한다 */
+export async function expectVisitBatchesClean(request: APIRequestContext): Promise<string[]> {
+  const { visitBatches } = await mockStats(request)
+  // 하나도 받지 못했으면 검사한 것이 없다
+  expect(visitBatches.length, '받은 묶음의 수').toBeGreaterThan(0)
+  expect(visitBatches.flatMap(visitBatchProblems)).toEqual([])
+  expect(visitBatches.flatMap(timelineLeaks)).toEqual([])
+  return visitBatches
 }
 
 /** 시험용 PNG(밝은 하늘색 단색 블록). 크기는 작게 유지한다 */
