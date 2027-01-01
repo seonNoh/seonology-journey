@@ -1,67 +1,77 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useExpenseMutations, useExpenses } from '@/api/hooks'
-import type { Expense } from '@/api/types'
-import { Button, EmptyState, Field, Input, Select, Spinner } from '@/components/ui'
-import { useErrorReporter } from '@/hooks/useErrorReporter'
-import { useToast } from '@/components/Toast'
-import { formatDateTime, zonedLocalToIso } from '@/lib/format'
+import {
+  useAccounts,
+  useLedgerCategories,
+  useTransactionMutations,
+  useTransactions,
+  useTripLedger,
+} from '@/api/ledger'
+import { PAGE_LIMIT } from '@/api/client'
+import type { Transaction } from '@/api/types'
+import { Icon } from '@/components/Icon'
+import { categoryIcon } from '@/components/moreIcons'
+import { TransactionRow, useMoneyText } from '@/components/TransactionRow'
+import { Button, EmptyState, ErrorNotice, Spinner } from '@/components/ui'
+import { formatDateTime } from '@/lib/format'
 import { useDeferredDelete, useDeletedIds } from './deferredDelete'
-import { useAmountText } from '@/app/amounts'
+import { ExpenseForm } from './ExpenseForm'
+import { holdExpense, isHeldOut, pendingIn, spentIn } from './pendingExpenses'
 
-const CATEGORIES = ['meal', 'transport', 'lodging', 'shopping', 'etc'] as const
-const METHODS = ['card', 'cash', 'ic'] as const
+/** 지출이 없어도 항상 보이는 통화 */
+const ALWAYS = ['JPY', 'KRW']
 
-/** 여행 지출: JPY와 KRW 합계, 지출 추가와 삭제. 삭제는 5초 안에 되돌릴 수 있다 */
+/** 여행 지출: 통화별 합계, 지출 추가와 삭제. 삭제는 5초 안에 되돌릴 수 있다 */
 export function ExpenseSection({ tripId, tz }: { tripId: string; tz: string }) {
-  const { t } = useTranslation()
-  const amountText = useAmountText()
+  const { t, i18n } = useTranslation()
+  const money = useMoneyText()
   const deleteLater = useDeferredDelete()
   const deleted = useDeletedIds()
-  const { notify } = useToast()
-  const report = useErrorReporter()
-  const q = useExpenses(tripId)
-  const { create, remove } = useExpenseMutations(tripId)
+  const summary = useTripLedger(tripId)
+  const list = useTransactions({ trip: tripId }, PAGE_LIMIT)
+  const accounts = useAccounts(true)
+  const categories = useLedgerCategories()
+  const { remove } = useTransactionMutations()
   const [adding, setAdding] = useState(false)
-  const [f, setF] = useState({
-    category: 'meal',
-    merchant: '',
-    amount: '',
-    currency: 'JPY',
-    method: 'card',
-    spent: '',
-  })
-  const [error, setError] = useState<string | null>(null)
 
-  const submit = async () => {
-    const amount = Number(f.amount)
-    if (!f.merchant.trim() || !f.amount || Number.isNaN(amount) || amount <= 0)
-      return setError(t('expense.error'))
-    setError(null)
-    try {
-      await create.mutateAsync({
-        category: f.category,
-        merchant_name: f.merchant.trim(),
-        amount,
-        currency: f.currency as 'JPY' | 'KRW',
-        payment_method: f.method,
-        spent_at: f.spent ? (zonedLocalToIso(f.spent, tz) ?? undefined) : undefined,
-      })
-      notify(t('expense.added'), 'ok')
-      setF({ ...f, merchant: '', amount: '' })
-      setAdding(false)
-    } catch (e) {
-      report(e, 'expense')
-    }
+  const ja = i18n.language.startsWith('ja')
+  const items = (list.data?.pages ?? [])
+    .flatMap((p) => p.items)
+    // 이체와 잔액 조정은 쓴 돈이 아니다
+    .filter((x) => (x.type === 'expense' || x.type === 'refund') && x.status !== 'voided')
+    .filter((x) => !isHeldOut(x, deleted))
+  const hiddenCount = list.data?.pages[0]?.totals.hidden_count ?? 0
+
+  const pending = pendingIn(tripId, deleted, summary.dataUpdatedAt)
+  const spent = summary.data?.spent ?? []
+  const currencies = [...new Set([...ALWAYS, ...spent.map((m) => m.currency)])]
+
+  const categoryOf = (tx: Transaction) =>
+    categories.data?.find((c) => c.id === tx.splits[0]?.category_id)
+  const categoryName = (tx: Transaction) => {
+    const c = categoryOf(tx)
+    if (!c) return undefined
+    const name = ja ? c.name_ja : c.name_ko
+    const rest = new Set(tx.splits.map((s) => s.category_id)).size - 1
+    return rest > 0 ? t('expense.catMore', { name, n: rest }) : name
+  }
+  /** 상대의 비공개 계정은 계정 목록에 없다. 목록을 받기 전에는 이름을 비워 둔다 */
+  const accountName = (tx: Transaction) => {
+    const id = tx.entries[0]?.account_id
+    if (!accounts.data || !id) return undefined
+    return accounts.data.find((a) => a.id === id)?.name ?? t('expense.privateAccount')
   }
 
-  const all: Expense[] = q.data?.items ?? []
-  const items = all.filter((x) => !deleted.has(x.id))
-  /** 서버 합계에서 삭제를 기다리는 지출을 뺀다 */
-  const total = (c: 'JPY' | 'KRW') =>
-    all
-      .filter((x) => deleted.has(x.id) && x.currency === c)
-      .reduce((sum, x) => sum - x.amount, q.data?.totals[c] ?? 0)
+  const drop = (tx: Transaction) => {
+    holdExpense(tx)
+    deleteLater({
+      kind: 'transaction',
+      id: tx.id,
+      message: t('expense.deleted'),
+      commit: remove.mutateAsync,
+    })
+  }
+
   return (
     <section
       aria-labelledby="sec-expense"
@@ -75,6 +85,7 @@ export function ExpenseSection({ tripId, tz }: { tripId: string; tz: string }) {
         <Button
           variant="outline"
           size="sm"
+          aria-expanded={adding}
           onClick={() => setAdding((v) => !v)}
           data-testid="expense-toggle"
         >
@@ -83,141 +94,87 @@ export function ExpenseSection({ tripId, tz }: { tripId: string; tz: string }) {
       </div>
 
       <dl className="grid grid-cols-2 gap-3" data-testid="expense-totals">
-        {(['JPY', 'KRW'] as const).map((c) => (
-          <div key={c} className="rounded-card bg-bg-weak p-4">
+        {currencies.map((c) => (
+          <div key={c} className="min-w-0 rounded-card bg-bg-weak p-4">
             <dt className="text-sub text-muted">{c}</dt>
-            <dd className="font-mono text-title">{amountText(total(c), c)}</dd>
+            <dd className="text-title tabular-nums">
+              {summary.data ? money({ minor: spentIn(spent, c, pending), currency: c }) : '-'}
+            </dd>
           </div>
         ))}
       </dl>
-
-      {adding ? (
-        <form
-          className="flex flex-col gap-3 rounded-card border border-line p-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void submit()
-          }}
-        >
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t('expense.category')} htmlFor="ex-cat">
-              <Select
-                id="ex-cat"
-                value={f.category}
-                onChange={(e) => setF({ ...f, category: e.target.value })}
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {t(`expense.cat.${c}`)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('expense.method')} htmlFor="ex-method">
-              <Select
-                id="ex-method"
-                value={f.method}
-                onChange={(e) => setF({ ...f, method: e.target.value })}
-              >
-                {METHODS.map((c) => (
-                  <option key={c} value={c}>
-                    {t(`expense.methods.${c}`)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-          <Field label={t('expense.merchant')} htmlFor="ex-merchant">
-            <Input
-              id="ex-merchant"
-              data-testid="ex-merchant"
-              value={f.merchant}
-              onChange={(e) => setF({ ...f, merchant: e.target.value })}
-            />
-          </Field>
-          <div className="grid grid-cols-[1fr_96px] gap-3">
-            <Field label={t('expense.amount')} htmlFor="ex-amount">
-              <Input
-                id="ex-amount"
-                data-testid="ex-amount"
-                type="number"
-                inputMode="decimal"
-                className="font-mono"
-                value={f.amount}
-                onChange={(e) => setF({ ...f, amount: e.target.value })}
-              />
-            </Field>
-            <Field label={t('expense.currency')} htmlFor="ex-currency">
-              <Select
-                id="ex-currency"
-                value={f.currency}
-                onChange={(e) => setF({ ...f, currency: e.target.value })}
-              >
-                <option value="JPY">JPY</option>
-                <option value="KRW">KRW</option>
-              </Select>
-            </Field>
-          </div>
-          <Field label={t('expense.spent')} htmlFor="ex-spent">
-            <Input
-              id="ex-spent"
-              type="datetime-local"
-              className="font-mono"
-              value={f.spent}
-              onChange={(e) => setF({ ...f, spent: e.target.value })}
-            />
-          </Field>
-          {error ? (
-            <p role="alert" className="text-sub text-error">
-              {error}
-            </p>
-          ) : null}
-          <Button variant="primary" type="submit" data-testid="ex-save" className="self-start">
-            {t('common.save')}
-          </Button>
-        </form>
+      {hiddenCount > 0 ? (
+        <p className="text-sub text-muted" data-testid="expense-hidden">
+          {t('expense.hidden', { n: hiddenCount })}
+        </p>
       ) : null}
 
-      {q.isLoading ? (
+      {adding ? (
+        <ExpenseForm
+          tripId={tripId}
+          tz={tz}
+          accounts={accounts.data}
+          onSaved={() => setAdding(false)}
+        />
+      ) : null}
+
+      {list.isLoading ? (
         <Spinner label={t('common.loading')} />
-      ) : items.length === 0 ? (
+      ) : list.isError ? (
+        <ErrorNotice
+          text={t('common.error')}
+          retryLabel={t('common.retry')}
+          onRetry={() => void list.refetch()}
+        />
+      ) : items.length === 0 && !list.hasNextPage ? (
         <EmptyState title={t('expense.empty')} />
       ) : (
         <ul className="divide-y divide-line border-y border-line" data-testid="expense-list">
-          {items.map((x) => (
-            <li key={x.id} className="flex items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <p className="truncate text-body font-medium">{x.merchant_name}</p>
-                <p className="text-caption text-muted">
-                  {t(`expense.cat.${x.category}`, { defaultValue: x.category })} ·{' '}
-                  {t(`expense.methods.${x.payment_method}`, { defaultValue: x.payment_method })} ·{' '}
-                  <span className="font-mono">{formatDateTime(x.spent_at, tz)}</span>
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="whitespace-nowrap text-body tabular-nums">
-                  {amountText(x.amount, x.currency)}
-                </span>
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    deleteLater({
-                      kind: 'expense',
-                      id: x.id,
-                      message: t('expense.deleted'),
-                      commit: remove.mutateAsync,
-                    })
-                  }
-                  aria-label={`${t('common.delete')} ${x.merchant_name}`}
+          {items.map((tx) => {
+            const name =
+              (ja ? null : tx.merchant_name_ko) || tx.merchant_name || t('parts.noMerchant')
+            return (
+              <li key={tx.id} className="flex items-center">
+                <div className="min-w-0 flex-1">
+                  <TransactionRow
+                    transaction={tx}
+                    category={categoryName(tx)}
+                    icon={categoryIcon(categoryOf(tx)?.icon ?? '')}
+                    description={[
+                      // 좁은 화면에서 잘리지 않도록 시각을 앞에 두고 연도를 뺀다
+                      formatDateTime(tx.occurred_at, tx.occurred_tz).slice('yyyy.'.length),
+                      tx.type === 'refund' ? t('parts.refund') : null,
+                      categoryName(tx),
+                      accountName(tx),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => drop(tx)}
+                  aria-label={`${t('common.delete')} ${name}`}
                   data-testid="expense-delete"
+                  className="motion-press flex h-12 w-12 shrink-0 items-center justify-center rounded-pill text-text-sub hover:bg-bg-weak active:bg-bg-soft"
                 >
-                  {t('common.delete')}
-                </Button>
-              </div>
-            </li>
-          ))}
+                  <Icon name="trash-2" size={20} />
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
+      {list.hasNextPage ? (
+        <Button
+          block
+          disabled={list.isFetchingNextPage}
+          onClick={() => void list.fetchNextPage()}
+          data-testid="expense-more"
+        >
+          {t('expense.more')}
+        </Button>
+      ) : null}
     </section>
   )
 }

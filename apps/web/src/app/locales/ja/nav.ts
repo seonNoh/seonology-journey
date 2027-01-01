@@ -23,6 +23,8 @@ export const nav: typeof ko.nav = {
     open: '記録する',
     camera: '写真を撮る',
     photos: '写真をアップロード',
+    receipt: 'レシートを撮る',
+    expense: '支出を入力',
   },
   sync: {
     pending: '送信待ち',

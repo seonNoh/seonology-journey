@@ -1,10 +1,28 @@
+import { budgetOut } from './budgets'
+import {
+  accountOut,
+  currentRow,
+  LEDGER_KINDS,
+  ledgerRows,
+  transactionOut,
+  type LedgerKind,
+} from './ledger'
+import { receiptOut, scanOut } from './receipts'
 import { settingsOf, store, subOf, withOrigin, type Rec } from './store'
 
 /**
  * `/sync/changes`와 `sync.changed`의 변경 기록. 실제 서버의 `sync_changes`처럼 순번과 항목의 ID만 남기고
  * 본문은 읽는 시점의 자료에서 가져온다. 자료가 없으면 `delete`이다.
  */
-export type Entity = 'trip' | 'trip_day' | 'plan_card' | 'checklist' | 'media' | 'user_settings'
+export type Entity =
+  | 'trip'
+  | 'trip_day'
+  | 'plan_card'
+  | 'checklist'
+  | 'media'
+  | 'user_settings'
+  | 'household_settings'
+  | LedgerKind
 
 interface Entry {
   seq: number
@@ -85,7 +103,23 @@ function current(entity: Entity, id: string, user: string): Rec | undefined {
     }
     case 'user_settings':
       return id === subOf(user) ? settingsOf(user) : undefined
+    case 'household_settings':
+      return store.household
+    default: {
+      const row = currentRow(entity, id, user)
+      return row && ledgerOut(entity, row, user)
+    }
   }
+}
+
+/** 조회 API의 응답과 같은 형식이다 */
+function ledgerOut(kind: LedgerKind, row: Rec, user: string): Rec {
+  if (kind === 'budget') return budgetOut(row, user)
+  if (kind === 'account') return accountOut(row, user)
+  if (kind === 'transaction') return transactionOut(row, user)
+  if (kind === 'receipt') return receiptOut(row, user)
+  if (kind === 'receipt_scan') return scanOut(row, user)
+  return row
 }
 
 function toChange({ entity, id }: { entity: Entity; id: string }, user: string): Change {
@@ -126,6 +160,13 @@ export function listChanges(
     ...[...store.checklists.keys()].map((id) => ({ entity: 'checklist' as const, id })),
     ...[...store.media.keys()].map((id) => ({ entity: 'media' as const, id })),
     { entity: 'user_settings', id: subOf(user) },
+    { entity: 'household_settings', id: '1' },
+    // 처음 받는 기기에는 상대의 개인 자료가 있다는 사실도 보내지 않는다
+    ...LEDGER_KINDS.flatMap((kind) =>
+      [...ledgerRows(kind).keys()]
+        .filter((id) => currentRow(kind, id, user))
+        .map((id) => ({ entity: kind, id })),
+    ),
   ]
   const hasMore = offset + limit < all.length
   return {

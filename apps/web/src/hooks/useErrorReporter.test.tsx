@@ -49,6 +49,23 @@ describe('useErrorReporter', () => {
     expect(notify).toHaveBeenCalledWith('[error.conflict.card]', 'error')
   })
 
+  it.each([
+    ['transaction', qk.transaction('X')],
+    ['receipt', qk.receipt('R')],
+    ['budget', qk.budgets({ month: '2027-01-01' })],
+    ['account', qk.accounts(false)],
+    ['category', qk.ledgerCategories],
+    ['rule', qk.categoryRules],
+    ['household', qk.household],
+  ] as const)('가계부 자료 %s의 충돌', (resource, key) => {
+    qc.setQueryData(key, [])
+    const fn = report()
+    act(() => void fn(conflict, resource))
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true)
+    expect(stale()).toEqual([])
+    expect(notify).toHaveBeenCalledWith(`[error.conflict.${resource}]`, 'error')
+  })
+
   it('조회 키를 넘기면 그 키만 무효화한다', () => {
     const fn = report()
     act(() => void fn(conflict, 'card', [qk.cards('T')]))

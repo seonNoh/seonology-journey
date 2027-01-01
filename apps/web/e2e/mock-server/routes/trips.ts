@@ -1,5 +1,6 @@
 import { applyPatch, bad, notFound, page, route, trip } from '../http'
 import { recordChange } from '../changes'
+import { syncTripBudget, touchTripBudgets } from '../ledger'
 import { makeDays, restoreTrip, store, trashTrip, type Rec, type TrashedTrip } from '../store'
 import { haversineM, nowIso, uuidv7 } from '../util'
 
@@ -13,13 +14,14 @@ const detail = (t: Rec) => ({
     .sort((a, b) => a.day_number - b.day_number),
 })
 
-/** 여행을 옮기거나 되돌리면 서버는 하위 자료의 버전도 올려 다른 기기에 알린다. 지출은 변경 추적이 없다 */
+/** 여행을 옮기거나 되돌리면 서버는 하위 자료의 버전도 올려 다른 기기에 알린다. 거래는 바뀌지 않고 예산만 함께 움직인다 */
 function recordTree(t: TrashedTrip): void {
   recordChange('trip', t.trip.id)
   for (const id of t.days.keys()) recordChange('trip_day', id)
   for (const id of t.cards.keys()) recordChange('plan_card', id)
   for (const id of t.checklists.keys()) recordChange('checklist', id)
   for (const id of t.media.keys()) recordChange('media', id)
+  touchTripBudgets(t.trip.id)
 }
 
 route('GET', '/api/v1/trips', 'listTrips', (c) => {
@@ -66,6 +68,7 @@ route('POST', '/api/v1/trips', 'createTrip', (c) => {
     store.days.set(d.id, d)
     recordChange('trip_day', d.id)
   }
+  syncTripBudget(created)
   return { status: 201, body: { trip: created, days } }
 })
 
@@ -78,6 +81,7 @@ route('PATCH', '/api/v1/trips/{tripId}', 'patchTrip', (c) => {
   const t = trip(c.params.tripId!)
   applyPatch(t, c.body, c.user, '여정')
   recordChange('trip', t.id)
+  syncTripBudget(t)
   return { status: 200, body: t }
 })
 

@@ -5,7 +5,21 @@ import { ApiError } from '@/api/client'
 import { qk, qkAll } from '@/api/keys'
 import { useToast } from '@/components/Toast'
 
-export type Resource = 'card' | 'trip' | 'day' | 'media' | 'expense' | 'checklist' | 'settings'
+export type Resource =
+  | 'card'
+  | 'trip'
+  | 'day'
+  | 'media'
+  | 'expense'
+  | 'checklist'
+  | 'settings'
+  | 'transaction'
+  | 'receipt'
+  | 'budget'
+  | 'account'
+  | 'category'
+  | 'rule'
+  | 'household'
 
 /** 버전 충돌이 났을 때 다시 읽을 조회 */
 const CONFLICT_KEYS: Record<Resource, readonly QueryKey[]> = {
@@ -16,6 +30,13 @@ const CONFLICT_KEYS: Record<Resource, readonly QueryKey[]> = {
   expense: [qkAll.expenses],
   checklist: [qkAll.checklists],
   settings: [qk.settings],
+  transaction: [qk.ledger, qkAll.review],
+  receipt: [qk.receipts, qkAll.review],
+  budget: [qkAll.budgets],
+  account: [qkAll.accounts],
+  category: [qk.ledgerCategories],
+  rule: [qk.categoryRules],
+  household: [qk.household],
 }
 
 /** 번역이 있으면 문구를, 없으면 undefined를 돌려준다(i18next는 없는 키를 그대로 돌려준다) */

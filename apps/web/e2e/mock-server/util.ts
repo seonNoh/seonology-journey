@@ -16,6 +16,8 @@ export function uuidv7(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
 
+export const subOf = (user: string): string => `mock-sub-${user}`
+
 export const nowIso = (): string => new Date().toISOString()
 
 /** Allow-Origin은 요청 Origin을 되돌려 주는 쪽(main.ts)에서 붙인다. keycloak-js는 토큰 요청에 쿠키를 싣는다. */

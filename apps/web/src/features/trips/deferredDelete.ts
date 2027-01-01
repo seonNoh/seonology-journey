@@ -4,15 +4,16 @@ import { api, ApiError } from '@/api/client'
 import { UNDO_MS, useToast } from '@/components/Toast'
 import { useErrorReporter } from '@/hooks/useErrorReporter'
 import { setHidden } from './deletedIds'
+import { markSent } from './pendingExpenses'
 
 export { useDeletedIds } from './deletedIds'
 
 /**
- * 카드, 준비물, 지출, 사진의 되돌리기. 서버에는 이 자료의 휴지통이 없으므로 삭제 요청을 5초 늦추고,
- * 그동안은 화면에서만 숨긴다. 되돌리면 요청을 보내지 않으므로 ID와 바우처, 사진 연결이 그대로 남는다.
+ * 카드, 준비물, 지출, 사진의 되돌리기. 삭제 요청을 5초 늦추고 그동안은 화면에서만 숨긴다.
+ * 되돌리면 요청을 보내지 않으므로 ID와 바우처, 사진 연결이 그대로 남는다.
  * 화면을 옮겨도 이어지도록 대기 목록은 화면 밖에 둔다.
  */
-export type DeleteKind = 'card' | 'checklist' | 'expense' | 'media'
+export type DeleteKind = 'card' | 'checklist' | 'transaction' | 'media'
 
 const waiting = new Map<string, { kind: DeleteKind; timer: number }>()
 function sendNow(kind: DeleteKind, id: string) {
@@ -22,8 +23,11 @@ function sendNow(kind: DeleteKind, id: string) {
       return api.DELETE('/api/v1/cards/{cardId}', { params: { path: { cardId: id } }, keepalive })
     case 'checklist':
       return api.DELETE('/api/v1/checklists/{id}', { params: { path: { id } }, keepalive })
-    case 'expense':
-      return api.DELETE('/api/v1/expenses/{id}', { params: { path: { id } }, keepalive })
+    case 'transaction':
+      return api.DELETE('/api/v1/ledger/transactions/{id}', {
+        params: { path: { id } },
+        keepalive,
+      })
     case 'media':
       return api.DELETE('/api/v1/media/{mediaId}', { params: { path: { mediaId: id } }, keepalive })
   }
@@ -33,6 +37,7 @@ function sendNow(kind: DeleteKind, id: string) {
 function flush() {
   for (const [id, { kind, timer }] of waiting) {
     window.clearTimeout(timer)
+    markSent(id)
     void sendNow(kind, id).catch(() => undefined)
   }
   waiting.clear()
@@ -55,6 +60,7 @@ export function useDeferredDelete(): (r: DeleteRequest) => void {
       if (waiting.has(id)) return
       const run = async () => {
         waiting.delete(id)
+        markSent(id)
         try {
           await commit(id)
         } catch (e) {

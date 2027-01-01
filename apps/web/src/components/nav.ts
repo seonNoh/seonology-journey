@@ -50,7 +50,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: 'wallet',
     label: 'nav.ledger',
     feature: 'ledger',
-    isActive: under('/ledger'),
+    isActive: under('/ledger', '/review', '/receipts'),
   },
   {
     key: 'household',

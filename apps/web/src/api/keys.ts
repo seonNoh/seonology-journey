@@ -16,11 +16,35 @@ export const qk = {
   calendars: ['calendars'] as const,
   failedJobs: (tripId: string) => ['failed-jobs', tripId] as const,
   highlights: (tripId: string) => ['highlights', tripId] as const,
+  /** 거래가 바뀌면 함께 바뀌는 조회의 앞부분. 거래, 요약, 예산, 정산, 여행 지출, 계정 잔액이 이 아래에 있다 */
+  ledger: ['ledger'] as const,
+  transactions: ['ledger', 'transactions'] as const,
+  transactionList: (filters: object, limit: number) =>
+    ['ledger', 'transactions', filters, limit] as const,
+  transaction: (id: string) => ['ledger', 'transaction', id] as const,
+  ledgerSummary: (month: string) => ['ledger', 'summary', month] as const,
+  budgets: (scope: object) => ['ledger', 'budgets', scope] as const,
+  tripLedger: (tripId: string) => ['ledger', 'trip', tripId] as const,
+  budgetDraft: (tripId: string) => ['ledger', 'draft', tripId] as const,
+  settlement: (from: string, to: string) => ['ledger', 'settlement', from, to] as const,
+  settlements: ['ledger', 'settlements'] as const,
+  accounts: (includeClosed: boolean) => ['ledger', 'accounts', includeClosed] as const,
+  ledgerCategories: ['ledger-categories'] as const,
+  merchants: (q: string) => ['merchants', q] as const,
+  categoryRules: ['category-rules'] as const,
+  household: ['household'] as const,
+  fx: (date: string, base: string, quotes: string) => ['fx', date, base, quotes] as const,
+  receipts: ['receipts'] as const,
+  receiptList: (filters: object, limit: number) => ['receipts', 'list', filters, limit] as const,
+  receipt: (id: string) => ['receipts', 'one', id] as const,
+  receiptScan: (id: string) => ['receipt-scan', id] as const,
+  priceHistory: (q: string) => ['price-history', q] as const,
+  review: (filters: object) => ['review', filters] as const,
   here: (tripId: string, lat?: string, lng?: string) =>
     lat === undefined ? (['here', tripId] as const) : (['here', tripId, lat, lng] as const),
 }
 
-/** 여행을 가리지 않고 한 종류의 모든 조회를 무효화할 때 쓰는 앞부분 */
+/** 여행이나 조건을 가리지 않고 한 종류의 모든 조회를 무효화할 때 쓰는 앞부분 */
 export const qkAll = {
   trip: ['trip'] as const,
   cards: ['cards'] as const,
@@ -29,4 +53,13 @@ export const qkAll = {
   expenses: ['expenses'] as const,
   checklists: ['checklists'] as const,
   highlights: ['highlights'] as const,
+  ledgerSummary: ['ledger', 'summary'] as const,
+  budgets: ['ledger', 'budgets'] as const,
+  tripLedger: ['ledger', 'trip'] as const,
+  settlement: ['ledger', 'settlement'] as const,
+  accounts: ['ledger', 'accounts'] as const,
+  merchants: ['merchants'] as const,
+  receiptScan: ['receipt-scan'] as const,
+  priceHistory: ['price-history'] as const,
+  review: ['review'] as const,
 }

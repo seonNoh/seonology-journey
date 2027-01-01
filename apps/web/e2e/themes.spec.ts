@@ -94,6 +94,14 @@ for (const theme of ['light', 'dark'] as const)
       await visible(testId)
       await capture(path)
     }
+    for (const [path, testId] of [
+      ['ledger', 'transaction-row'],
+      ['review', 'review-card'],
+    ] as const) {
+      await page.goto(`/${path}`)
+      await visible(testId)
+      await capture(`main-${path}`)
+    }
     // 되돌리기 알림. 5초 뒤에 사라지고 삭제 요청이 나간다
     await page.goto(`/trips/${id}/checklist`)
     await page.getByTestId('check-delete').first().click()

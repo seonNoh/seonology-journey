@@ -1,4 +1,5 @@
 import { encodePolyline, type LngLat } from '../../src/lib/polyline'
+import { seedLedger } from './ledger-seed'
 import { PALETTES, sha256Hex } from './png'
 import { nowIso, uuidv7 } from './util'
 
@@ -44,8 +45,20 @@ export interface TrashedTrip {
   days: Map<string, Rec>
   cards: Map<string, Rec>
   media: Map<string, MediaRecord>
-  expenses: Map<string, Rec>
   checklists: Map<string, Rec>
+}
+
+/** 영수증 한 쪽. 예시 영수증은 원본이 없어 요청 때 그림을 만든다 */
+export interface ReceiptFile {
+  page: number
+  mime_type: string
+  byte_size: number
+  sha256_hex: string
+  width_px?: number
+  height_px?: number
+  /** 예시 그림에 그릴 품목 줄 수 */
+  lines?: number
+  bytes?: Buffer
 }
 
 export const store = {
@@ -53,8 +66,24 @@ export const store = {
   days: new Map<string, Rec>(),
   cards: new Map<string, Rec>(),
   media: new Map<string, MediaRecord>(),
-  expenses: new Map<string, Rec>(),
   checklists: new Map<string, Rec>(),
+  /** 가구 설정은 한 행뿐이다. 변경 기록의 ID는 "1"이다 */
+  household: {} as Rec,
+  accounts: new Map<string, Rec>(),
+  categories: new Map<string, Rec>(),
+  merchants: new Map<string, Rec>(),
+  rules: new Map<string, Rec>(),
+  /** 공동·개인 거래와 휴지통의 거래. 기존 `/expenses`도 여기서 읽고 쓴다 */
+  transactions: new Map<string, Rec>(),
+  budgets: new Map<string, Rec>(),
+  settlements: new Map<string, Rec>(),
+  /** 고시일별 1엔의 가격. 주말은 없다 */
+  fxRates: new Map<string, Record<string, string>>(),
+  receiptScans: new Map<string, Rec>(),
+  /** 스캔 ID별 파일 */
+  receiptFiles: new Map<string, ReceiptFile[]>(),
+  /** 품목은 `items`에 함께 둔다 */
+  receipts: new Map<string, Rec>(),
   pending: new Map<string, PendingUpload>(),
   calendar: null as Rec | null,
   /** 서버가 발급한 캘린더 연결 state. 한 번만 쓸 수 있다 */
@@ -75,7 +104,7 @@ export const store = {
 
 const TZ_JP = 'Asia/Tokyo'
 
-export const subOf = (user: string): string => `mock-sub-${user}`
+export { subOf } from './util'
 
 export function settingsOf(user: string): Rec {
   return (
@@ -106,7 +135,11 @@ function move<T extends object>(from: Map<string, T>, to: Map<string, T>, tripId
   }
 }
 
-const TRIP_TABLES = ['days', 'cards', 'media', 'expenses', 'checklists'] as const
+/**
+ * 휴지통의 여행과 함께 숨기는 자료. 거래는 넣지 않는다. 여행을 지워도 쓴 돈은 월 합계에 남고 `trip_id`도 그대로이다.
+ * 여행 예산은 여행이 있을 때만 보인다(`ledger.ts`의 `alive`).
+ */
+const TRIP_TABLES = ['days', 'cards', 'media', 'checklists'] as const
 
 export function trashTrip(tripId: string): void {
   const trip = store.trips.get(tripId)!
@@ -116,7 +149,6 @@ export function trashTrip(tripId: string): void {
     days: new Map(),
     cards: new Map(),
     media: new Map(),
-    expenses: new Map(),
     checklists: new Map(),
   }
   for (const k of TRIP_TABLES)
@@ -273,7 +305,6 @@ export function seed(): void {
   store.days.clear()
   store.cards.clear()
   store.media.clear()
-  store.expenses.clear()
   store.checklists.clear()
   store.pending.clear()
   store.uploadLog = []
@@ -844,27 +875,7 @@ export function seed(): void {
   })
   store.highlights.set(C, [jejuIds[2]!, jejuIds[1]!])
 
-  // ───────── 지출·체크리스트 ─────────
-  const expenses: [string, string, number, 'JPY' | 'KRW', string][] = [
-    ['meal', '이치란 라멘', 1490, 'JPY', 'card'],
-    ['transport', '스이카 충전', 3000, 'JPY', 'cash'],
-    ['shopping', '면세점', 54000, 'KRW', 'card'],
-  ]
-  for (const [category, merchant, amount, currency, method] of expenses) {
-    const e = {
-      id: uuidv7(),
-      trip_id: A,
-      category,
-      merchant_name: merchant,
-      amount,
-      currency,
-      payment_method: method,
-      spent_at: nowIso(),
-      created_by: 'seon',
-      version: 1,
-    }
-    store.expenses.set(e.id, e)
-  }
+  // ───────── 체크리스트 ─────────
   const checks: [string, string, boolean][] = [
     ['packing', '여권', true],
     ['packing', '충전기·어댑터', false],
@@ -885,6 +896,8 @@ export function seed(): void {
     }
     store.checklists.set(c.id, c)
   })
+
+  seedLedger({ ongoing: A, past: C, today })
 }
 
 export function putPhoto(tripId: string, id: string, over: Rec, palette: number, origin = ''): Rec {

@@ -132,7 +132,13 @@ export function useExpenses(tripId: string | undefined) {
 
 export function useExpenseMutations(tripId: string) {
   const qc = useQueryClient()
-  const invalidate = () => qc.invalidateQueries({ queryKey: qk.expenses(tripId) })
+  // 여행 지출은 가계부의 거래와 같은 자료이다
+  const invalidate = () =>
+    Promise.all(
+      [qk.expenses(tripId), qk.ledger, qkAll.review].map((queryKey) =>
+        qc.invalidateQueries({ queryKey }),
+      ),
+    )
   return {
     create: useMutation({
       mutationFn: (body: ExpenseCreateRequest) =>

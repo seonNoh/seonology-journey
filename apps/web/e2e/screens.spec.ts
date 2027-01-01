@@ -19,14 +19,16 @@ test.beforeEach(async ({ page, request }) => {
 
 const vis = (page: Page, id: string) => page.locator(`[data-testid="${id}"]:visible`)
 
-test('오늘: 다음 일정, 다가오는 여행, 남은 날과 2단계 메뉴만 보인다', async ({
+test('오늘: 다음 일정, 다가오는 여행, 남은 날과 3단계 메뉴만 보인다', async ({
   page,
   request,
 }, info) => {
   await expect(page.getByTestId('next-card')).toBeVisible()
   await expect(page.getByTestId('upcoming-trip').first()).toContainText(/출발까지 \d+일/)
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link')).toHaveText(
-    info.project.name === 'fold' ? ['', '', '', ''] : ['오늘', '여행', '사진', '설정'],
+    info.project.name === 'fold'
+      ? ['', '', '', '', '']
+      : ['오늘', '여행', '사진', '가계부', '설정'],
   )
   await shot(page, info, 'today')
   await page.getByTestId('today-calendar').click()

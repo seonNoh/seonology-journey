@@ -1,6 +1,9 @@
+import { useRef, type ChangeEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useActiveTripId } from '@/hooks/useActiveTrip'
+import { errorText } from '@/hooks/useErrorReporter'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { UploadProvider, useUpload } from '@/features/media/UploadProvider'
 import { BottomNav } from './BottomNav'
@@ -10,6 +13,7 @@ import { Icon } from './Icon'
 import { useLabel } from './labels'
 import type { NavFeature } from './nav'
 import { NavRail } from './NavRail'
+import { useToast } from './Toast'
 import { Button } from './ui'
 
 type ShellWidth = 'narrow' | 'medium' | 'wide'
@@ -23,7 +27,7 @@ function useShellWidth(): ShellWidth {
 }
 
 /** 메뉴의 첫 화면에는 뒤로 버튼을 두지 않는다 */
-const ROOTS = ['/', '/trips', '/gallery', '/settings']
+const ROOTS = ['/', '/trips', '/gallery', '/ledger', '/settings']
 
 function Header({ width }: { width: ShellWidth }) {
   const { t } = useTranslation()
@@ -83,28 +87,90 @@ function Header({ width }: { width: ShellWidth }) {
   )
 }
 
+/**
+ * 영수증 한 장을 찍어 올린다. 올리는 코드는 찍은 뒤에 받는다.
+ * 등록하면 확인함(`/review?scan=<ID>`)으로 옮기고, 올리는 상태와 인식 상태는 그 화면이 보인다.
+ */
+function useReceiptCamera() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const nav = useNavigate()
+  const { notify } = useToast()
+  const input = useRef<HTMLInputElement>(null)
+  const send = async (file: File) => {
+    const receipts = await import('@/api/receipts').catch(() => null)
+    if (!receipts) return notify(t('common.loadFailed'), 'error')
+    try {
+      await receipts.sendReceipt(qc, [file], {
+        source: 'camera',
+        capturedAt: new Date(file.lastModified),
+        onCreated: ({ scan }) => void nav(`/review?scan=${scan.id}`),
+      })
+    } catch (e) {
+      notify(errorText(t, e), 'error')
+    }
+  }
+  return {
+    open: () => input.current?.click(),
+    input: (
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        capture="environment"
+        className="hidden"
+        data-testid="receipt-input"
+        onChange={(e: ChangeEvent<HTMLInputElement>) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) void send(file)
+        }}
+      />
+    ),
+  }
+}
+
 function Capture() {
   const label = useLabel()
+  const nav = useNavigate()
   const { openCamera, openPicker } = useUpload()
+  const receipt = useReceiptCamera()
   return (
-    <CaptureFab
-      actions={[
-        {
-          key: 'camera',
-          label: label('capture.camera'),
-          icon: 'camera',
-          onSelect: openCamera,
-          testId: 'camera-button',
-        },
-        {
-          key: 'photos',
-          label: label('capture.photos'),
-          icon: 'images',
-          onSelect: openPicker,
-          testId: 'capture-photos',
-        },
-      ]}
-    />
+    <>
+      <CaptureFab
+        actions={[
+          {
+            key: 'receipt',
+            label: label('capture.receipt'),
+            icon: 'receipt',
+            onSelect: receipt.open,
+            testId: 'capture-receipt',
+          },
+          {
+            key: 'expense',
+            label: label('capture.expense'),
+            icon: 'pencil',
+            onSelect: () => void nav('/ledger/new'),
+            testId: 'capture-expense',
+          },
+          {
+            key: 'camera',
+            label: label('capture.camera'),
+            icon: 'camera',
+            onSelect: openCamera,
+            testId: 'camera-button',
+          },
+          {
+            key: 'photos',
+            label: label('capture.photos'),
+            icon: 'images',
+            onSelect: openPicker,
+            testId: 'capture-photos',
+          },
+        ]}
+      />
+      {receipt.input}
+    </>
   )
 }
 
@@ -112,7 +178,7 @@ export function AppShell({
   features,
   skipLabel,
 }: {
-  /** 뒤 단계에서 켜는 메뉴. 기본은 오늘, 여행, 사진, 설정만 보인다 */
+  /** 뒤 단계에서 켜는 메뉴. 없으면 오늘, 여행, 사진, 설정만 보인다 */
   features?: readonly NavFeature[]
   skipLabel?: string
 }) {

@@ -21,6 +21,8 @@ export const nav = {
     open: '기록하기',
     camera: '사진 찍기',
     photos: '사진 올리기',
+    receipt: '영수증 찍기',
+    expense: '지출 입력',
   },
   sync: {
     pending: '전송 대기',

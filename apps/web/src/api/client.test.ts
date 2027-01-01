@@ -123,6 +123,11 @@ describe('Idempotency-Key', () => {
     expect(new Set(sent.map((s) => s.key)).size).toBe(4)
   })
 
+  it('영수증 다시 인식에는 붙인다. 실패 작업 재시도와 주소 끝이 같다', async () => {
+    await unwrap(api.POST('/api/v1/receipt-scans/{id}/retry', { params: { path: { id: TRIP } } }))
+    expect(sent[0].key).toMatch(V7)
+  })
+
   it('직접 정한 키를 그대로 보낸다', async () => {
     await unwrap(
       api.PATCH('/api/v1/me/settings', {

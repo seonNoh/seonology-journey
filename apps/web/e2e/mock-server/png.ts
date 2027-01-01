@@ -57,6 +57,11 @@ export function scenePng(width: number, height: number, s: Scene): Buffer {
       raw[p + 2] = c[2]
     }
   }
+  return encodeRgb(width, height, raw)
+}
+
+/** 줄마다 필터 바이트가 앞에 있는 RGB 자료를 PNG로 묶는다 */
+function encodeRgb(width: number, height: number, raw: Buffer): Buffer {
   const ihdr = Buffer.alloc(13)
   ihdr.writeUInt32BE(width, 0)
   ihdr.writeUInt32BE(height, 4)
@@ -68,6 +73,28 @@ export function scenePng(width: number, height: number, s: Scene): Buffer {
     chunk('IDAT', deflateSync(raw)),
     chunk('IEND', Buffer.alloc(0)),
   ])
+}
+
+/** 품목 줄이 회색 막대로 그려진 영수증 그림. 줄 간격이 일정해 품목 번호로 위치를 찾을 수 있다 */
+export function receiptPng(width: number, height: number, lines: number): Buffer {
+  const row = 1 + width * 3
+  const raw = Buffer.alloc(row * height, 0xfb)
+  const bar = (y0: number, h: number, x0: number, x1: number, shade: number) => {
+    for (let y = y0; y < y0 + h; y++) raw.fill(shade, y * row + 1 + x0 * 3, y * row + 1 + x1 * 3)
+  }
+  for (let y = 0; y < height; y++) raw[y * row] = 0
+  const [m, step] = [Math.round(width * 0.08), Math.floor((height * 0.6) / Math.max(1, lines))]
+  const h = Math.max(2, Math.round(height * 0.012))
+  bar(Math.round(height * 0.05), h * 2, Math.round(width * 0.25), Math.round(width * 0.75), 60)
+  for (let i = 0; i < lines; i++) {
+    const y = Math.round(height * 0.15) + i * step
+    bar(y, h, m, Math.round(width * (0.42 + (i % 3) * 0.08)), 110)
+    bar(y, h, Math.round(width * 0.78), width - m, 110)
+  }
+  bar(Math.round(height * 0.8), 1, m, width - m, 150)
+  bar(Math.round(height * 0.84), h * 2, m, Math.round(width * 0.4), 40)
+  bar(Math.round(height * 0.84), h * 2, Math.round(width * 0.66), width - m, 40)
+  return encodeRgb(width, height, raw)
 }
 
 export const sha256Hex = (b: Buffer | Uint8Array): string =>

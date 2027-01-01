@@ -44,10 +44,10 @@ const IDEMPOTENCY_HEADER = 'Idempotency-Key'
 
 /**
  * 서버가 `Idempotency-Key`를 저장하지 않는 변경 요청. 헤더를 보내도 효과가 없다.
- * 사진 올리기, 바우처 해석, 외부 연동, 푸시 등록, 작업 재시도가 해당한다.
+ * 사진 올리기, 바우처 해석, 외부 연동, 푸시 등록, 실패 작업 재시도가 해당한다. 영수증 다시 인식(`/receipt-scans/{id}/retry`)은 키를 저장한다.
  */
 const NOT_IDEMPOTENT =
-  /(\/vouchers:parse|\/media:presign|\/media:confirm|\/calendar:sync|\/retry)$|\/api\/v1\/(integrations|push)\//
+  /(\/vouchers:parse|\/media:presign|\/media:confirm|\/calendar:sync|\/jobs\/[^/]+\/retry)$|\/api\/v1\/(integrations|push)\//
 
 function acceptsIdempotencyKey(method: string, schemaPath: string): boolean {
   return /^(POST|PUT|PATCH|DELETE)$/.test(method) && !NOT_IDEMPOTENT.test(schemaPath)

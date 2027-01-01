@@ -16,6 +16,7 @@ import {
   TrainFront,
   User,
   Utensils,
+  Wallet,
   X,
 } from 'lucide-react'
 import type { MoreIconName } from './moreIcons'
@@ -37,6 +38,7 @@ const CORE = {
   'train-front': TrainFront,
   user: User,
   utensils: Utensils,
+  wallet: Wallet,
   x: X,
 } satisfies Record<string, LucideIcon>
 

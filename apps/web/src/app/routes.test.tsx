@@ -6,14 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const stub = vi.hoisted(() => (name: string) => () => <p data-testid="page">{name}</p>)
 const layout = vi.hoisted(() => ({ mounts: 0 }))
+const shell = vi.hoisted(() => ({ features: undefined as readonly string[] | undefined }))
 vi.mock('./RequireAuth', () => ({ RequireAuth: () => <Outlet /> }))
 vi.mock('@/components/AppShell', () => ({
-  AppShell: ({ skipLabel }: { skipLabel?: string }) => (
-    <>
-      <a href="#main-content">{skipLabel}</a>
-      <Outlet />
-    </>
-  ),
+  AppShell: ({ skipLabel, features }: { skipLabel?: string; features?: readonly string[] }) => {
+    shell.features = features
+    return (
+      <>
+        <a href="#main-content">{skipLabel}</a>
+        <Outlet />
+      </>
+    )
+  },
 }))
 vi.mock('./TripLayout', () => ({
   TripLayout: () => {
@@ -35,6 +39,17 @@ vi.mock('@/pages/GuidePage', () => ({
 vi.mock('@/pages/CalendarPage', () => ({ CalendarPage: stub('calendar') }))
 vi.mock('@/pages/SettingsPage', () => ({ SettingsPage: stub('settings') }))
 vi.mock('@/pages/CalendarCallbackPage', () => ({ CalendarCallbackPage: stub('callback') }))
+vi.mock('@/pages/LedgerPage', () => ({ LedgerPage: stub('ledger') }))
+vi.mock('@/pages/LedgerNewPage', () => ({ LedgerNewPage: stub('ledger-new') }))
+vi.mock('@/pages/TransactionDetailPage', () => ({
+  TransactionDetailPage: stub('transaction-detail'),
+}))
+vi.mock('@/pages/LedgerBudgetsPage', () => ({ LedgerBudgetsPage: stub('ledger-budgets') }))
+vi.mock('@/pages/LedgerSettlementPage', () => ({ LedgerSettlementPage: stub('ledger-settlement') }))
+vi.mock('@/pages/LedgerSettingsPage', () => ({ LedgerSettingsPage: stub('ledger-settings') }))
+vi.mock('@/pages/LedgerPricesPage', () => ({ LedgerPricesPage: stub('ledger-prices') }))
+vi.mock('@/pages/ReviewPage', () => ({ ReviewPage: stub('review') }))
+vi.mock('@/pages/ReceiptPage', () => ({ ReceiptPage: stub('receipt') }))
 vi.mock('@/pages/LoginPage', () => ({ LoginPage: stub('login') }))
 vi.mock('@/pages/ForbiddenPage', () => ({ ForbiddenPage: stub('forbidden') }))
 vi.mock('@/pages/NotFoundPage', () => ({ NotFoundPage: stub('not-found') }))
@@ -77,20 +92,29 @@ describe('웹 주소', () => {
     ['/gallery?type=video&q=a', 'gallery'],
     ['/settings?trip=t1#sec-jobs', 'settings'],
     ['/settings/calendar/callback?code=a&state=b', 'callback'],
+    ['/ledger?month=2027-01&category=c&trip=t&payer=seon', 'ledger'],
+    ['/ledger/new', 'ledger-new'],
+    ['/ledger/01900000-0000-7000-8000-000000000001', 'transaction-detail'],
+    ['/ledger/budgets', 'ledger-budgets'],
+    ['/ledger/settlement', 'ledger-settlement'],
+    ['/ledger/settings?tab=rules', 'ledger-settings'],
+    ['/ledger/prices?q=a', 'ledger-prices'],
+    ['/review?scan=s1', 'review'],
+    ['/receipts/r1', 'receipt'],
     ['/login', 'login'],
     ['/forbidden', 'forbidden'],
   ])('%s', async (path, page) => {
     open(path)
-    expect(await screen.findByTestId('page')).toHaveTextContent(page)
+    expect((await screen.findByTestId('page')).textContent).toBe(page)
   })
 
   it.each([
-    '/ledger',
-    '/ledger/new',
+    '/ledger/recurring',
+    '/ledger/import',
+    '/receipts',
     '/household',
     '/places',
     '/discover',
-    '/review',
     '/search?q=a',
     '/recaps/2026',
     '/media/m1',
@@ -106,6 +130,12 @@ describe('웹 주소', () => {
     open('/?tab=archive')
     expect(await screen.findByText('trips')).toBeInTheDocument()
     expect(screen.getByTestId('where')).toHaveTextContent('/trips?tab=archive')
+  })
+
+  it('가계부 메뉴를 켠다', async () => {
+    open('/')
+    await screen.findByTestId('page')
+    expect(shell.features).toEqual(['ledger'])
   })
 
   it('건너뛰기 링크의 문구를 언어에 맞춰 넘긴다', async () => {

@@ -57,6 +57,25 @@ export function keysForChange(qc: QueryClient, change: SyncChange): QueryKey[] {
         : [qk.media, qkAll.vouchers, qkAll.highlights]
     case 'user_settings':
       return [qk.settings]
+    case 'transaction':
+      // 공동에서 개인으로 바뀐 거래는 상대에게 본문 없는 삭제로 온다. 여행을 찾지 않고 모두 다시 읽는다
+      return [qk.ledger, qkAll.review, qkAll.expenses]
+    case 'receipt':
+    case 'receipt_scan':
+      // 월 요약에는 확인할 건수가 있다
+      return [qk.receipts, qkAll.receiptScan, qkAll.review, qkAll.priceHistory, qkAll.ledgerSummary]
+    case 'budget':
+      return [qkAll.budgets, qkAll.ledgerSummary, qkAll.tripLedger]
+    case 'account':
+      return [qkAll.accounts, qk.transactions]
+    case 'category':
+      return [qk.ledgerCategories, qk.transactions]
+    case 'merchant':
+      return [qkAll.merchants, qk.transactions]
+    case 'category_rule':
+      return [qk.categoryRules, qk.transactions]
+    case 'household_settings':
+      return [qk.household, qkAll.ledgerSummary, qkAll.settlement]
     default:
       // 알림함, 준비물 틀, 뒤 단계의 항목은 화면이 없다
       return []

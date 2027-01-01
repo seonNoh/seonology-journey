@@ -120,3 +120,11 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * 어두운 화면은 bg-weak와 bg-raised의 값이 같아(문서 03) 카드와 시트 안의 보조 버튼과 타일이 보이지 않는다.
+ * 그 안에서만 한 단계 밝은 bg-soft를 쓴다.
+ */
+:root[data-theme='dark'] .bg-bg-raised {
+  --color-bg-weak: var(--color-bg-soft);
+}

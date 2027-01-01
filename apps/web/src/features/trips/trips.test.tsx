@@ -3,7 +3,6 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/api/client'
-import { qk } from '@/api/hooks'
 import type { Trip } from '@/api/types'
 import i18n from '@/app/i18n'
 import { ko } from '@/app/locales/ko'
@@ -12,9 +11,7 @@ import { ToastProvider, UNDO_MS } from '@/components/Toast'
 import { TripSheet } from '@/features/home/TripSheet'
 import { ChecklistSection } from './ChecklistSection'
 import { readDeletedTrips } from '@/app/deletedTrips'
-import { ExpenseSection } from './ExpenseSection'
 import { isEdited, mergeForm } from './mergeForm'
-import { HIDDEN_AMOUNT } from '@/app/amounts'
 
 const trip = {
   id: 'trip-9',
@@ -115,7 +112,7 @@ describe('여행 양식', () => {
   })
 })
 
-describe('준비물과 지출', () => {
+describe('준비물', () => {
   it('준비물 삭제는 5초 뒤에 보내고 그 안에 되돌릴 수 있다', async () => {
     replies['/api/v1/trips/{tripId}/checklists'] = {
       items: [
@@ -143,42 +140,5 @@ describe('준비물과 지출', () => {
     fireEvent.click(screen.getByTestId('check-delete'))
     await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 100))
     expect(remove).toHaveBeenCalledTimes(1)
-  })
-
-  const expenses = {
-    items: [
-      {
-        id: 'e1',
-        category: 'meal',
-        merchant_name: '라멘',
-        amount: 1200,
-        currency: 'JPY',
-        payment_method: 'cash',
-        spent_at: '2026-12-03T03:00:00Z',
-      },
-    ],
-    totals: { JPY: 4490, KRW: 54000 },
-    nextCursor: null,
-  }
-
-  it('지출을 삭제하면 기다리는 동안에도 합계에서 뺀다', async () => {
-    replies['/api/v1/trips/{tripId}/expenses'] = expenses
-    show(<ExpenseSection tripId="trip-9" tz="Asia/Tokyo" />)
-    expect(await screen.findByText('1,200엔')).toBeInTheDocument()
-    expect(screen.getByTestId('expense-totals')).toHaveTextContent('4,490엔')
-    fireEvent.click(screen.getByTestId('expense-delete'))
-    expect(screen.getByTestId('expense-totals')).toHaveTextContent('3,290엔')
-    fireEvent.click(screen.getByRole('button', { name: ko.common.undo }))
-    expect(screen.getByTestId('expense-totals')).toHaveTextContent('4,490엔')
-  })
-
-  it('금액 숨김이 켜져 있으면 금액을 가린다', async () => {
-    replies['/api/v1/trips/{tripId}/expenses'] = expenses
-    qc.setQueryData(qk.settings, { hide_amounts: true, version: 1 })
-    replies['/api/v1/me/settings'] = { hide_amounts: true, version: 1 }
-    show(<ExpenseSection tripId="trip-9" tz="Asia/Tokyo" />)
-    expect(await screen.findByText('라멘')).toBeInTheDocument()
-    expect(screen.getByTestId('expense-totals')).toHaveTextContent(HIDDEN_AMOUNT)
-    expect(screen.getByTestId('expense-section')).not.toHaveTextContent(/1,200|4,490|54,000/)
   })
 })

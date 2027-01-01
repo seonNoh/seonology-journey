@@ -6,7 +6,8 @@ import { apiStats, handleApi, resetApi, VAPID_PUBLIC_KEY } from './api'
 import { expireCursors, recordChange, resetChanges } from './changes'
 import { imageSize } from './image'
 import { control, handleOidc, oidcStats, resetOidc } from './oidc'
-import { PALETTES, scenePng, sha256Hex } from './png'
+import { PALETTES, receiptPng, scenePng, sha256Hex } from './png'
+import { recognition, resetRecognition } from './receipts'
 import { Spec } from './spec'
 import { seed, store } from './store'
 import { CORS, nowIso, readBody, send } from './util'
@@ -60,6 +61,19 @@ function sendBytes(req: IncomingMessage, res: ServerResponse, body: Buffer, type
   })
 }
 
+/** 올린 영수증은 원본을, 예시 영수증은 품목 줄을 그린 그림을 내보낸다 */
+function receiptImage(name: string): { body: Buffer; type: string } | null {
+  const m = /^receipt-(.+)-(\d+)$/.exec(name)
+  const f = m && store.receiptFiles.get(m[1]!)?.find((x) => x.page === Number(m[2]))
+  if (!f) return null
+  if (f.bytes) return { body: f.bytes, type: f.mime_type }
+  if (!f.lines) return null
+  const key = `receipt:${f.lines}`
+  const body = pngCache.get(key) ?? receiptPng(600, 1200, f.lines)
+  pngCache.set(key, body)
+  return { body, type: 'image/png' }
+}
+
 const SEED_CLIP = readFileSync(resolve(import.meta.dirname, '../fixtures/clip.webm'))
 
 const STYLE = {
@@ -81,6 +95,7 @@ const server = createServer(async (req, res) => {
       resetOidc()
       resetApi()
       resetChanges()
+      resetRecognition()
       resetWs()
       return send(res, 200, { ok: true })
     }
@@ -90,6 +105,13 @@ const server = createServer(async (req, res) => {
       if (typeof b.loginUser === 'string') control.loginUser = b.loginUser
       if ('partnerBattery' in b) wsControl.partnerBattery = b.partnerBattery
       return send(res, 200, control)
+    }
+    // 다음에 올리는 영수증의 인식 결과와 걸리는 시간을 정한다(receipts.ts의 Outcome)
+    if (url.pathname === '/__mock/receipts' && req.method === 'POST') {
+      const b = JSON.parse((await readBody(req)).toString('utf8') || '{}')
+      if (Array.isArray(b.next)) recognition.next = b.next
+      if (typeof b.delayMs === 'number') recognition.delayMs = b.delayMs
+      return send(res, 200, recognition)
     }
     if (url.pathname === '/__mock/stats') {
       return send(res, 200, {
@@ -162,6 +184,11 @@ const server = createServer(async (req, res) => {
     if (url.pathname.startsWith('/files/')) {
       const name = decodeURIComponent(url.pathname.slice('/files/'.length))
       if (name === 'seed-clip.webm') return sendBytes(req, res, SEED_CLIP, 'video/webm')
+      if (name.startsWith('receipt-')) {
+        const image = receiptImage(name)
+        if (!image) return send(res, 404, { error: 'not found' })
+        return sendBytes(req, res, image.body, image.type)
+      }
       if (name.startsWith('up-')) {
         const rec = store.media.get(name.slice(3))
         if (!rec?.bytes) return send(res, 404, { error: 'not found' })
@@ -223,6 +250,25 @@ const server = createServer(async (req, res) => {
       if (!ok) return send(res, 400, { error: 'checksum or size mismatch' })
       p.bytes = body
       return send(res, 200, undefined, { ETag: `"${sha256Hex(body).slice(0, 16)}"` })
+    }
+
+    // 영수증의 서명 주소. 쪽마다 따로 받는다
+    const receiptUp = /^\/__upload-receipt\/([^/]+)\/(\d+)$/.exec(url.pathname)
+    if (receiptUp && req.method === 'PUT') {
+      const files = store.receiptFiles.get(receiptUp[1]!)
+      const f = files?.find((x) => x.page === Number(receiptUp[2]))
+      const body = await readBody(req)
+      if (!f) return send(res, 404, { error: 'unknown receipt upload' })
+      const ok =
+        sha256Hex(body) === f.sha256_hex &&
+        body.length === f.byte_size &&
+        String(req.headers['content-type'] ?? '') === f.mime_type
+      if (!ok) return send(res, 400, { error: 'checksum, size or type mismatch' })
+      f.bytes = body
+      const dims = imageSize(body)
+      f.width_px ??= dims?.w
+      f.height_px ??= dims?.h
+      return send(res, 200, undefined, { ETag: `"${f.sha256_hex.slice(0, 16)}"` })
     }
 
     if (await handleOidc(req, res, url, ORIGIN)) return

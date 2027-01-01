@@ -274,6 +274,14 @@ describe('keysForChange', () => {
   })
   const del = (entity: SyncChange['entity']): SyncChange => ({ entity, id: 'X', op: 'delete' })
   const inTrip = { trip_id: 'T' }
+  const TRANSACTIONS = ['ledger', 'transactions']
+  const RECEIPT = [
+    ['receipts'],
+    ['receipt-scan'],
+    ['review'],
+    ['price-history'],
+    ['ledger', 'summary'],
+  ]
 
   it.each<[string, SyncChange, QueryKey[]]>([
     ['trip', upsert('trip'), [['trips'], ['trip', 'X']]],
@@ -297,7 +305,29 @@ describe('keysForChange', () => {
     ['user_settings', upsert('user_settings'), [['settings']]],
     ['notification', upsert('notification'), []],
     ['checklist_template', upsert('checklist_template'), []],
-    ['뒤 단계의 항목', upsert('transaction'), []],
+    ['transaction', upsert('transaction', inTrip), [['ledger'], ['review'], ['expenses']]],
+    ['개인으로 바뀐 거래', del('transaction'), [['ledger'], ['review'], ['expenses']]],
+    ['receipt', upsert('receipt'), RECEIPT],
+    ['receipt_scan 삭제', del('receipt_scan'), RECEIPT],
+    [
+      'budget',
+      upsert('budget'),
+      [
+        ['ledger', 'budgets'],
+        ['ledger', 'summary'],
+        ['ledger', 'trip'],
+      ],
+    ],
+    ['account', upsert('account'), [['ledger', 'accounts'], TRANSACTIONS]],
+    ['category', upsert('category'), [['ledger-categories'], TRANSACTIONS]],
+    ['merchant', upsert('merchant'), [['merchants'], TRANSACTIONS]],
+    ['category_rule', del('category_rule'), [['category-rules'], TRANSACTIONS]],
+    [
+      'household_settings',
+      upsert('household_settings'),
+      [['household'], ['ledger', 'summary'], ['ledger', 'settlement']],
+    ],
+    ['뒤 단계의 항목', upsert('recurring_rule'), []],
   ])('%s', (_name, change, keys) => {
     expect(keysForChange(qc, change)).toEqual(keys)
   })

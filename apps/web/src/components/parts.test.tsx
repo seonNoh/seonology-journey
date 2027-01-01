@@ -11,6 +11,7 @@ import { Chip } from './Chip'
 import { Icon } from './Icon'
 import { LABELS } from './labels'
 import { ListRow } from './ListRow'
+import { categoryIcon } from './moreIcons'
 import { navItems } from './nav'
 import { Progress, Ring } from './Progress'
 import { SyncBadge } from './SyncBadge'
@@ -46,6 +47,12 @@ describe('Icon', () => {
     expect(stroke(<Icon name="plus" size={16} />)).toBe('1.5')
     expect(stroke(<Icon name="plus" size={20} />)).toBe('1.75')
     expect(stroke(<Icon name="plus" size={24} />)).toBe('2')
+  })
+
+  it('가계부 분류의 아이콘은 있는 이름만 쓰고 모르는 이름은 꼬리표로 그린다', () => {
+    expect(categoryIcon('shopping-basket')).toBe('shopping-basket')
+    expect(categoryIcon('utensils')).toBe('utensils')
+    expect(categoryIcon('unknown')).toBe('tag')
   })
 
   it('부품 코드에 HTML 주입이 없다', () => {
@@ -130,6 +137,17 @@ describe('메뉴', () => {
     ])
     expect(screen.getByRole('link', { name: '여행' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: '사진' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('가계부 메뉴는 확인함과 영수증 화면에서도 선택된다', () => {
+    const active = (path: string) =>
+      navItems('bar', ['ledger'])
+        .filter((i) => i.isActive(path))
+        .map((i) => i.key)
+    expect(navItems('bar', ['ledger'])).toHaveLength(5)
+    for (const p of ['/ledger', '/ledger/new', '/review', '/receipts/r1'])
+      expect(active(p), p).toEqual(['ledger'])
+    expect(active('/trips/t1/ledger')).toEqual(['trips'])
   })
 
   it('뒤 단계 메뉴는 켤 때만 보이고 가계 현황은 왼쪽 메뉴에만 있다', () => {

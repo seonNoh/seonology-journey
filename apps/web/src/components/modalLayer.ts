@@ -14,6 +14,7 @@ interface Layer {
 const layers: Layer[] = []
 let ownPop = false
 let syncTimer: number | undefined
+let ownPopTimer: number | undefined
 let prevOverflow = ''
 
 const depth = () => Number((window.history.state as Record<string, unknown> | null)?.[DEPTH] ?? 0)
@@ -31,7 +32,8 @@ function scheduleSync() {
       ownPop = true
       window.history.go(layers.length - cur)
       // 돌아갈 기록이 없으면 popstate가 오지 않는다
-      window.setTimeout(() => (ownPop = false), 1000)
+      window.clearTimeout(ownPopTimer)
+      ownPopTimer = window.setTimeout(() => (ownPop = false), 1000)
     }
   }, 0)
 }
@@ -61,6 +63,20 @@ function removeLayer(layer: Layer) {
   layers.splice(layers.indexOf(layer), 1)
   if (layers.length === 0) document.body.style.overflow = prevOverflow
   scheduleSync()
+}
+
+/**
+ * 시험 환경을 정리하기 전에 남은 예약, 이벤트, 방문 기록 표시를 지운다. 화면에서는 부르지 않는다.
+ * jsdom을 정리해도 예약은 취소되지 않아 그 뒤에 실행되면 `window`가 없다.
+ */
+export function resetModalLayers() {
+  window.clearTimeout(syncTimer)
+  window.clearTimeout(ownPopTimer)
+  window.removeEventListener('popstate', onPopState)
+  if (layers.length > 0) document.body.style.overflow = prevOverflow
+  layers.length = 0
+  ownPop = false
+  if (depth() > 0) window.history.replaceState(null, '')
 }
 
 const FOCUSABLE =

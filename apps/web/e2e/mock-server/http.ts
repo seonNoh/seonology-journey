@@ -87,6 +87,7 @@ export function route(
 export const bad = (message: string) => new HttpError(400, 'VALIDATION_FAILED', message)
 export const notFound = (what: string) =>
   new HttpError(404, 'NOT_FOUND', `${what}을(를) 찾을 수 없습니다.`)
+export const forbidden = (message: string) => new HttpError(403, 'FORBIDDEN', message)
 export const conflict = (what: string, v: number) =>
   new HttpError(409, 'VERSION_CONFLICT', `다른 기기에서 먼저 수정된 ${what}입니다.`, v)
 
@@ -141,7 +142,7 @@ const saved = new Map<string, SavedResponse>()
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 /** 서버가 키의 형식만 확인하고 응답을 저장하지 않는 요청 */
 const NOT_SAVED =
-  /(\/media:presign|\/media:confirm|\/calendar:sync|\/retry)$|\/api\/v1\/(integrations|push)\//
+  /(\/media:presign|\/media:confirm|\/calendar:sync|\/jobs\/[^/]+\/retry)$|\/api\/v1\/(integrations|push)\//
 
 /** 헤더가 없으면 null이다. UUIDv7이 아니거나 같은 키로 다른 내용을 보내면 400이다 */
 function idempotencySlot(

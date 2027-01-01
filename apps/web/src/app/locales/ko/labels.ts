@@ -1,0 +1,25 @@
+/** 차트, 금액 입력, 거래 행처럼 여러 화면이 함께 쓰는 부품의 문구 */
+export const labels = {
+  parts: {
+    showTable: '표로 보기',
+    hideTable: '표 닫기',
+    other: '기타',
+    item: '항목',
+    date: '날짜',
+    amount: '금액',
+    ratio: '비율',
+    noData: '자료가 없습니다',
+    plus: '더하기',
+    minus: '빼기',
+    currency: '통화',
+    moneyInvalid: '금액을 확인해 주세요.',
+    moneyDigits: '{{currency}} 금액은 소수 없이 입력해 주세요.',
+    rowActions: '{{name}} 작업',
+    selectRow: '{{name}} 선택',
+    categorize: '분류 변경',
+    noMerchant: '가게 이름 없음',
+    refund: '환불',
+    transfer: '이체',
+    about: '약 {{amount}}',
+  },
+}

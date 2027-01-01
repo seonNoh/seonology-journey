@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Route, Routes } from 'react-router'
 import { AppShell } from '@/components/AppShell'
+import type { NavFeature } from '@/components/nav'
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
 import { HomePage } from '@/pages/HomePage'
 import { lazyPage } from './lazyPage'
@@ -25,6 +26,25 @@ const SettingsPage = lazyPage(() => import('@/pages/SettingsPage').then((m) => m
 const CalendarCallbackPage = lazyPage(() =>
   import('@/pages/CalendarCallbackPage').then((m) => m.CalendarCallbackPage),
 )
+const LedgerPage = lazyPage(() => import('@/pages/LedgerPage').then((m) => m.LedgerPage))
+const LedgerNewPage = lazyPage(() => import('@/pages/LedgerNewPage').then((m) => m.LedgerNewPage))
+const TransactionDetailPage = lazyPage(() =>
+  import('@/pages/TransactionDetailPage').then((m) => m.TransactionDetailPage),
+)
+const LedgerBudgetsPage = lazyPage(() =>
+  import('@/pages/LedgerBudgetsPage').then((m) => m.LedgerBudgetsPage),
+)
+const LedgerSettlementPage = lazyPage(() =>
+  import('@/pages/LedgerSettlementPage').then((m) => m.LedgerSettlementPage),
+)
+const LedgerSettingsPage = lazyPage(() =>
+  import('@/pages/LedgerSettingsPage').then((m) => m.LedgerSettingsPage),
+)
+const LedgerPricesPage = lazyPage(() =>
+  import('@/pages/LedgerPricesPage').then((m) => m.LedgerPricesPage),
+)
+const ReviewPage = lazyPage(() => import('@/pages/ReviewPage').then((m) => m.ReviewPage))
+const ReceiptPage = lazyPage(() => import('@/pages/ReceiptPage').then((m) => m.ReceiptPage))
 const LoginPage = lazyPage(() => import('@/pages/LoginPage').then((m) => m.LoginPage))
 const NotFoundPage = lazyPage(() => import('@/pages/NotFoundPage').then((m) => m.NotFoundPage))
 
@@ -34,12 +54,15 @@ const page = (Page: ComponentType) => (
   </PageFrame>
 )
 
+/** 이번 단계까지 켠 메뉴. 장소는 4단계, 가계 현황은 6단계에서 켠다 */
+const FEATURES: readonly NavFeature[] = ['ledger']
+
 function Shell() {
   const { t } = useTranslation()
-  return <AppShell skipLabel={t('nav.skip')} />
+  return <AppShell skipLabel={t('nav.skip')} features={FEATURES} />
 }
 
-/** 뒤 단계의 주소(/ledger, /places 등)는 그 단계에서 넣는다. 그때까지는 없는 주소로 처리한다 */
+/** 뒤 단계의 주소(/places, /household 등)는 그 단계에서 넣는다. 그때까지는 없는 주소로 처리한다 */
 export function AppRoutes() {
   return (
     <Routes>
@@ -58,6 +81,18 @@ export function AppRoutes() {
           </Route>
           <Route path="calendar" element={page(CalendarPage)} />
           <Route path="gallery" element={page(GalleryPage)} />
+          <Route path="ledger" element={page(LedgerPage)} />
+          <Route path="ledger/new" element={page(LedgerNewPage)} />
+          <Route path="ledger/budgets" element={page(LedgerBudgetsPage)} />
+          <Route path="ledger/settlement" element={page(LedgerSettlementPage)} />
+          <Route path="ledger/settings" element={page(LedgerSettingsPage)} />
+          <Route path="ledger/prices" element={page(LedgerPricesPage)} />
+          {/* 6단계의 주소. 적어 두지 않으면 거래 ID로 읽는다 */}
+          <Route path="ledger/recurring" element={page(NotFoundPage)} />
+          <Route path="ledger/import" element={page(NotFoundPage)} />
+          <Route path="ledger/:id" element={page(TransactionDetailPage)} />
+          <Route path="review" element={page(ReviewPage)} />
+          <Route path="receipts/:receiptId" element={page(ReceiptPage)} />
           <Route path="settings" element={page(SettingsPage)} />
           <Route path="settings/calendar/callback" element={page(CalendarCallbackPage)} />
           <Route path="*" element={page(NotFoundPage)} />
