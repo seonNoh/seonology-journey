@@ -1,6 +1,7 @@
 package syncer
 
 import (
+	"io/fs"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	app "git.seonology.com/seonology/seonology-journey/apps/server/internal/application/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	money "git.seonology.com/seonology/seonology-journey/apps/server/internal/domain/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/migrations"
 )
 
 func TestLedgerKeys(t *testing.T) {
@@ -43,7 +45,8 @@ func TestSubqueriesCheckVisibility(t *testing.T) {
 				continue
 			}
 			// 계정 잔액은 두 사람에게 같은 값을 보여 주려고 상대의 비공개 거래도 더한다.
-			if entity == app.Account && match[1] == "ledger_transactions" {
+			// 카드 대금의 예정액도 같다. 카드 계정을 볼 수 있는 사람에게만 보낸다.
+			if (entity == app.Account || entity == app.CardStatement && match[2] == "t") && match[1] == "ledger_transactions" {
 				continue
 			}
 			checked++
@@ -56,9 +59,55 @@ func TestSubqueriesCheckVisibility(t *testing.T) {
 		}
 	}
 	// 정산 계정, 지난 예산, 이월하는 예산의 기간, 지난 지출, 환불 원거래, 거래의 영수증과 수집한 결제, 스캔의 영수증,
-	// 영수증의 거래, 중복, 계정, 사진에 함께 찍힌 영수증
-	if checked != 12 {
-		t.Errorf("%d subqueries were checked, want 12", checked)
+	// 영수증의 거래, 중복, 계정, 사진에 함께 찍힌 영수증,
+	// 정기 이체의 받는 계정과 마지막 거래, 카드 대금을 낸 거래, 결제의 계정과 거래, 적립 목표의 계정
+	if checked != 18 {
+		t.Errorf("%d subqueries were checked, want 18", checked)
+	}
+}
+
+// visible_to로 거르는 표에는 그 열이 있어야 한다. 없으면 모든 기기의 동기화가 실패한다.
+func TestScopedTablesHaveVisibleTo(t *testing.T) {
+	files, err := fs.Glob(migrations.Files, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := ""
+	for _, file := range files {
+		raw, err := migrations.Files.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		schema += string(raw)
+	}
+	checked := 0
+	for entity, source := range sources {
+		table := strings.Fields(source.from)[0]
+		if !source.scoped || strings.HasPrefix(table, "(") { // 괄호는 visible_to를 직접 붙인 조회
+			continue
+		}
+		checked++
+		create := regexp.MustCompile(`(?s)CREATE TABLE ` + table + ` \(.*?\n\);`).FindString(schema)
+		altered := strings.Join(regexp.MustCompile(`ALTER TABLE `+table+`\b[^;]*;`).FindAllString(schema, -1), "")
+		if !regexp.MustCompile(`\n\s*(ADD COLUMN\s+)?visible_to\b`).MatchString(create + altered) {
+			t.Errorf("%s: %s에 visible_to가 없다", entity, table)
+		}
+	}
+	if checked < 10 {
+		t.Errorf("확인한 표 %d개", checked)
+	}
+}
+
+// 원문, 키의 식별값, 중복 키, 해석한 값은 읽지 않는다. 역의 번호만 parsed에서 꺼낸다.
+func TestCaptureSourceHidesRaw(t *testing.T) {
+	items, _ := sources[app.Capture].items("sub-seon", []string{"a"})
+	for _, column := range []string{"raw_enc", "raw_key_id", "raw_expires_at", "dedup_key", "import_id", "mail_id", "r.*"} {
+		if strings.Contains(items, column) {
+			t.Errorf("%s을 읽는다", column)
+		}
+	}
+	if rest := regexp.MustCompile(`r\.parsed->'(from|to)'`).ReplaceAllString(items, ""); strings.Contains(rest, "parsed") {
+		t.Errorf("parsed를 그대로 읽는다: %s", rest)
 	}
 }
 

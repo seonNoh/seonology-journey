@@ -267,6 +267,60 @@ func TestSyncPlaceModels(t *testing.T) {
 	}
 }
 
+// 6단계의 5종도 조회 응답과 같은 본문이며, 결제의 원문과 키는 본문의 칸에도 없다.
+func TestSyncStage6Models(t *testing.T) {
+	fake := &fakeReceipts{}
+	id, day, text, at := fake.id(), domain.Date("2027-01-05"), "가게", time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC)
+	total := money.Money{Minor: 9007199254740993, Currency: "JPY"}
+	rule := ledger.RecurringRule{ID: id, Name: "집세", Type: ledger.TypeExpense, AccountID: id, Amount: total, LastAmount: &total, HolidayShift: ledger.ShiftNone, Scope: ledger.ScopeShared, NextOn: &day, Version: 3}
+	statement := ledger.CardStatement{ID: id, AccountID: id, PeriodEnd: day, DueOn: day, ExpectedMinor: total.Minor, State: ledger.StatementOpen, Version: 3}
+	capture := ledger.Capture{ID: id, Source: ledger.CaptureNFC, Kind: ledger.CapturePayment, State: ledger.CaptureWaiting, OwnerSub: "sub-seon", Amount: &total, MerchantText: &text,
+		OccurredAt: &at, FromStation: &ledger.TransitStation{TransitCode: ledger.TransitCode{Region: 1, Line: 2, Station: 3}, Name: &text}, CreatedAt: at, Version: 3}
+	captureRule := ledger.CaptureRule{ID: id, PackageName: "com.example", Issuer: text, Spec: json.RawMessage(`{"title":"a"}`), Version: 3}
+	goal := ledger.SavingsGoal{ID: id, Name: "여행", Target: total, DueOn: &day, SavedMinor: 100, Version: 3}
+	for _, test := range []struct {
+		entity              syncer.Entity
+		data, model, direct any
+	}{
+		{syncer.RecurringRule, rule, new(gen.RecurringRule), recurringRuleModel(rule)},
+		{syncer.CardStatement, statement, new(gen.CardStatement), cardStatementModel(statement)},
+		{syncer.Capture, capture, new(gen.Capture), captureModel(capture)},
+		{syncer.CaptureRule, captureRule, new(gen.CaptureRule), captureRuleModel(captureRule)},
+		{syncer.SavingsGoal, goal, new(gen.SavingsGoal), savingsGoalModel(goal)},
+	} {
+		change, err := syncChangeModel(syncer.Change{Key: syncer.Key{Entity: test.entity, ID: id.String()}, Op: syncer.Upsert, Data: test.data})
+		if err != nil {
+			t.Fatalf("%s: %v", test.entity, err)
+		}
+		if !change.Entity.Valid() {
+			t.Errorf("%s is not in the SyncEntity enum", test.entity)
+		}
+		got, err := json.Marshal(change.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		direct, err := json.Marshal(test.direct)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !sameJSON(t, got, direct) {
+			t.Errorf("%s: %s, want %s", test.entity, got, direct)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(got))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(test.model); err != nil {
+			t.Errorf("%s: %v", test.entity, err)
+		}
+		for _, hidden := range []string{"raw", "dedup", "parsed", "key_id", "visible_to", "import_id", "mail_id"} {
+			for name := range *change.Data {
+				if strings.Contains(name, hidden) {
+					t.Errorf("%s exposes %s", test.entity, name)
+				}
+			}
+		}
+	}
+}
+
 // sameJSON은 숫자의 표기까지 비교한다.
 func sameJSON(t *testing.T, a, b []byte) bool {
 	t.Helper()
