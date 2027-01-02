@@ -39,6 +39,7 @@ class LegacyUploadMigrator @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val transactor: Transactor,
     private val dao: UploadDao,
+    private val settings: UploadSettings,
 ) {
     private val files = UploadFiles(context)
 
@@ -68,7 +69,7 @@ class LegacyUploadMigrator @Inject constructor(
         val (present, missing) = unsent.partition { it.file.isFile && it.file.length() > 0 }
         // 옛 ID는 UUIDv4라서 서버가 Idempotency-Key로 받지 않는다. 항목마다 새 ID를 붙인다.
         val items = present.map { row ->
-            uploadItem(row.tripId, row.file, row.mimeType, row.sha256 ?: sha256Hex(row.file), row.createdAt)
+            uploadItem(row.tripId, row.file, row.mimeType, row.sha256 ?: sha256Hex(row.file), row.createdAt, settings.state.value)
         }
         var moved = 0
         transactor.run {

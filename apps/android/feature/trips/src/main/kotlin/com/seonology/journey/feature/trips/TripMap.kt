@@ -21,20 +21,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.Dot
+import com.google.android.gms.maps.model.Gap
+import com.google.android.gms.maps.model.JointType
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.RoundCap
 import com.google.maps.android.compose.ComposeMapColorScheme
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapEffect
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.MapsComposeExperimentalApi
 import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
 import com.seonology.journey.core.designsystem.JourneyIcons
@@ -67,7 +73,7 @@ object MapStart {
 }
 
 /**
- * 일정과 두 사람의 위치를 표시하는 지도. 지도를 쓸 수 없으면 저장된 그림을, 그림도 없으면 이유를 보여 준다.
+ * 일정, 두 사람의 위치, 이동 경로를 표시하는 지도. 지도를 쓸 수 없으면 저장된 그림을, 그림도 없으면 이유를 보여 준다.
  * 지도 키가 없는 빌드에서는 지도를 만들지 않는다.
  */
 @Composable
@@ -80,6 +86,7 @@ internal fun TripMap(
     selectedId: String? = null,
     me: Pair<Double, Double>? = null,
     partner: MapPin? = null,
+    lines: List<MapLine> = emptyList(),
     onSelect: (String) -> Unit = {},
     onSnapshot: (Bitmap) -> Unit = {},
 ) {
@@ -87,8 +94,8 @@ internal fun TripMap(
     Box(modifier.background(c.bgSoft), contentAlignment = Alignment.Center) {
         when {
             mapsEnabled && online -> {
-                LiveMap(pins, selectedId, me, partner, onSelect, onSnapshot)
-                if (pins.isEmpty()) StatusPill(stringResource(R.string.map_no_pins), Modifier.align(Alignment.TopStart).padding(12.dp))
+                LiveMap(pins, selectedId, me, partner, lines, onSelect, onSnapshot)
+                if (pins.isEmpty() && lines.isEmpty()) StatusPill(stringResource(R.string.map_no_pins), Modifier.align(Alignment.TopStart).padding(12.dp))
             }
             mapsEnabled && snapshot != null -> SavedMap(snapshot)
             else -> Text(
@@ -114,14 +121,17 @@ private fun SavedMap(file: File) {
 @OptIn(MapsComposeExperimentalApi::class)
 @Composable
 private fun LiveMap(
-    pins: List<MapPin>, selectedId: String?, me: Pair<Double, Double>?, partner: MapPin?, onSelect: (String) -> Unit, onSnapshot: (Bitmap) -> Unit,
+    pins: List<MapPin>, selectedId: String?, me: Pair<Double, Double>?, partner: MapPin?, lines: List<MapLine>,
+    onSelect: (String) -> Unit, onSnapshot: (Bitmap) -> Unit,
 ) {
     val camera = rememberCameraPositionState {
         val start = MapStart.of(pins, selectedId, me)
         position = CameraPosition.fromLatLngZoom(LatLng(start.lat, start.lng), start.zoom)
     }
     var loaded by remember { mutableStateOf(false) }
-    val places = pins.map { LatLng(it.lat, it.lng) }.distinct()
+    // 일정이 없으면 이동 경로가 모두 보이게 맞춘다. 기록하는 동안 지도가 계속 움직이지 않도록 처음 한 번만 쓴다.
+    val route = remember(pins.isEmpty(), lines.isEmpty()) { if (pins.isEmpty()) lines.flatMap { it.points } else emptyList() }
+    val places = (pins.map { it.lat to it.lng } + route).distinct().map { (lat, lng) -> LatLng(lat, lng) }
 
     LaunchedEffect(loaded, places, me != null) {
         // CameraUpdateFactory는 지도가 뜬 뒤에만 쓸 수 있다.
@@ -145,6 +155,7 @@ private fun LiveMap(
         mapColorScheme = if (JourneyTheme.colors.isDark) ComposeMapColorScheme.DARK else ComposeMapColorScheme.LIGHT,
         onMapLoaded = { loaded = true },
     ) {
+        TrackLines(lines)
         pins.forEach { pin ->
             key(pin.id) {
                 val selected = pin.id == selectedId
@@ -182,5 +193,25 @@ private fun LiveMap(
         }
         // 다 그려진 지도를 저장해 인터넷이 없을 때 보여 준다.
         MapEffect(loaded, places) { map -> if (loaded && places.isNotEmpty()) map.snapshot { bitmap -> bitmap?.let(onSnapshot) } }
+    }
+}
+
+/** 내 경로와 상대의 경로는 색으로 나눈다. 기록이 끊긴 사이는 점선이다. */
+@Composable
+private fun TrackLines(lines: List<MapLine>) {
+    val c = JourneyTheme.colors
+    val width = with(LocalDensity.current) { 4.dp.toPx() }
+    lines.forEachIndexed { i, line ->
+        key("line-$i") {
+            Polyline(
+                points = line.points.map { (lat, lng) -> LatLng(lat, lng) },
+                color = if (line.mine) c.chart[0] else c.chart[1], // 상대의 위치를 나타내는 보라색 표시와 맞춘다
+                pattern = if (line.gap) listOf(Dot(), Gap(width * 2)) else null,
+                jointType = JointType.ROUND,
+                startCap = RoundCap(),
+                endCap = RoundCap(),
+                width = width,
+            )
+        }
     }
 }

@@ -58,10 +58,13 @@ data class DeviceCase(
 }
 
 /** 화면 크기, 언어, 화면 모드, 글자 크기를 바꾼다. 대화 상자는 창이 따로여서 [JourneyTestContent]의 글자 배율을 받지 않는다. Activity가 뜨기 전에 실행되도록 Compose 규칙보다 앞 순서(`order = 0`)에 둔다. */
-class DeviceRule(private val device: DeviceCase) : ExternalResource() {
+class DeviceRule private constructor(private val qualifiers: String, private val fontScale: Float) : ExternalResource() {
+    constructor(device: DeviceCase) : this(device.qualifiers, device.fontScale)
+    constructor(device: FoldCase) : this(device.qualifiers, 1f)
+
     override fun before() {
-        RuntimeEnvironment.setQualifiers(device.qualifiers)
-        RuntimeEnvironment.setFontScale(device.fontScale)
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        RuntimeEnvironment.setFontScale(fontScale)
     }
 }
 

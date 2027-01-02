@@ -82,6 +82,19 @@ class SignOutTest {
     }
 
     @Test
+    fun `이동 경로도 건수에 넣고 모두 보낼 때까지 기다린다`() = runBlocking {
+        uploads.counts.value = UploadCounts(tracks = 4, failedTracks = 1)
+        val unsent = signOut.unsent().first()
+        assertEquals(Unsent(tracks = 4, failedTracks = 1), unsent)
+        assertEquals(Triple(4, 1, 5), Triple(unsent.sendable, unsent.stuck, unsent.allTracks))
+        val result = async { signOut.send() }
+        delay(300)
+        assertFalse(result.isCompleted)
+        uploads.counts.value = UploadCounts(failedTracks = 1)
+        assertEquals("거절된 경로는 확인이 필요하다", SendProblem.Blocked, result.await())
+    }
+
+    @Test
     fun `모두 보낼 때까지 기다린다`() = runBlocking {
         edit("a")
         uploads.counts.value = UploadCounts(waiting = 1)

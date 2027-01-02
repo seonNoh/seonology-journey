@@ -2,6 +2,8 @@ package com.seonology.journey.feature.settings
 
 import com.seonology.journey.api.model.CalendarListEntry
 import com.seonology.journey.api.model.FailedJob
+import com.seonology.journey.api.model.UserSettings
+import com.seonology.journey.core.media.UploadPreferences
 import com.seonology.journey.core.testing.DeviceCase
 
 /** 화면 시험에 쓰는 자료. 이름, 주소, 여행은 모두 지어낸 값이다. */
@@ -14,6 +16,8 @@ internal fun sampleState(device: DeviceCase = DeviceCase()): SettingsState {
         ledgerLock = true,
         notify = NotifySettings(mapOf("nearby" to false), "22:00", "07:00"),
         push = PushState.Registered,
+        uploads = UploadPreferences(),
+        track = TrackState(UserSettings.TrackMode.BALANCED, "trip-1"),
         trips = listOf(
             TripOption("trip-1", say("겨울 온천 여행", "冬の温泉旅行"), "2027-01-10", "2027-01-12"),
             TripOption("trip-2", say("봄 여행", "春の旅行"), "2027-04-02", "2027-04-05"),

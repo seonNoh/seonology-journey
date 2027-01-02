@@ -25,6 +25,14 @@ internal val MIGRATION_2_3 = object : Migration(2, 3) {
     override suspend fun migrate(connection: SQLiteConnection) = PLACE_TABLES.forEach { connection.execSQL(it) }
 }
 
+/**
+ * 1.18.0에서 1.19.0으로. 앨범, 이동 경로, 자동 올리기의 테이블을 더하고 올릴 파일과 사진에 열을 추가한다.
+ * 사진의 새 열은 저장된 JSON에서 바로 채운다. 그래서 다시 받기 전에도 인터넷 없이 지도에 사진이 나온다.
+ */
+internal val MIGRATION_3_4 = object : Migration(3, 4) {
+    override suspend fun migrate(connection: SQLiteConnection) = MEDIA_TABLES.forEach { connection.execSQL(it) }
+}
+
 private val LEDGER_TABLES = listOf(
     "ALTER TABLE `transactions` ADD COLUMN `currency` TEXT NOT NULL DEFAULT 'JPY'",
     "ALTER TABLE `transactions` ADD COLUMN `totalMinor` INTEGER NOT NULL DEFAULT 0",
@@ -189,4 +197,61 @@ private val PLACE_TABLES = listOf(
       `nextAttemptAt` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))
     """,
     "CREATE INDEX IF NOT EXISTS `index_visit_batch_state_createdAt` ON `visit_batch` (`state`, `createdAt`)",
+)
+
+private val MEDIA_TABLES = listOf(
+    "ALTER TABLE `upload_items` ADD COLUMN `priority` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `upload_items` ADD COLUMN `allowMetered` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `upload_items` ADD COLUMN `paused` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `upload_items` ADD COLUMN `nextAttemptAt` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `media` ADD COLUMN `durationMs` INTEGER",
+    "ALTER TABLE `media` ADD COLUMN `originalState` TEXT",
+    "ALTER TABLE `media` ADD COLUMN `processingStatus` TEXT",
+    "ALTER TABLE `media` ADD COLUMN `lat` REAL",
+    "ALTER TABLE `media` ADD COLUMN `lng` REAL",
+    """
+    UPDATE `media` SET `durationMs` = json_extract(`payload`, '$.duration_ms'), `originalState` = json_extract(`payload`, '$.original_state'),
+      `processingStatus` = json_extract(`payload`, '$.processing_status'),
+      `lat` = json_extract(`payload`, '$.geom.lat'), `lng` = json_extract(`payload`, '$.geom.lng')
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS `album` (
+      `id` TEXT NOT NULL, `title` TEXT NOT NULL, `tripId` TEXT, `coverMediaId` TEXT, `itemCount` INTEGER NOT NULL,
+      `updatedAtMs` INTEGER NOT NULL, `payload` TEXT NOT NULL, PRIMARY KEY(`id`))
+    """,
+    "CREATE INDEX IF NOT EXISTS `index_album_tripId` ON `album` (`tripId`)",
+    "CREATE INDEX IF NOT EXISTS `index_album_updatedAtMs` ON `album` (`updatedAtMs`)",
+    """
+    CREATE TABLE IF NOT EXISTS `album_item` (
+      `albumId` TEXT NOT NULL, `mediaId` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`albumId`, `mediaId`))
+    """,
+    "CREATE INDEX IF NOT EXISTS `index_album_item_albumId_position` ON `album_item` (`albumId`, `position`)",
+    "CREATE INDEX IF NOT EXISTS `index_album_item_mediaId` ON `album_item` (`mediaId`)",
+    """
+    CREATE TABLE IF NOT EXISTS `track` (
+      `id` TEXT NOT NULL, `tripId` TEXT NOT NULL, `dayId` TEXT, `userSub` TEXT NOT NULL, `mode` TEXT NOT NULL, `startedAtMs` INTEGER NOT NULL,
+      `endedAtMs` INTEGER NOT NULL, `distanceM` INTEGER NOT NULL, `payload` TEXT NOT NULL, PRIMARY KEY(`id`))
+    """,
+    "CREATE INDEX IF NOT EXISTS `index_track_tripId_startedAtMs` ON `track` (`tripId`, `startedAtMs`)",
+    """
+    CREATE TABLE IF NOT EXISTS `track_point` (
+      `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `tripId` TEXT NOT NULL, `recordedAtMs` INTEGER NOT NULL, `lat` REAL NOT NULL,
+      `lng` REAL NOT NULL, `accuracyM` REAL NOT NULL, `segment` INTEGER NOT NULL)
+    """,
+    "CREATE INDEX IF NOT EXISTS `index_track_point_tripId_recordedAtMs` ON `track_point` (`tripId`, `recordedAtMs`)",
+    """
+    CREATE TABLE IF NOT EXISTS `track_batch` (
+      `id` TEXT NOT NULL, `tripId` TEXT NOT NULL, `body` TEXT NOT NULL, `state` TEXT NOT NULL, `attempts` INTEGER NOT NULL,
+      `nextAttemptAt` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))
+    """,
+    "CREATE INDEX IF NOT EXISTS `index_track_batch_state_createdAt` ON `track_batch` (`state`, `createdAt`)",
+    "CREATE INDEX IF NOT EXISTS `index_track_batch_tripId` ON `track_batch` (`tripId`)",
+    """
+    CREATE TABLE IF NOT EXISTS `scan_item` (
+      `uri` TEXT NOT NULL, `takenAtMs` INTEGER NOT NULL, `mimeType` TEXT NOT NULL, `byteSize` INTEGER NOT NULL, `lat` REAL, `lng` REAL,
+      `tripId` TEXT, `state` TEXT NOT NULL, PRIMARY KEY(`uri`))
+    """,
+    "CREATE INDEX IF NOT EXISTS `index_scan_item_state_takenAtMs` ON `scan_item` (`state`, `takenAtMs`)",
+    "CREATE INDEX IF NOT EXISTS `index_scan_item_takenAtMs` ON `scan_item` (`takenAtMs`)",
+    "CREATE INDEX IF NOT EXISTS `index_scan_item_tripId` ON `scan_item` (`tripId`)",
 )

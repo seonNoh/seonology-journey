@@ -124,11 +124,11 @@ internal class Fixtures {
     ) =
         PlanCardStore(db.planCards()).put(id, json(cardJson(id, category, day, status, lat, more, start)))
 
-    suspend fun settings(notify: String = "{}", from: String? = null, to: String? = null) = UserSettingsStore(db.userSettings()).put(
+    suspend fun settings(notify: String = "{}", from: String? = null, to: String? = null, track: String = "off") = UserSettingsStore(db.userSettings()).put(
         "me",
         json(
             """{"locale":"ko","theme":"system","hide_amounts":false,"ledger_lock":false,"notify":$notify,"capture_packages":[],"nearby_enabled":false,
-            "track_mode":"off","version":1,"quiet_from":${from?.let { "\"$it\"" }},"quiet_to":${to?.let { "\"$it\"" }}}""",
+            "track_mode":"$track","version":1,"quiet_from":${from?.let { "\"$it\"" }},"quiet_to":${to?.let { "\"$it\"" }}}""",
         ),
     )
 

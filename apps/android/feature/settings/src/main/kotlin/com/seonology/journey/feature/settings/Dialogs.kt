@@ -67,9 +67,10 @@ private fun Counts(unsent: Unsent) {
     if (unsent.allUploads > 0) Text(stringResource(R.string.signout_unsent_uploads, unsent.allUploads), color = c.text, style = JourneyType.bodyStrong)
     if (unsent.allReceipts > 0) Text(stringResource(R.string.signout_unsent_receipts, unsent.allReceipts), color = c.text, style = JourneyType.bodyStrong)
     if (unsent.allVisits > 0) Text(stringResource(R.string.signout_unsent_visits, unsent.allVisits), color = c.text, style = JourneyType.bodyStrong)
+    if (unsent.allTracks > 0) Text(stringResource(R.string.signout_unsent_tracks, unsent.allTracks), color = c.text, style = JourneyType.bodyStrong)
 }
 
-/** 보내지 않은 변경, 사진, 영수증, 지난 방문이 있으면 건수를 보여 주고 「보낸 뒤 로그아웃」과 「버리고 로그아웃」에서 고르게 한다. */
+/** 보내지 않은 변경, 사진, 영수증, 지난 방문, 이동 경로가 있으면 건수를 보여 주고 「보낸 뒤 로그아웃」과 「버리고 로그아웃」에서 고르게 한다. */
 @Composable
 internal fun SignOutDialog(state: SignOutState, actions: SettingsActions) {
     val cancel = @Composable {

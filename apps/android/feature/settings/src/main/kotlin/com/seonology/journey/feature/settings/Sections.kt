@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.seonology.journey.api.model.UserSettings
 import com.seonology.journey.core.designsystem.JourneyButton
 import com.seonology.journey.core.designsystem.JourneyButtonStyle
 import com.seonology.journey.core.designsystem.JourneyChip
@@ -29,6 +30,8 @@ import com.seonology.journey.core.designsystem.StatusPill
 import com.seonology.journey.core.designsystem.StatusTone
 import com.seonology.journey.core.designsystem.SyncBadge
 import com.seonology.journey.core.designsystem.SyncBadgeState
+import com.seonology.journey.core.media.OriginalPolicy
+import com.seonology.journey.core.media.UploadPreferences
 import com.seonology.journey.core.model.TimeText
 import com.seonology.journey.core.notify.NotifyPreferences
 import java.time.Instant
@@ -135,6 +138,66 @@ private val QUIET_FROM: LocalTime = LocalTime.of(22, 0)
 private val QUIET_TO: LocalTime = LocalTime.of(7, 0)
 
 private fun parseTime(value: String?): LocalTime? = value?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+
+/** 이 휴대폰의 올리기 설정. 모든 사진을 읽을 수 없으면([photos]가 false) 자동 올리기는 켜지지 않고, 켠 뒤에 권한을 거두면 멈춘다. */
+@Composable
+internal fun UploadSection(uploads: UploadPreferences, photos: Boolean, actions: SettingsActions, onAuto: (Boolean) -> Unit) =
+    Section(stringResource(R.string.uploads_title), "uploads", hint = stringResource(R.string.uploads_hint)) {
+        val auto = when {
+            photos -> R.string.uploads_auto_hint
+            uploads.auto -> R.string.uploads_auto_stopped
+            else -> R.string.uploads_auto_needs
+        }
+        SwitchRow(stringResource(R.string.uploads_auto), uploads.auto, onAuto, Modifier.testTag("uploads-auto"), stringResource(auto))
+        RowDivider()
+        SwitchRow(
+            stringResource(R.string.uploads_wifi), uploads.photosWifiOnly, actions::setPhotosWifiOnly,
+            Modifier.testTag("uploads-wifi"), stringResource(R.string.uploads_wifi_hint),
+        )
+        RowDivider()
+        ChoiceRow(
+            stringResource(R.string.uploads_originals), stringResource(uploads.originals.hint), "originals",
+            OriginalPolicy.entries, uploads.originals, { stringResource(it.label) }, actions::setOriginals,
+        )
+    }
+
+/** 이동 경로의 기록 방식. 앱을 열지 않아도 이어서 기록하려면 항상 허용 위치가 필요하다. */
+@Composable
+internal fun TrackSection(
+    track: TrackState,
+    trips: List<TripOption>,
+    permissions: Map<PermissionKind, PermissionState>,
+    onAllowAlways: () -> Unit,
+    onSelect: (UserSettings.TrackMode) -> Unit,
+) = Section(stringResource(R.string.track_title), "track", hint = stringResource(R.string.track_hint)) {
+    val mode = track.mode
+    ChoiceRow(
+        stringResource(R.string.track_mode), stringResource(mode?.hint ?: R.string.notify_waiting), "track-mode",
+        UserSettings.TrackMode.entries, mode, { stringResource(it.label) }, onSelect, enabled = mode != null,
+    )
+    if (mode == null || mode == UserSettings.TrackMode.OFF) return@Section
+    if (track.recordingTrip != null) {
+        RowDivider()
+        SettingRow(stringResource(R.string.track_recording), Modifier.testTag("track-recording"), trips.find { it.id == track.recordingTrip }?.title) {
+            StatusPill(stringResource(R.string.track_recording_mark), tone = StatusTone.Brand, icon = JourneyIcons.Locate)
+        }
+    }
+    when {
+        permissions[PermissionKind.LOCATION] != PermissionState.Granted -> {
+            RowDivider()
+            SettingRow(stringResource(R.string.track_denied), Modifier.testTag("track-location")) {
+                SmallAction(stringResource(R.string.permission_allow), { onSelect(mode) }, Modifier.testTag("track-allow-location"))
+            }
+        }
+
+        permissions[PermissionKind.BACKGROUND_LOCATION] != PermissionState.Granted -> {
+            RowDivider()
+            SettingRow(stringResource(R.string.permission_background), Modifier.testTag("track-background"), stringResource(R.string.track_background_hint)) {
+                SmallAction(stringResource(R.string.permission_allow), onAllowAlways, Modifier.testTag("track-allow-background"))
+            }
+        }
+    }
+}
 
 private class PermissionText(val title: Int, val hint: Int, val partial: Int, val icon: Int)
 

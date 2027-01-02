@@ -16,8 +16,12 @@ import com.seonology.journey.api.model.VoucherDraft
 import com.seonology.journey.core.database.MediaDao
 import com.seonology.journey.core.database.OutboxDao
 import com.seonology.journey.core.database.PlanCardDao
+import com.seonology.journey.core.database.PrivateZoneDao
+import com.seonology.journey.core.database.TrackDao
+import com.seonology.journey.core.database.TrackPointDao
 import com.seonology.journey.core.database.TripDao
 import com.seonology.journey.core.database.TripDayDao
+import com.seonology.journey.core.database.UserSettingsDao
 import com.seonology.journey.core.model.Uuid7
 import com.seonology.journey.core.network.ApiFailure
 import com.seonology.journey.core.network.ApiJson
@@ -69,6 +73,8 @@ data class PlanState(
     val problems: List<Problem> = emptyList(),
     val online: Boolean = true,
     val waiting: Int = 0,
+    /** 두 사람의 이동 경로 */
+    val lines: List<MapLine> = emptyList(),
     /** 임시 ID로 고른 카드를 전송된 뒤에도 찾는다. */
     val aliases: Map<String, String> = emptyMap(),
 ) {
@@ -161,6 +167,10 @@ class PlanViewModel @AssistedInject constructor(
     cards: PlanCardDao,
     media: MediaDao,
     outbox: OutboxDao,
+    tracks: TrackDao,
+    points: TrackPointDao,
+    zones: PrivateZoneDao,
+    settings: UserSettingsDao,
     selection: TripSelection,
     val undo: UndoQueue,
     private val problems: Problems,
@@ -195,8 +205,13 @@ class PlanViewModel @AssistedInject constructor(
         items.filter { it.cardId != null }.map { Voucher(it, files.saved(it.id) != null, it.id in loading) }.groupBy { it.item.cardId!! }
     }
 
+    private val lines = combine(
+        tripId.flatMapLatest { tracks.observe(it) }, tripId.flatMapLatest { points.observe(it) }, settings.observe().map { it?.id }.distinctUntilChanged(),
+        zones.observeAll(), combine(trip.map { it?.timezone }.distinctUntilChanged(), tripDays) { timezone, days -> timezone to days },
+    ) { tracks, points, me, zones, (timezone, days) -> TripTracks.lines(tracks, points, me, zones, days, timezone) }.distinctUntilChanged()
+
     val state: StateFlow<PlanState?> = combine(
-        combine(trip, tripDays, items, vouchers) { trip, days, items, vouchers -> PlanState(trip, days, items, vouchers) },
+        combine(trip, tripDays, items, vouchers, lines) { trip, days, items, vouchers, lines -> PlanState(trip, days, items, vouchers, lines = lines) },
         combine(problems.all, tripId) { all, id -> all.filter { it.tripId == id } },
         connection.online,
         outbox.observeWaiting(),

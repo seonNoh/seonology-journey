@@ -1,11 +1,14 @@
 package com.seonology.journey.core.database
 
+import androidx.paging.PagingSource
 import androidx.room3.Dao
+import androidx.room3.DaoReturnTypeConverters
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
 import androidx.room3.Upsert
+import androidx.room3.paging.PagingSourceDaoReturnTypeConverter
 import com.seonology.journey.core.model.CardInfo
 import com.seonology.journey.core.model.DayInfo
 import com.seonology.journey.core.model.TripInfo
@@ -72,7 +75,10 @@ data class ChecklistRow(
 @Entity(tableName = "checklist_template")
 data class ChecklistTemplateRow(@PrimaryKey val id: String, val name: String, val season: String?, val payload: String)
 
-/** 사진과 동영상. `payload`의 서명 주소는 15분 뒤 만료되므로 목록 API로 갱신한다. */
+/**
+ * 사진과 동영상. `payload`의 서명 주소는 만료되므로 목록 API로 갱신한다. 휴지통에 있는 사진은 저장하지 않는다.
+ * 끝의 다섯 열은 버전 4에서 추가했다. 서버가 값을 보내지 않으면 null이며, 그때 원본은 `stored`, 처리는 `ready`로 본다.
+ */
 @Entity(tableName = "media", indices = [Index("tripId", "takenAtMs"), Index("takenAtMs"), Index("cardId")])
 data class MediaRow(
     @PrimaryKey val id: String,
@@ -86,7 +92,20 @@ data class MediaRow(
     val isGroupPrimary: Boolean,
     val scene: String?,
     val payload: String,
+    val durationMs: Long? = null,
+    val originalState: String? = null,
+    val processingStatus: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
 )
+
+/** 날짜 하나의 사진 수. [date]는 촬영지의 날짜이다. */
+data class MediaDate(val date: String, val count: Int)
+
+/** 지도에 찍을 사진 한 장 */
+data class MediaPoint(val id: String, val lat: Double, val lng: Double, val takenAtMs: Long, val isFavorite: Boolean) {
+    override fun toString() = "MediaPoint($id)"
+}
 
 /** 내 설정. `id`는 사용자 식별자이며 UUID가 아닐 수 있다. */
 @Entity(tableName = "user_settings")
@@ -186,13 +205,72 @@ interface ChecklistTemplateDao {
     fun observeAll(): Flow<List<ChecklistTemplateRow>>
 }
 
+/** 격자의 조건. null과 false는 거르지 않는다는 뜻이다. [collapse]이면 연속 사진은 대표만 보인다. */
+private const val MEDIA_FILTER = """
+    (:tripId IS NULL OR tripId = :tripId) AND (:dayId IS NULL OR dayId = :dayId) AND (:mediaType IS NULL OR mediaType = :mediaType)
+      AND (:scene IS NULL OR scene = :scene) AND (NOT :favorite OR isFavorite) AND (NOT :collapse OR burstGroupId IS NULL OR isGroupPrimary)
+"""
+
 @Dao
+@DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)
 interface MediaDao {
     @Upsert
     suspend fun save(row: MediaRow)
 
     @Query("SELECT * FROM media WHERE id = :id")
     suspend fun find(id: String): MediaRow?
+
+    /** 여러 장 선택. 한 번에 500개까지 넘긴다. 순서는 정해지지 않는다. */
+    @Query("SELECT * FROM media WHERE id IN (:ids)")
+    suspend fun findAll(ids: List<String>): List<MediaRow>
+
+    /** 격자에 한 쪽씩 보여 줄 사진. 최근에 찍은 것부터 */
+    @Query("SELECT * FROM media WHERE $MEDIA_FILTER ORDER BY takenAtMs DESC, id DESC")
+    fun page(
+        tripId: String? = null,
+        dayId: String? = null,
+        mediaType: String? = null,
+        scene: String? = null,
+        favorite: Boolean = false,
+        collapse: Boolean = false,
+    ): PagingSource<Int, MediaRow>
+
+    /** [page]와 같은 조건의 날짜별 사진 수. 빠른 스크롤에서 앞 날짜의 수를 더해 위치를 구한다. 촬영지의 날짜를 받지 못한 사진은 휴대폰의 날짜로 센다. */
+    @Query(
+        """
+        SELECT coalesce(json_extract(payload, '$.taken_on'), date(takenAtMs / 1000, 'unixepoch', 'localtime')) AS date, count(*) AS count
+        FROM media WHERE $MEDIA_FILTER GROUP BY 1 ORDER BY max(takenAtMs) DESC
+        """,
+    )
+    fun observeDates(
+        tripId: String? = null,
+        dayId: String? = null,
+        mediaType: String? = null,
+        scene: String? = null,
+        favorite: Boolean = false,
+        collapse: Boolean = false,
+    ): Flow<List<MediaDate>>
+
+    /** 위치가 있는 사진. 인터넷이 없을 때 지도에 쓴다. 사각형이 날짜 변경선을 넘으면 둘로 나눠 부른다. */
+    @Query(
+        """
+        SELECT id, lat, lng, takenAtMs, isFavorite FROM media
+        WHERE lat BETWEEN :south AND :north AND lng BETWEEN :west AND :east AND (:tripId IS NULL OR tripId = :tripId)
+        ORDER BY takenAtMs DESC, id DESC
+        """,
+    )
+    suspend fun within(south: Double, west: Double, north: Double, east: Double, tripId: String? = null): List<MediaPoint>
+
+    /** 연속 사진 한 묶음. 찍은 순서대로 */
+    @Query("SELECT * FROM media WHERE burstGroupId = :groupId ORDER BY takenAtMs, id")
+    fun observeBurst(groupId: String): Flow<List<MediaRow>>
+
+    /** 방문 하나에 연결된 사진. 찍은 순서대로 */
+    @Query("SELECT * FROM media WHERE json_extract(payload, '$.visit_id') = :visitId ORDER BY takenAtMs, id")
+    fun observeVisit(visitId: String): Flow<List<MediaRow>>
+
+    @Query("SELECT count(*) FROM media WHERE (:tripId IS NULL OR tripId = :tripId)")
+    fun observeCount(tripId: String? = null): Flow<Int>
 
     @Query("DELETE FROM media WHERE id = :id")
     suspend fun delete(id: String)

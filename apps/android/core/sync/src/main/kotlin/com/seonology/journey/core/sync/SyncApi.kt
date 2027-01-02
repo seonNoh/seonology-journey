@@ -99,7 +99,7 @@ class HttpSyncApi(
 
     /**
      * 충돌한 항목의 최신 값. 카드, 준비물, 사진은 한 건을 읽는 주소가 서버에 없어(405, 501) 여행의 목록에서 찾는다.
-     * 계정, 분류, 가게, 분류 규칙도 전체 목록에서 찾는다. 방문은 날짜로 좁히고, 메뉴는 그 방문의 응답에서 꺼낸다.
+     * 계정, 분류, 가게, 분류 규칙, 앨범도 전체 목록에서 찾는다. 방문은 날짜로 좁히고, 메뉴는 그 방문의 응답에서 꺼낸다.
      */
     private suspend fun current(entry: OutboxEntry, resource: String): SendResult {
         val list = when (entry.entity) {
@@ -114,6 +114,7 @@ class HttpSyncApi(
             Entities.CATEGORY -> return find(entry.entityId, url("ledger/categories"))
             Entities.MERCHANT -> return find(entry.entityId, url("ledger/merchants"))
             Entities.CATEGORY_RULE -> return find(entry.entityId, url("ledger/rules"))
+            Entities.ALBUM -> return find(entry.entityId, url("albums"))
             Entities.VISIT -> return visit(entry.entityId, parse(entry.base))
             Entities.VISIT_DISH -> {
                 val visitId = saved(entry.entity, entry.entityId)?.text("visit_id") ?: return SendResult.Rejected("missing")

@@ -9,10 +9,12 @@ import com.seonology.journey.core.database.PrivateZoneDao
 import com.seonology.journey.core.location.LocationGuide
 import com.seonology.journey.core.location.LocationShare
 import com.seonology.journey.core.location.RealtimeAlerts
+import com.seonology.journey.core.location.Tracker
 import com.seonology.journey.core.media.LegacyTheme
 import com.seonology.journey.core.media.LegacyUploadMigrator
 import com.seonology.journey.core.media.UploadChannel
 import com.seonology.journey.core.media.UploadQueue
+import com.seonology.journey.core.media.convert.ConvertQueue
 import com.seonology.journey.core.network.ApiJson
 import com.seonology.journey.core.notify.Notifier
 import com.seonology.journey.core.notify.PushRegistrar
@@ -48,6 +50,7 @@ class AppRuntime @Inject constructor(
     private val migrator: LegacyUploadMigrator,
     private val theme: LegacyTheme,
     private val uploads: UploadQueue,
+    private val convert: ConvertQueue,
     private val receipts: ReceiptQueueController,
     private val push: PushRegistrar,
     private val socket: SyncSocket,
@@ -57,6 +60,7 @@ class AppRuntime @Inject constructor(
     private val trash: TripTrash,
     private val guide: LocationGuide,
     private val share: LocationShare,
+    private val tracker: Tracker,
     private val selection: TripSelection,
     private val places: PlacesAvailability,
     private val visits: VisitBatchStarter,
@@ -73,17 +77,26 @@ class AppRuntime @Inject constructor(
             auth.status.collectLatest { now ->
                 if (now != AuthStatus.SignedIn) return@collectLatest
                 attempt("resume") { uploads.resume() }
+                attempt("convert") { convert.watch() }
                 attempt("receipts") { receipts.resume() }
                 attempt("visits") { visits.resume() }
                 attempt("modules") { ReceiptModulesWorker.schedule(context) }
                 attempt("push") { push.registerCurrent() }
             }
         }
+        // 여행이 서버의 번호를 받거나 대기열의 조건이 바뀌면 기다리던 사진을 보낸다.
+        run("uploads-watch") { uploads.watch() }
         run("theme") { theme.moveToSettings() }
         run("alerts") { alerts.run(realtime) }
         run("status") { status.watch() }
         run("trash") { trash.watch() }
-        run("guide") { status.lastAt.drop(1).collect { attempt("guide") { guide.sync() } } }
+        run("guide") {
+            status.lastAt.drop(1).collect {
+                attempt("guide") { guide.sync() }
+                // 첫 동기화에서 기록 제외 구역을 받은 뒤에 이동 경로의 기록을 시작하고, 서버에 저장된 여행의 경로를 보낸다.
+                attempt("track") { tracker.refresh(visible = visible.value) }
+            }
+        }
         // 기록 제외 구역을 바꾸면 그 안의 알림 구역을 바로 거둔다.
         run("zones") { zones.observeAll().distinctUntilChanged().drop(1).collect { attempt("zones") { guide.sync() } } }
         val live = combine(visible, auth.status) { shown, now -> shown && now == AuthStatus.SignedIn }.distinctUntilChanged()
@@ -104,6 +117,8 @@ class AppRuntime @Inject constructor(
                 if (!shown) return@collectLatest
                 attempt("guide") { guide.sync() }
                 attempt("share") { resumeSharing() }
+                attempt("track") { tracker.refresh(visible = true) }
+                attempt("convert") { convert.resume() }
             }
         }
     }

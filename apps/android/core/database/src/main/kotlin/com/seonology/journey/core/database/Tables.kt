@@ -78,7 +78,10 @@ data class TransactionRow(
     @ColumnInfo(defaultValue = "0") val hidden: Boolean = false, // 휴지통에 있는 거래. 목록과 합계에서 뺀다
 )
 
-/** 올릴 파일 하나. 조각별 진행은 서버가 R2에서 읽어 돌려주므로 저장하지 않는다. */
+/**
+ * 올릴 파일 하나. 조각별 진행은 서버가 R2에서 읽어 돌려주므로 저장하지 않는다.
+ * 기본값이 있는 열은 버전 4에서 추가했다. 기본값은 `Migration(3, 4)`의 SQL과 같아야 한다.
+ */
 @Entity(tableName = "upload_items", indices = [Index("state", "createdAt"), Index("mediaId", "role", unique = true), Index("tripId")])
 data class UploadItem(
     @PrimaryKey val id: String, // UUIDv7. 다시 시작해도 같은 업로드로 이어진다
@@ -95,8 +98,22 @@ data class UploadItem(
     val lastError: String? = null,
     val createdAt: Long,
     val tripId: String? = null, // `media:presign` 주소에 들어간다. 여행에 넣지 않는 파일은 null
+    @ColumnInfo(defaultValue = "0") val priority: Int = PRIORITY_NORMAL, // 작은 값부터 보낸다
+    @ColumnInfo(defaultValue = "0") val allowMetered: Boolean = false, // 「이번만 허용」. [needsWifi]여도 모바일 데이터로 보낸다
+    @ColumnInfo(defaultValue = "0") val paused: Boolean = false, // 사람이 멈춘 파일
+    @ColumnInfo(defaultValue = "0") val nextAttemptAt: Long = 0, // 실패한 뒤 다시 보낼 시각
 ) {
     companion object {
+        /** 사진 원본과 포스터 */
+        const val PRIORITY_NORMAL = 0
+        const val PRIORITY_PLAYBACK = 1
+
+        /** 짧은 미리보기와 모션 포토 */
+        const val PRIORITY_PREVIEW = 2
+
+        /** 동영상 원본. 재생본을 먼저 올려 다른 사람이 바로 볼 수 있게 한다. */
+        const val PRIORITY_VIDEO_ORIGINAL = 3
+
         const val QUEUED = "queued"
         const val DONE = "done"
         const val FAILED = "failed"

@@ -40,7 +40,7 @@ class LegacyUploadMigratorTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val db = Room.inMemoryDatabaseBuilder<JourneyDatabase>(context).setDriver(AndroidSQLiteDriver()).build()
     private val dao = db.uploads()
-    private val migrator = LegacyUploadMigrator(context, Transactor { block -> db.withWriteTransaction { block() } }, dao)
+    private val migrator = LegacyUploadMigrator(context, Transactor { block -> db.withWriteTransaction { block() } }, dao, FakeSettings())
     private var old: SQLiteDatabase? = null
 
     @Before

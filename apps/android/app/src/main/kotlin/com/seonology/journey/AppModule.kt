@@ -4,8 +4,10 @@ import com.seonology.journey.core.auth.AuthConfig
 import com.seonology.journey.core.auth.SessionSteps
 import com.seonology.journey.core.database.ReceiptUploadDao
 import com.seonology.journey.core.database.ReceiptUploadRow
+import com.seonology.journey.core.database.TrackBatchDao
 import com.seonology.journey.core.database.Transactor
 import com.seonology.journey.core.database.VisitBatchDao
+import com.seonology.journey.core.location.Tracker
 import com.seonology.journey.core.media.UploadQueue
 import com.seonology.journey.core.network.ApiBase
 import com.seonology.journey.feature.ledger.receipt.ReceiptQueueController
@@ -59,7 +61,7 @@ abstract class AppModule {
 @Singleton
 class AppScope @Inject constructor() : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-/** 로그아웃 화면이 묻는 사진, 영수증, 지난 방문 대기열의 건수와 전송 */
+/** 로그아웃 화면이 묻는 사진, 영수증, 지난 방문, 이동 경로 대기열의 건수와 전송 */
 class QueuedUploads @Inject constructor(
     private val queue: UploadQueue,
     private val receipts: ReceiptQueueController,
@@ -67,15 +69,19 @@ class QueuedUploads @Inject constructor(
     private val transactor: Transactor,
     private val batches: VisitBatchDao,
     private val visits: VisitBatchStarter,
+    private val tracks: TrackBatchDao,
+    private val tracker: Tracker,
     private val scope: AppScope,
 ) : PendingUploads {
-    override fun counts(): Flow<UploadCounts> = combine(queue.summary, receipts.counts, batches.observeCounts()) { files, scans, history ->
-        UploadCounts(files.waiting, files.failed, scans.waiting, scans.failed, history.waiting, history.failed)
-    }
+    override fun counts(): Flow<UploadCounts> =
+        combine(queue.summary, receipts.counts, batches.observeCounts(), tracks.observeCounts()) { files, scans, history, lines ->
+            UploadCounts(files.waiting, files.failed, scans.waiting, scans.failed, history.waiting, history.failed, lines.waiting, lines.failed)
+        }
 
     override fun send() {
         scope.launch { queue.resume() }
         visits.start()
+        scope.launch { tracker.refresh(visible = true) } // 로그아웃 화면에서 부르므로 앱이 보이는 상태이다
         scope.launch {
             // 촬영한 뒤 저장하지 않은 영수증은 10분 뒤에 보낸다. 로그아웃하려는 사람은 기다리지 않게 바로 보낸다.
             transactor.run {

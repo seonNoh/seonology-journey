@@ -1,11 +1,12 @@
 package com.seonology.journey.feature.media
 
+import android.content.Context
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,12 +20,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,17 +37,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -57,6 +60,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import com.seonology.journey.api.model.MediaItem
 import com.seonology.journey.core.designsystem.EmptyState
 import com.seonology.journey.core.designsystem.JourneyButton
@@ -75,33 +82,48 @@ import com.seonology.journey.core.designsystem.StatusPill
 import com.seonology.journey.core.designsystem.StatusTone
 import com.seonology.journey.core.designsystem.showUndo
 import com.seonology.journey.core.media.UploadSummary
-import kotlinx.serialization.Serializable
+import com.seonology.journey.feature.media.player.GridPreviewFrame
+import com.seonology.journey.feature.media.player.PlaybackCache
+import com.seonology.journey.feature.media.player.VisibleTile
+import com.seonology.journey.feature.media.player.rememberGridPreview
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import com.seonology.journey.core.designsystem.R as Design
 
-/** [tripId]가 null이면 모든 여행의 사진. 사진 메뉴의 첫 화면이다. */
-@Serializable
-data class GalleryKey(val tripId: String? = null) : NavKey
+/**
+ * 고른 사진에 할 수 있는 동작. 화면은 `album/`, `share/`, `download/`가 만들고 `:app`이 연결한다. null이면 버튼이 나오지 않는다.
+ * 넘기는 값은 사진의 번호이며, 사진 한 장이나 여러 장이다.
+ */
+class MediaActions(
+    val addToAlbum: ((List<String>) -> Unit)? = null,
+    val share: ((List<String>) -> Unit)? = null,
+    val download: ((List<String>) -> Unit)? = null,
+)
 
-/** [bottomPadding]은 화면 아래에 떠 있는 메뉴의 높이만큼 준다. */
+/**
+ * [bottomPadding]은 화면 아래에 떠 있는 메뉴의 높이만큼 준다.
+ * [onNavigate]에는 크게 보기([MediaViewerKey])와 [links]의 주소가 온다. [links]는 격자 위에 두는 바로가기이며, `:app`이 연결한 화면만 넣는다.
+ */
 @Composable
 fun GalleryRoute(
     tripId: String?,
+    onNavigate: (NavKey) -> Unit,
     modifier: Modifier = Modifier,
     bottomPadding: PaddingValues = PaddingValues(),
     onBack: (() -> Unit)? = null,
+    links: List<NavKey> = emptyList(),
+    actions: MediaActions = MediaActions(),
     viewModel: GalleryViewModel = hiltViewModel<GalleryViewModel, GalleryViewModel.Factory>(creationCallback = { it.create(tripId) }),
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val undoable by viewModel.undoable.collectAsStateWithLifecycle()
+    val photos = viewModel.photos.collectAsLazyPagingItems()
     val snackbar = remember { SnackbarHostState() }
     val pick = rememberMediaPicker(viewModel::add)
-    var opened by rememberSaveable { mutableStateOf<String?>(null) }
 
-    LifecycleResumeEffect(viewModel) {
-        viewModel.refreshUrls()
-        onPauseOrDispose { }
-    }
     LaunchedEffect(viewModel) { viewModel.added.collect { snackbar.showSnackbar(it.message(context)) } }
     val undo = stringResource(Design.string.action_undo)
     val photoDeleted = stringResource(R.string.media_deleted)
@@ -109,35 +131,51 @@ fun GalleryRoute(
     LaunchedEffect(undoable) {
         undoable?.let { if (snackbar.showUndo(if (it.isVideo) videoDeleted else photoDeleted, undo)) viewModel.undo(it.id) }
     }
+    LaunchedEffect(viewModel, context) {
+        viewModel.events.collectLatest { event ->
+            val message = event.message(context)
+            if (event is GalleryEvent.Trashed && event.done.isNotEmpty()) {
+                if (snackbar.showUndo(message, undo)) viewModel.restore(event.done)
+            } else {
+                snackbar.showSnackbar(message)
+            }
+        }
+    }
 
     Box(modifier.fillMaxSize()) {
         GalleryScreen(
             state = state,
+            photos = photos,
             onFilter = viewModel::change,
-            onOpen = { opened = it.id },
+            // 좌우로 넘길 때 격자에서 이웃한 사진이 나오도록 그 사진의 여행을 함께 넘긴다.
+            onOpen = { onNavigate(MediaViewerKey(it.item.id, tripId ?: it.item.tripId, startMs = it.matchMs)) },
             onAdd = pick,
             onRetryUploads = viewModel::retryUploads,
             onReload = viewModel::reload,
-            onImageFailed = { viewModel.refreshUrls(failed = true) },
+            onSelect = { viewModel.select(it.item) },
+            onClearSelection = viewModel::clearSelection,
+            onTrash = viewModel::trashSelected,
+            onVisible = viewModel::onVisible,
+            onImageFailed = viewModel::onImageFailed,
             bottomPadding = bottomPadding,
             onBack = onBack,
+            links = links,
+            onLink = onNavigate,
+            actions = actions,
+            preview = viewModel.playback,
         )
         JourneySnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottomPadding))
     }
-    opened?.let { id ->
-        MediaViewerDialog(
-            items = state.items,
-            startId = id,
-            onClose = { opened = null },
-            onFavorite = viewModel::favorite,
-            onDelete = {
-                opened = null
-                viewModel.delete(it)
-            },
-            playableUrl = viewModel::playableUrl,
-            onImageFailed = { viewModel.refreshUrls(failed = true) },
-        )
-    }
+}
+
+private fun GalleryEvent.message(context: Context): String = when (this) {
+    is GalleryEvent.Trashed -> listOfNotNull(
+        context.getString(R.string.gallery_trashed, done.size).takeIf { done.isNotEmpty() },
+        context.getString(R.string.gallery_trash_kept, kept).takeIf { kept > 0 },
+    ).joinToString("\n")
+
+    GalleryEvent.TrashFailed -> context.getString(R.string.gallery_trash_failed)
+    GalleryEvent.RestoreFailed -> context.getString(R.string.gallery_restore_failed)
 }
 
 /** 기기의 사진 선택기를 연다. 권한이 필요 없다. */
@@ -148,43 +186,186 @@ fun rememberMediaPicker(onPicked: (List<Uri>) -> Unit): () -> Unit {
 }
 
 @Composable
-fun GalleryScreen(
+internal fun GalleryScreen(
     state: GalleryState,
+    photos: LazyPagingItems<GalleryEntry>,
     onFilter: ((GalleryFilter) -> GalleryFilter) -> Unit,
-    onOpen: (MediaItem) -> Unit,
+    onOpen: (GalleryEntry.Photo) -> Unit,
     onAdd: () -> Unit,
     onRetryUploads: () -> Unit,
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
-    onImageFailed: () -> Unit = {},
+    onSelect: (GalleryEntry.Photo) -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    onTrash: () -> Unit = {},
+    onVisible: (List<MediaItem>) -> Unit = {},
+    onImageFailed: (MediaItem) -> Unit = {},
     bottomPadding: PaddingValues = PaddingValues(),
     onBack: (() -> Unit)? = null,
+    links: List<NavKey> = emptyList(),
+    onLink: (NavKey) -> Unit = {},
+    actions: MediaActions = MediaActions(),
+    preview: PlaybackCache? = null,
 ) {
+    val grid = rememberLazyGridState()
+    val selecting = state.selected.isNotEmpty()
+    BackHandler(selecting, onClearSelection)
+
+    /** 사진보다 앞에 있는 줄 */
+    val head = listOfNotNull(
+        "title", "links".takeIf { links.isNotEmpty() }, "uploads".takeIf { state.uploads != UploadSummary() }, "filter", "notice".takeIf { state.notice != null },
+    )
+
+    /** 지금 보이는 사진과 격자 안의 위치 */
+    fun tiles(): List<VisibleTile> = grid.layoutInfo.visibleItemsInfo.mapNotNull { info ->
+        val index = info.index - head.size
+        val photo = if (index in 0 until photos.itemCount) photos.peek(index) as? GalleryEntry.Photo else null
+        photo?.let { VisibleTile(it.item, info.offset.y, info.offset.y + info.size.height) }
+    }
+
+    val report by rememberUpdatedState(onVisible)
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        resumed = true
+        onPauseOrDispose { resumed = false }
+    }
+    LaunchedEffect(photos, head.size, resumed) {
+        if (!resumed) return@LaunchedEffect
+        snapshotFlow { if (grid.isScrollInProgress) null else tiles().map { it.item } }.filterNotNull().distinctUntilChanged().collectLatest {
+            delay(SETTLE_MS)
+            // 화면을 켜 둔 채 주소가 만료될 수 있으므로 멈춰 있어도 1분마다 다시 확인한다.
+            while (true) {
+                report(it)
+                delay(RECHECK_MS)
+            }
+        }
+    }
+    // 보기를 바꾸면 처음부터 보여 준다.
+    var shown by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.filter) {
+        val now = state.filter.toString()
+        if (shown != null && shown != now) grid.scrollToItem(0)
+        shown = now
+    }
+
     BoxWithConstraints(modifier.fillMaxSize().background(JourneyTheme.colors.bg)) {
+        val width = maxWidth
+        // 접은 화면과 펼친 화면의 열 수를 따로 기억한다.
+        var narrow by rememberSaveable { mutableStateOf<Int?>(null) }
+        var wide by rememberSaveable { mutableStateOf<Int?>(null) }
+        val isWide = width >= WIDE
+        val columns = (if (isWide) wide else narrow) ?: GridColumns.default(width)
+        fun step(by: Int) = GridColumns.change(columns, by, width).let { if (isWide) wide = it else narrow = it }
+        val bigger = stringResource(R.string.gallery_bigger)
+        val smaller = stringResource(R.string.gallery_smaller)
+        val moving = rememberGridPreview(preview, grid, enabled = !selecting, ::tiles)
+
         LazyVerticalGrid(
-            columns = if (maxWidth < WIDE) GridCells.Fixed(3) else GridCells.Adaptive(160.dp),
-            modifier = Modifier.fillMaxSize().testTag("gallery"),
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier.fillMaxSize().testTag("gallery").pinchColumns(::step).semantics {
+                // 두 손가락을 쓰기 어려운 사람을 위한 같은 동작
+                customActions = listOf(CustomAccessibilityAction(bigger) { step(-1).let { true } }, CustomAccessibilityAction(smaller) { step(1).let { true } })
+            },
+            state = grid,
             contentPadding = bottomPadding,
             horizontalArrangement = Arrangement.spacedBy(GAP),
             verticalArrangement = Arrangement.spacedBy(GAP),
         ) {
-            full("title") { Title(state.tripTitle ?: stringResource(Design.string.nav_photos), onAdd, onBack) }
-            if (state.uploads != UploadSummary()) full("uploads") { Uploads(state.uploads, onRetryUploads) }
-            full("filter") { Filters(state, onFilter) }
-            state.notice?.let { full("notice") { Notice(it, onReload) } }
-            if (state.sections.isEmpty() && state.notice != GalleryNotice.HIGHLIGHT_FAILED) {
-                full("empty") { if (state.loading) Loading() else Empty(state.filter, onAdd) }
+            head.forEach { row ->
+                full(row) {
+                    when (row) {
+                        "title" -> Title(state.tripTitle ?: stringResource(Design.string.nav_photos), onAdd, onBack)
+                        "links" -> Box(Modifier.padding(bottom = 8.dp)) { Links(links, onLink) }
+                        "uploads" -> Uploads(state.uploads, onRetryUploads)
+                        "filter" -> Filters(state, onFilter)
+                        "notice" -> state.notice?.let { Notice(it, onReload) }
+                    }
+                }
             }
-            state.sections.forEach { section ->
-                full("title-${section.key}") { SectionHeader(section.title.text(), Modifier.padding(horizontal = JourneySpace.page).padding(top = 8.dp)) }
-                items(section.items, key = { "${section.key}-${it.id}" }, contentType = { "photo" }) { Tile(it, onImageFailed) { onOpen(it) } }
+            val waiting = state.loading || photos.loadState.refresh is LoadState.Loading
+            if (photos.itemCount == 0 && state.notice != GalleryNotice.HIGHLIGHT_FAILED) {
+                full("empty") { if (waiting) Loading() else Empty(state.filter, onAdd) }
+            }
+            items(
+                photos.itemCount,
+                key = photos.itemKey { it.key },
+                span = { if (photos.peek(it) is GalleryEntry.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+                contentType = { if (photos.peek(it) is GalleryEntry.Header) "title" else "photo" },
+            ) { index ->
+                when (val entry = photos[index]) {
+                    is GalleryEntry.Header -> SectionHeader(entry.title.text(), Modifier.padding(horizontal = JourneySpace.page).padding(top = 8.dp))
+                    is GalleryEntry.Photo -> GalleryTile(
+                        photo = entry,
+                        selecting = selecting,
+                        selected = entry.item.id in state.selected,
+                        compact = width / columns < 96.dp,
+                        onClick = { onOpen(entry) },
+                        onSelect = { onSelect(entry) },
+                        onImageFailed = { onImageFailed(entry.item) },
+                        preview = if (moving.playing == entry.item.id) ({ GridPreviewFrame(moving, it) }) else null,
+                    )
+
+                    null -> Box(Modifier.aspectRatio(1f).background(JourneyTheme.colors.bgSoft)) // 아직 읽지 않은 사진
+                }
             }
         }
+        if (!selecting) FastScroller(grid, state.dates, photos.itemCount, head.size, bottomPadding, Modifier.align(Alignment.TopEnd))
+        if (selecting) SelectionBar(state.selected.toList(), actions, onClearSelection, onTrash)
+    }
+}
+
+/** 고른 사진의 수와 동작. 격자 위에 고정한다. */
+@Composable
+private fun SelectionBar(selected: List<String>, actions: MediaActions, onClose: () -> Unit, onTrash: () -> Unit) {
+    val c = JourneyTheme.colors
+    FlowRow(
+        Modifier.fillMaxWidth().background(c.bgRaised).padding(4.dp).testTag("selection"),
+        horizontalArrangement = Arrangement.End,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        JourneyIconButton(JourneyIcons.Close, stringResource(R.string.gallery_select_clear), onClose, Modifier.testTag("selection-close"))
+        Text(
+            stringResource(R.string.gallery_selected_count, selected.size), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            color = c.text, style = JourneyType.title,
+        )
+        MediaActionButtons(selected, actions)
+        JourneyIconButton(JourneyIcons.Trash, stringResource(Design.string.action_delete), onTrash, Modifier.testTag("selection-trash"), tint = c.error)
+    }
+}
+
+/** 앨범, 공유, 내려받기 가운데 연결된 것만 */
+@Composable
+internal fun MediaActionButtons(ids: List<String>, actions: MediaActions, downloadable: Boolean = true) {
+    actions.addToAlbum?.let { JourneyIconButton(JourneyIcons.Folder, stringResource(R.string.media_add_to_album), { it(ids) }, Modifier.testTag("media-album")) }
+    actions.share?.let { JourneyIconButton(JourneyIcons.Share, stringResource(R.string.media_share), { it(ids) }, Modifier.testTag("media-share")) }
+    actions.download?.let {
+        JourneyIconButton(JourneyIcons.Download, stringResource(R.string.media_download), { it(ids) }, Modifier.testTag("media-download"), enabled = downloadable)
+    }
+}
+
+/** 다른 사진 화면으로 가는 버튼 */
+@Composable
+private fun Links(links: List<NavKey>, onLink: (NavKey) -> Unit) = Chips {
+    links.forEach { key ->
+        val (label, icon) = when (key) {
+            is AlbumsKey -> R.string.gallery_link_albums to JourneyIcons.Folder
+            is MediaMapKey -> R.string.gallery_link_map to JourneyIcons.Map
+            is CleanupKey -> R.string.gallery_link_cleanup to JourneyIcons.Checklist
+            PendingPhotosKey -> R.string.gallery_link_pending to JourneyIcons.Eye
+            UploadsKey -> R.string.gallery_link_uploads to JourneyIcons.CloudUpload
+            ShareLinksKey -> R.string.gallery_link_shares to JourneyIcons.Share
+            else -> return@forEach
+        }
+        JourneyButton(stringResource(label), { onLink(key) }, style = JourneyButtonStyle.Secondary, icon = icon)
     }
 }
 
 private val WIDE = 600.dp
 private val GAP = 2.dp
+
+/** 스크롤이 멈춘 뒤 주소를 확인하기까지의 시간 */
+private const val SETTLE_MS = 300L
+private const val RECHECK_MS = 60_000L
 
 private fun LazyGridScope.full(key: String, content: @Composable () -> Unit) = item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 
@@ -345,26 +526,7 @@ private fun Empty(filter: GalleryFilter, onAdd: () -> Unit) {
     }
     val addable = title == R.string.gallery_empty
     EmptyState(
-        stringResource(title), icon = JourneyIcons.Photos,
+        stringResource(title), Modifier.testTag("gallery-empty"), icon = JourneyIcons.Photos,
         actionLabel = if (addable) stringResource(R.string.gallery_add) else null, onAction = if (addable) onAdd else null,
     )
-}
-
-@Composable
-private fun Tile(item: MediaItem, onImageFailed: () -> Unit, onClick: () -> Unit) {
-    val description = item.description()
-    Box(Modifier.aspectRatio(1f).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description }) {
-        MediaImage(item, large = false, onImageFailed, Modifier.fillMaxSize())
-        if (item.isVideo) Badge(JourneyIcons.PlayFilled, Modifier.align(Alignment.BottomStart))
-        if (item.isFavorite) Badge(JourneyIcons.HeartFilled, Modifier.align(Alignment.BottomEnd))
-    }
-}
-
-/** 어떤 사진 위에서도 보이도록 바탕을 깐 아이콘 */
-@Composable
-private fun Badge(icon: Int, modifier: Modifier) {
-    val c = JourneyTheme.colors
-    Box(modifier.padding(4.dp).size(24.dp).background(c.bg, JourneyShape.pill), contentAlignment = Alignment.Center) {
-        JourneyIcon(icon, contentDescription = null, size = 16.dp, tint = c.text)
-    }
 }

@@ -25,8 +25,9 @@ import javax.inject.Singleton
         FxRateRow::class, LedgerSnapshotRow::class,
         PlaceRow::class, PlaceProfileRow::class, VisitRow::class, VisitDishRow::class, WishPlaceRow::class, PrivateZoneRow::class,
         GeofenceItemRow::class, DiscoverSnapshotRow::class, VisitBatchRow::class,
+        AlbumRow::class, AlbumItemRow::class, TrackRow::class, TrackPointRow::class, TrackBatchRow::class, ScanItemRow::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class JourneyDatabase : RoomDatabase() {
@@ -62,6 +63,11 @@ abstract class JourneyDatabase : RoomDatabase() {
     abstract fun geofenceItems(): GeofenceItemDao
     abstract fun discoverSnapshots(): DiscoverSnapshotDao
     abstract fun visitBatches(): VisitBatchDao
+    abstract fun albums(): AlbumDao
+    abstract fun tracks(): TrackDao
+    abstract fun trackPoints(): TrackPointDao
+    abstract fun trackBatches(): TrackBatchDao
+    abstract fun scanItems(): ScanItemDao
 
     /** 로그아웃할 때 모든 자료와 전송 대기열을 지운다. 열려 있는 DB의 파일은 지울 수 없어 내용을 비운다. */
     suspend fun wipe() = clearAllTables()
@@ -90,7 +96,7 @@ object DatabaseModule {
         Room.databaseBuilder<JourneyDatabase>(context, "journey-v2.db")
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
 
     @Provides
@@ -191,4 +197,19 @@ object DatabaseModule {
 
     @Provides
     fun visitBatches(db: JourneyDatabase) = db.visitBatches()
+
+    @Provides
+    fun albums(db: JourneyDatabase) = db.albums()
+
+    @Provides
+    fun tracks(db: JourneyDatabase) = db.tracks()
+
+    @Provides
+    fun trackPoints(db: JourneyDatabase) = db.trackPoints()
+
+    @Provides
+    fun trackBatches(db: JourneyDatabase) = db.trackBatches()
+
+    @Provides
+    fun scanItems(db: JourneyDatabase) = db.scanItems()
 }

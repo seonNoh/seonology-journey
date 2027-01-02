@@ -75,6 +75,7 @@ class PlaceSyncTest {
             .addInterceptor { if (airplane) throw UnknownHostException("airplane mode") else it.proceed(it.request()) }.build()
         return SyncModule.engine(
             Transactor { block -> db.withWriteTransaction { block() } }, db.outbox(), db.sync(), db.uploads(), db.receiptUploads(), db.visitBatches(),
+            db.albums(), db.trackPoints(), db.trackBatches(), db.scanItems(),
             SyncModule.api(client, base, stores), stores,
         )
     }

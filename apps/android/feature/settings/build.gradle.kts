@@ -12,6 +12,7 @@ android {
 dependencies {
     implementation(project(":core:auth"))
     implementation(project(":core:location"))
+    implementation(project(":core:media"))
     implementation(project(":core:notify"))
     implementation(libs.activity.compose)
     implementation(libs.browser)

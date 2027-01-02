@@ -12,9 +12,13 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.seonology.journey.core.database.AlbumDao
 import com.seonology.journey.core.database.OutboxDao
 import com.seonology.journey.core.database.ReceiptUploadDao
+import com.seonology.journey.core.database.ScanItemDao
 import com.seonology.journey.core.database.SyncDao
+import com.seonology.journey.core.database.TrackBatchDao
+import com.seonology.journey.core.database.TrackPointDao
 import com.seonology.journey.core.database.Transactor
 import com.seonology.journey.core.database.UploadDao
 import com.seonology.journey.core.database.VisitBatchDao
@@ -166,6 +170,14 @@ abstract class SyncModule {
     @IntoSet
     abstract fun privateZones(store: PrivateZoneStore): EntityStore
 
+    @Binds
+    @IntoSet
+    abstract fun albums(store: AlbumStore): EntityStore
+
+    @Binds
+    @IntoSet
+    abstract fun tracks(store: TrackStore): EntityStore
+
     /** `:core:notify`가 푸시 기기를 등록하면 제공한다. 없어도 실시간 연결은 된다. */
     @BindsOptionalOf
     abstract fun pushDevice(): PushDevice
@@ -186,6 +198,10 @@ abstract class SyncModule {
             uploads: UploadDao,
             receipts: ReceiptUploadDao,
             visits: VisitBatchDao,
+            albums: AlbumDao,
+            trackPoints: TrackPointDao,
+            trackBatches: TrackBatchDao,
+            scans: ScanItemDao,
             api: SyncApi,
             stores: Set<@JvmSuppressWildcards EntityStore>,
         ) = SyncEngine(
@@ -195,6 +211,10 @@ abstract class SyncModule {
                     uploads.moveTrip(it.temporary, it.id)
                     receipts.moveTrip(it.temporary, it.id)
                     visits.moveTrip(it.temporary, it.id)
+                    albums.moveTrip(it.temporary, it.id)
+                    trackPoints.moveTrip(it.temporary, it.id)
+                    trackBatches.moveTrip(it.temporary, it.id)
+                    scans.moveTrip(it.temporary, it.id)
                 }
             },
         )

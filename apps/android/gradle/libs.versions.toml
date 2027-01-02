@@ -36,6 +36,7 @@ play-location = "21.4.0"
 play-maps = "20.1.0"
 document-scanner = "16.0.0"
 text-recognition = "16.0.2"
+face-detection = "17.1.0"
 retrofit = "3.0.0"
 okhttp = "5.5.1"
 serialization = "1.13.0"
@@ -120,6 +121,7 @@ play-maps = { module = "com.google.android.gms:play-services-maps", version.ref 
 document-scanner = { module = "com.google.android.gms:play-services-mlkit-document-scanner", version.ref = "document-scanner" }
 text-recognition-japanese = { module = "com.google.android.gms:play-services-mlkit-text-recognition-japanese", version.ref = "text-recognition" }
 text-recognition-korean = { module = "com.google.android.gms:play-services-mlkit-text-recognition-korean", version.ref = "text-recognition" }
+face-detection = { module = "com.google.android.gms:play-services-mlkit-face-detection", version.ref = "face-detection" }
 retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit" }
 retrofit-serialization = { module = "com.squareup.retrofit2:converter-kotlinx-serialization", version.ref = "retrofit" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }

@@ -46,7 +46,7 @@ import retrofit2.http.Query
  * 2단계에서 쓰는 요청 가운데 전송 대기열을 거치지 않는 것.
  *
  * 여행, 일차, 카드, 준비물, 사진, 설정의 만들기·수정·삭제는 여기에 없다. 인터넷이 없어도 저장되도록 `SyncEngine.save`를 쓴다.
- * `today`, `notifications`, `media/{id}`, `uploads`는 서버가 501을 돌려주므로 넣지 않았다.
+ * `today`, `notifications`는 서버가 501을 돌려주므로 넣지 않았다. 사진 상세와 앨범은 [MediaApi], 파일 올리기는 [UploadApi]에 있다.
  */
 interface JourneyApi {
     @GET("me")
@@ -101,6 +101,10 @@ interface JourneyApi {
     @GET("trips/{tripId}/context/here")
     suspend fun here(@Path("tripId") tripId: String, @Query("lat") lat: Double, @Query("lng") lng: Double): HereContext
 
+    /**
+     * 사진 목록. [q]가 있으면 관련이 큰 순서, [albumId]가 있으면 앨범 순서, 나머지는 최근에 찍은 순서이다.
+     * [from]과 [to]는 촬영지의 날짜(`2027-01-05`)이며 그날을 포함한다. [deleted]이면 휴지통만, [needsPlayback]이면 재생본이 없는 동영상만 온다.
+     */
     @GET("media")
     suspend fun listMedia(
         @Query("tripId") tripId: String? = null,
@@ -111,6 +115,12 @@ interface JourneyApi {
         @Query("q") q: String? = null,
         @Query("collapseBursts") collapseBursts: Boolean? = null,
         @Query("favorite") favorite: Boolean? = null,
+        @Query("albumId") albumId: String? = null,
+        @Query("visitId") visitId: String? = null,
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+        @Query("deleted") deleted: Boolean? = null,
+        @Query("needs_playback") needsPlayback: Boolean? = null,
         @Query("cursor") cursor: String? = null,
         @Query("limit") limit: Int = PAGE_LIMIT,
     ): MediaItemPage

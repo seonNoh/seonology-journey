@@ -6,6 +6,7 @@ import com.seonology.journey.core.network.ApiBase
 import com.seonology.journey.core.network.JourneyApi
 import com.seonology.journey.core.network.NetworkModule
 import com.seonology.journey.core.network.PAGE_LIMIT
+import com.seonology.journey.core.network.StorageException
 import com.seonology.journey.core.network.TokenSource
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher

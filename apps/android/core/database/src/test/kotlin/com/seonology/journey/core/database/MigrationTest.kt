@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * 옛 버전의 DB를 `schemas/`의 JSON으로 만들고, 앱과 같은 설정으로 열어 이관한다. 1.16.0은 버전 1, 1.17.0은 버전 2이다.
+ * 옛 버전의 DB를 `schemas/`의 JSON으로 만들고, 앱과 같은 설정으로 열어 이관한다. 1.16.0은 버전 1, 1.17.0은 버전 2, 1.18.0은 버전 3이다.
  * Room은 여는 동안 표의 형식이 최신 버전과 같은지 검사한다.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -99,6 +99,8 @@ class MigrationTest {
             // 새 테이블에 바로 쓸 수 있다.
             assertNull(db.accounts().find("a"))
             assertEquals(ReceiptUploadCounts(0, 0), db.receiptUploads().counts().first())
+            assertEquals(VisitBatchCounts(0, 0), db.visitBatches().observeCounts().first())
+            assertStageFiveTables(db)
         } finally {
             db.close()
         }
@@ -133,7 +135,10 @@ class MigrationTest {
         try {
             val entry = db.outbox().forEntity("tx").single()
             assertEquals(listOf("op-1", 3, """{"note":"점심"}""", 1, 50L), listOf(entry.opId, entry.baseVersion, entry.body, entry.attempts, entry.nextAttemptAt))
-            assertEquals(3L to "queued", db.uploads().observeActive().first().single().let { it.sentBytes to it.state })
+            assertEquals(
+                UploadItem("up-1", "m1", "original", "file:///a.jpg", "{}", 9, needsWifi = false, needsCharging = false, sentBytes = 3, createdAt = 20),
+                db.uploads().observeActive().first().single(),
+            )
             assertEquals(ReceiptUploadRow("r", """{"id":"r"}""", "k1", "k2", attempts = 2, lastError = "http_503", createdAt = 30), db.receiptUploads().find("r"))
             assertEquals(true, db.receiptUploads().pages("r").single().sent)
             val transaction = db.transactions().find("tx")!!
@@ -148,14 +153,89 @@ class MigrationTest {
             // 새 테이블에 바로 쓸 수 있다.
             assertTrue(db.places().observeVisited().first().isEmpty() && db.privateZones().all().isEmpty() && db.geofenceItems().active(0).isEmpty())
             assertEquals(VisitBatchCounts(0, 0), db.visitBatches().observeCounts().first())
+            assertStageFiveTables(db)
         } finally {
             db.close()
         }
     }
 
     @Test
+    fun `버전 3의 대기열과 방문 묶음을 그대로 두고 사진의 새 열을 저장된 JSON으로 채운다`() = runBlocking {
+        create(3) { db ->
+            db.execSQL(
+                """INSERT INTO outbox (opId, entity, entityId, parentId, method, path, resource, baseVersion, base, body, theirs, state, attempts, nextAttemptAt, lastError, createdAt)
+                VALUES ('op-1', 'visit', 'v', NULL, 'PATCH', 'visits/v', 'visits/v', 3, '{"note":null}', '{"note":"저녁"}', NULL, 'pending', 2, 70, 'http_503', 10),
+                       ('op-2', 'media', 'photo', NULL, 'PATCH', 'media/photo', 'media/photo', 1, '{"is_favorite":false}', '{"is_favorite":true}', '{"is_favorite":false}', 'conflict', 1, 0, NULL, 11)""",
+            )
+            db.execSQL(
+                """INSERT INTO upload_items (id, mediaId, role, uri, request, byteSize, needsWifi, needsCharging, state, sentBytes, attempts, lastError, createdAt, tripId)
+                VALUES ('up-1', 'm1', 'original', 'file:///a.mp4', '{"a":1}', 1234, 1, 1, 'queued', 100, 1, 'x', 20, 'trip'),
+                       ('up-2', 'm2', 'original', 'file:///b.jpg', '{}', 5, 0, 0, 'failed', 0, 9, 'storage_400', 21, NULL),
+                       ('up-3', 'm3', 'poster', 'file:///c.jpg', '{}', 6, 0, 0, 'done', 6, 0, NULL, 22, NULL)""",
+            )
+            db.execSQL("""INSERT INTO visit_batch (id, body, count, state, attempts, nextAttemptAt, createdAt) VALUES ('b1', '{"visits":[]}', 4, 'queued', 2, 90, 30), ('b2', '{}', 1, 'failed', 9, 0, 31)""")
+            val photos = mapOf(
+                "video" to """{"id":"video","duration_ms":61000,"original_state":"stored","processing_status":"ready","geom":{"lat":10.5,"lng":-20.25}}""",
+                "photo" to """{"id":"photo","geom":{"lat":0,"lng":30}}""",
+                "nulls" to """{"id":"nulls","duration_ms":null,"geom":null}""",
+                "bare" to "{}",
+            )
+            for ((id, payload) in photos) {
+                db.execSQL("INSERT INTO media (id, tripId, dayId, mediaType, takenAtMs, isFavorite, scene, burstGroupId, isGroupPrimary, payload) VALUES ('$id', 'trip', NULL, 'photo', 1000, 1, NULL, NULL, 0, '$payload')")
+            }
+            db.execSQL("INSERT INTO sync_state (id, cursor, generation, complete, entities) VALUES (1, 'c9', 4, 1, 'trip')")
+        }
+        repeat(2) { round -> // 두 번째는 이관을 마친 DB를 다시 연다
+            val db = open()
+            try {
+                assertEquals(
+                    OutboxEntry(
+                        "op-1", "visit", "v", null, "PATCH", "visits/v", "visits/v", 3, """{"note":null}""", """{"note":"저녁"}""",
+                        attempts = 2, nextAttemptAt = 70, lastError = "http_503", createdAt = 10,
+                    ),
+                    db.outbox().forEntity("v").single(),
+                )
+                assertEquals(listOf("op-2" to """{"is_favorite":false}"""), db.outbox().observeProblems().first().map { it.opId to it.theirs })
+                assertEquals(
+                    listOf(
+                        UploadItem("up-1", "m1", "original", "file:///a.mp4", """{"a":1}""", 1234, needsWifi = true, needsCharging = true, sentBytes = 100, attempts = 1, lastError = "x", createdAt = 20, tripId = "trip"),
+                        UploadItem("up-2", "m2", "original", "file:///b.jpg", "{}", 5, needsWifi = false, needsCharging = false, state = "failed", attempts = 9, lastError = "storage_400", createdAt = 21),
+                    ),
+                    db.uploads().observeActive().first(),
+                )
+                assertEquals(UploadItem.DONE, db.uploads().find("up-3")?.state)
+                assertEquals(VisitBatchCounts(4, 1), db.visitBatches().observeCounts().first())
+                assertEquals(VisitBatchRow("b1", """{"visits":[]}""", 4, attempts = 2, nextAttemptAt = 90, createdAt = 30), db.visitBatches().next(90))
+                val media = db.media().findAll(listOf("video", "photo", "nulls", "bare")).associateBy { it.id }
+                assertEquals(listOf(61_000L, "stored", "ready", 10.5, -20.25), media.getValue("video").let { listOf(it.durationMs, it.originalState, it.processingStatus, it.lat, it.lng) })
+                assertEquals(listOf(null, null, null, 0.0, 30.0), media.getValue("photo").let { listOf(it.durationMs, it.originalState, it.processingStatus, it.lat, it.lng) })
+                for (id in listOf("nulls", "bare")) assertEquals(List(5) { null }, media.getValue(id).let { listOf(it.durationMs, it.originalState, it.processingStatus, it.lat, it.lng) })
+                assertTrue(media.values.all { it.isFavorite && it.tripId == "trip" })
+                assertEquals("c9", db.sync().state()?.cursor)
+                if (round == 0) assertStageFiveTables(db)
+            } finally {
+                db.close()
+            }
+        }
+    }
+
+    /** 버전 4에서 더한 테이블에 바로 쓸 수 있다. 열의 이름과 형식은 Room이 여는 동안 검사한다. */
+    private suspend fun assertStageFiveTables(db: JourneyDatabase) {
+        db.albums().save(AlbumRow("a", "앨범", null, null, 1, 0, "{}"), listOf("m"))
+        db.tracks().save(TrackRow("t", "trip", null, "me", "walk", 1, 2, 3, "{}"))
+        db.trackPoints().add(listOf(TrackPointRow(tripId = "trip", recordedAtMs = 1, lat = 1.0, lng = 2.0, accuracyM = 3.0, segment = 1)))
+        db.trackBatches().save(TrackBatchRow("b", "trip", "{}", createdAt = 1))
+        db.scanItems().save(listOf(ScanItemRow("content://1", 1, "image/jpeg", 2, null, null, null, ScanItemRow.ASK)))
+        assertEquals(listOf("m"), db.albums().mediaIds("a"))
+        assertEquals(1, db.tracks().observe("trip").first().size)
+        assertEquals(1, db.trackPoints().ofTrip("trip").size)
+        assertEquals("b", db.trackBatches().next(1)?.id)
+        assertEquals(1, db.scanItems().observeAskingCount().first())
+    }
+
+    @Test
     fun `어느 버전에서 올려도 새로 만든 표와 같다`() = runBlocking {
-        for (version in 1..2) {
+        for (version in 1..3) {
             context.deleteDatabase("journey-v2.db")
             create(version) {}
             open().apply { trips().find("x") }.close()
@@ -164,7 +244,7 @@ class MigrationTest {
             val migrated = buildSet { while (statement.step()) add(statement.getText(0)) }
             statement.close()
             connection.close()
-            val expected = schema(3).getJSONArray("entities").objects().flatMap { entity ->
+            val expected = schema(4).getJSONArray("entities").objects().flatMap { entity ->
                 listOf(entity.getString("tableName")) + entity.optJSONArray("indices")?.objects().orEmpty().map { it.getString("name") }
             }
             assertEquals(expected.toSet(), migrated)

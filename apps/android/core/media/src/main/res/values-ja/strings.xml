@@ -4,7 +4,7 @@
     <string name="upload_channel">写真のアップロード</string>
     <string name="share_no_trip">先に旅行を作成してください</string>
     <string name="share_empty">共有された写真がありません</string>
-    <string name="share_unreadable">アップロードできないファイルです。対応形式はJPEG、PNG、MP4、WebM、MOVです</string>
+    <string name="share_unreadable">アップロードできないファイルです。対応形式はJPEG、PNG、WebP、HEIC、AVIF、MP4、WebM、MOVで、写真は200MB、動画は4GBまでです</string>
     <string name="share_added">%1$d件をアップロードします</string>
     <string name="share_added_partly">%1$d件をアップロードします。%2$d件はアップロードできないファイルです</string>
 </resources>

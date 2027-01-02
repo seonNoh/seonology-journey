@@ -5,8 +5,13 @@ import com.seonology.journey.core.notify.NotificationTarget
 import com.seonology.journey.feature.ledger.ExpenseEntryKey
 import com.seonology.journey.feature.ledger.LedgerKey
 import com.seonology.journey.feature.ledger.ReceiptCaptureKey
+import com.seonology.journey.feature.media.AlbumsKey
 import com.seonology.journey.feature.media.CaptureKey
+import com.seonology.journey.feature.media.CleanupKey
 import com.seonology.journey.feature.media.GalleryKey
+import com.seonology.journey.feature.media.MediaMapKey
+import com.seonology.journey.feature.media.MediaViewerKey
+import com.seonology.journey.feature.media.UploadsKey
 import com.seonology.journey.feature.places.NearbyPlacesKey
 import com.seonology.journey.feature.places.PlaceKey
 import com.seonology.journey.feature.places.PlacesKey
@@ -20,6 +25,7 @@ import com.seonology.journey.feature.trips.TripPlanKey
 import com.seonology.journey.feature.trips.TripsKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppNavigationTest {
@@ -132,5 +138,30 @@ class AppNavigationTest {
         assertEquals("t", nav.tripId)
         nav.navigate(GalleryKey("t2"))
         assertEquals("t2", nav.tripId)
+    }
+
+    @Test
+    fun `여행의 앨범과 사진 지도와 정리할 사진에서도 그 여행을 가리킨다`() {
+        for (key in listOf(AlbumsKey("t"), MediaMapKey("t"), CleanupKey("t"))) {
+            nav.navigate(key)
+            assertEquals("t", nav.tripId)
+            nav.back()
+        }
+        nav.navigate(GalleryKey("t"))
+        nav.navigate(MediaViewerKey("m", "other"))
+        assertEquals("크게 보기에서는 연 화면의 여행을 따른다", "t", nav.tripId)
+        nav.back()
+        nav.navigate(UploadsKey)
+        assertNull(nav.tripId)
+    }
+
+    @Test
+    fun `크게 보기는 메뉴를 숨기고 알림으로 다른 화면을 열어도 남는다`() {
+        nav.select(AppTab.PHOTOS)
+        nav.navigate(MediaViewerKey("m"))
+        assertTrue(nav.top.fullScreen)
+        nav.navigate(CaptureKey())
+        nav.open(NotificationTarget(NotificationTarget.TAB_REVIEW), null)
+        assertEquals("촬영 화면만 닫는다", listOf(GalleryKey(), MediaViewerKey("m")), keys(AppTab.PHOTOS))
     }
 }

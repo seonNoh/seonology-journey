@@ -31,6 +31,13 @@ data class ChecklistKey(override val tripId: String) : TripKey
 @Serializable
 data class NearbyKey(override val tripId: String) : TripKey
 
+/** 여행의 사진을 모아 다루는 기능(`:feature:media`). `:app`이 화면과 시트를 연결한다. */
+class TripMedia(
+    val openAlbums: (tripId: String) -> Unit,
+    val share: (tripId: String, title: String) -> Unit,
+    val download: (tripId: String) -> Unit,
+)
+
 /** `:app`이 넘기는 화면 이동과 다른 모듈의 기능 */
 class TripsNavigation(
     /** 화면을 연다. 뒤로 가기 목록에는 [openTripScreen]으로 넣는다. */
@@ -49,6 +56,8 @@ class TripsNavigation(
     val onOpenExpenseEntry: (tripId: String) -> Unit = {},
     /** 거래 상세를 연다(`:feature:ledger`의 `TransactionKey`). */
     val onOpenTransaction: (id: String) -> Unit = {},
+    /** null이면 일정의 사진 메뉴가 나오지 않는다. */
+    val media: TripMedia? = null,
 )
 
 /**
@@ -76,7 +85,7 @@ fun EntryProviderScope<NavKey>.tripsEntries(nav: TripsNavigation) {
     }
     entry<CalendarKey> { CalendarRoute(onBack = nav.back, onOpenTrip = { nav.navigate(TripPlanKey(it)) }) }
     entry<TripPlanKey> { key ->
-        TripPlanRoute(key.tripId, key.cardId, nav.mapsEnabled, onBack = nav.back, onTab = ::open, onTripSelected = nav.onTripSelected)
+        TripPlanRoute(key.tripId, key.cardId, nav.mapsEnabled, onBack = nav.back, onTab = ::open, onTripSelected = nav.onTripSelected, media = nav.media)
     }
     entry<TripExpensesKey> { key ->
         TripExpensesRoute(

@@ -380,6 +380,7 @@ private class FakeApi : SyncApi {
 }
 
 private class FakeOutbox : OutboxDao {
+    override suspend fun unsentCreates() = rows.filter { it.method == "POST" && (it.resource == null || it.resource == it.path) }.map { it.entityId }.distinct()
     val rows = mutableListOf<OutboxEntry>()
     private fun sorted() = rows.sortedWith(compareBy({ it.createdAt }, { it.opId }))
     override suspend fun next(now: Long) = sorted().firstOrNull { o ->

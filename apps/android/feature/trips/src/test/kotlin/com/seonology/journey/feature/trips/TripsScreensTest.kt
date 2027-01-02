@@ -2,6 +2,10 @@ package com.seonology.journey.feature.trips
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -15,7 +19,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.seonology.journey.api.model.LocationPresenceData
 import com.seonology.journey.api.model.PartnerPresenceData
 import com.seonology.journey.api.model.Username
@@ -24,22 +31,28 @@ import com.seonology.journey.core.database.CategoryTotal
 import com.seonology.journey.core.database.ChecklistRow
 import com.seonology.journey.core.database.CurrencyTotal
 import com.seonology.journey.core.database.TransactionRow
+import com.seonology.journey.core.designsystem.FoldPosture
+import com.seonology.journey.core.designsystem.JourneyFold
 import com.seonology.journey.core.designsystem.LocalAmountsHidden
 import com.seonology.journey.core.testing.DeviceCase
 import com.seonology.journey.core.testing.DeviceRule
 import com.seonology.journey.core.testing.Devices
+import com.seonology.journey.core.testing.FoldCase
 import com.seonology.journey.core.testing.JourneyTestContent
+import com.seonology.journey.core.testing.assertHingeIsClear
 import com.seonology.journey.core.testing.assertNoClippedText
 import com.seonology.journey.core.testing.captureScreen
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
@@ -168,6 +181,45 @@ class TripsScreenshotTest(private val screen: String, private val device: Device
     }
 }
 
+/** 세워서 반쯤 접은 화면의 일정과 지금 주변. 위는 지도, 아래는 목록이다. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36])
+class TripsFoldScreenshotTest(private val case: FoldCase) {
+    @get:Rule(order = 0)
+    val deviceRule = DeviceRule(case)
+
+    @get:Rule(order = 1)
+    val compose = createComposeRule()
+
+    private val zone = TimeZone.getDefault()
+
+    @Before
+    fun fixZone() = TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+
+    @After
+    fun restoreZone() = TimeZone.setDefault(zone)
+
+    private fun shoot(name: String, content: @Composable (Sample) -> Unit) {
+        compose.setContent { JourneyTestContent { content(Sample(case.japanese)) } }
+        compose.onRoot().captureScreen("$name-$case")
+        compose.assertNoClippedText()
+        compose.assertHingeIsClear(case.fold)
+    }
+
+    @Test
+    fun plan() = shoot("plan") { TripPlanScreen(it.plan, initialCard = "c1", fold = case.fold, media = TripMedia({}, { _, _ -> }, {})) }
+
+    @Test
+    fun nearby() = shoot("nearby") { NearbyScreen(it.nearby, sharing = true, fold = case.fold) }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun cases(): List<Array<Any>> = FoldCase.ALL.filter { it.posture == FoldPosture.TABLETOP }.map { arrayOf<Any>(it) }
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = Devices.FOLDED)
@@ -215,6 +267,57 @@ class TripsScreensTest {
         compose.onNodeWithTag("plan-list").assertIsDisplayed()
         compose.onAllNodesWithTag("sheet").assertCountEquals(0)
         compose.onNodeWithText("지도 키가 없는 빌드라 지도를 표시하지 않습니다").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = Devices.UNFOLDED)
+    fun `세워서 접으면 위에는 지도만 두고 접히는 부분에는 버튼이 없다`() {
+        val hinge = with(Density(2.625f)) { Rect(0f, 440.dp.toPx(), 840.dp.toPx(), 460.dp.toPx()) }
+        var nearby by mutableStateOf(false)
+        var fold by mutableStateOf(JourneyFold(FoldPosture.TABLETOP, hinge))
+        compose.setContent { JourneyTestContent { if (nearby) NearbyScreen(sample.nearby, sharing = true, fold = fold) else TripPlanScreen(sample.plan, initialCard = "c2", fold = fold) } }
+        fun separated(below: String) {
+            assertTrue(compose.onNodeWithTag("trip-map").fetchSemanticsNode().boundsInWindow.bottom <= hinge.top)
+            assertTrue(compose.onNodeWithTag(below).fetchSemanticsNode().boundsInWindow.top >= hinge.bottom)
+            val buttons = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.boundsInWindow }.filter { it.height > 0 && it.width > 0 }
+            assertTrue(buttons.isNotEmpty() && buttons.none { it.top < hinge.bottom && it.bottom > hinge.top })
+        }
+        separated(below = "plan-list")
+        compose.onNodeWithTag("card-view").assertIsDisplayed()
+
+        // 다시 펼쳐도 고른 카드가 남는다.
+        fold = JourneyFold()
+        compose.onNodeWithTag("card-view").assertIsDisplayed()
+
+        fold = JourneyFold(FoldPosture.TABLETOP, hinge)
+        nearby = true
+        separated(below = "departure")
+    }
+
+    @Test
+    fun `일정의 메뉴에서 앨범과 공유 링크와 원본 내려받기를 연다`() {
+        val calls = mutableListOf<String>()
+        val media = mutableStateOf<TripMedia?>(null)
+        compose.setContent { JourneyTestContent { TripPlanScreen(sample.plan, media = media.value) } }
+        compose.onNodeWithTag("plan-more").assertDoesNotExist()
+        media.value = TripMedia({ calls += "albums $it" }, { id, title -> calls += "share $id $title" }, { calls += "download $it" })
+        for (item in listOf("plan-albums", "plan-share", "plan-download")) {
+            compose.onNodeWithTag("plan-more").performClick()
+            compose.onNodeWithTag(item).performClick()
+            compose.onNodeWithTag(item).assertDoesNotExist()
+        }
+        assertEquals(listOf("albums t1", "share t1 ${sample.trip.title}", "download t1"), calls)
+    }
+
+    @Test
+    @Config(qualifiers = Devices.FOLDED_JA)
+    fun `일본어 글자를 200퍼센트로 키워도 일정의 메뉴가 잘리지 않는다`() {
+        RuntimeEnvironment.setFontScale(2f)
+        val media = TripMedia({}, { _, _ -> }, {})
+        compose.setContent { JourneyTestContent(2f) { TripPlanScreen(Sample(ja = true).plan, media = media) } }
+        compose.onNodeWithTag("plan-more").performClick()
+        compose.onNodeWithText("オリジナルをダウンロード").assertIsDisplayed()
+        compose.assertNoClippedText()
     }
 
     @Test

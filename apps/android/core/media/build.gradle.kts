@@ -15,6 +15,7 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.hiltx.work)
     implementation(libs.exifinterface)
+    implementation(libs.face.detection) // 모델은 Play 서비스가 내려받는다
     implementation(libs.retrofit)
     implementation(libs.retrofit.serialization)
     implementation(libs.media3.transformer)

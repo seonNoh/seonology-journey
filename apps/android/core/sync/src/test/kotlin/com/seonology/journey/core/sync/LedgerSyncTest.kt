@@ -65,9 +65,11 @@ class LedgerSyncTest {
             BudgetStore(db.budgets()), ReceiptScanStore(db.receiptScans()), ReceiptStore(db.receipts()),
             PlaceStore(db.places()), PlaceProfileStore(db.placeProfiles()), VisitStore(db.visits(), db.places(), db.userSettings()),
             VisitDishStore(db.visitDishes(), db.userSettings()), WishPlaceStore(db.wishPlaces(), db.userSettings()), PrivateZoneStore(db.privateZones()),
+            AlbumStore(db.albums()), TrackStore(db.tracks()),
         )
         engine = SyncModule.engine(
             Transactor { block -> db.withWriteTransaction { block() } }, db.outbox(), db.sync(), db.uploads(), db.receiptUploads(), db.visitBatches(),
+            db.albums(), db.trackPoints(), db.trackBatches(), db.scanItems(),
             SyncModule.api(client, base, stores), stores,
         )
     }
@@ -333,9 +335,9 @@ class LedgerSyncTest {
     }
 
     @Test
-    fun `저장소 23종의 이름이 openapi와 같고 순서가 서버와 같으며 모두 Hilt에 등록되어 있다`() {
+    fun `저장소 25종의 이름이 openapi와 같고 순서가 서버와 같으며 모두 Hilt에 등록되어 있다`() {
         val names = stores.map { it.entity }
-        assertEquals(23, names.toSet().size)
+        assertEquals(25, names.toSet().size)
         assertEquals(emptyList<String>(), names - SyncEntity.entries.map { it.value }.toSet())
         val constants = Entities::class.java.declaredFields.filter { it.type == String::class.java }.map { it.get(null) as String }
         assertEquals(constants.toSet(), names.toSet())
@@ -344,7 +346,7 @@ class LedgerSyncTest {
             listOf(
                 "trip", "trip_day", "plan_card", "checklist", "checklist_template", "media", "user_settings", "notification",
                 "household_settings", "account", "category", "merchant", "category_rule", "budget", "transaction", "receipt_scan", "receipt",
-                "place", "place_profile", "visit", "visit_dish", "wish_place", "private_zone",
+                "place", "place_profile", "visit", "visit_dish", "wish_place", "private_zone", "album", "track",
             ),
             constants,
         )

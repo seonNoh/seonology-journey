@@ -4,6 +4,8 @@ import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import com.seonology.journey.api.model.CalendarListEntry
 import com.seonology.journey.api.model.FailedJob
+import com.seonology.journey.api.model.UserSettings
+import com.seonology.journey.core.media.OriginalPolicy
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -15,6 +17,34 @@ internal val ThemeMode.label: Int get() = when (this) {
     ThemeMode.SYSTEM -> R.string.theme_system
     ThemeMode.LIGHT -> R.string.theme_light
     ThemeMode.DARK -> R.string.theme_dark
+}
+
+@get:StringRes
+internal val OriginalPolicy.label: Int get() = when (this) {
+    OriginalPolicy.ALL -> R.string.originals_all
+    OriginalPolicy.FAVORITES -> R.string.originals_favorites
+    OriginalPolicy.PLAYBACK -> R.string.originals_playback
+}
+
+@get:StringRes
+internal val OriginalPolicy.hint: Int get() = when (this) {
+    OriginalPolicy.ALL -> R.string.originals_all_hint
+    OriginalPolicy.FAVORITES -> R.string.originals_favorites_hint
+    OriginalPolicy.PLAYBACK -> R.string.originals_playback_hint
+}
+
+@get:StringRes
+internal val UserSettings.TrackMode.label: Int get() = when (this) {
+    UserSettings.TrackMode.OFF -> R.string.track_off
+    UserSettings.TrackMode.BALANCED -> R.string.track_balanced
+    UserSettings.TrackMode.PRECISE -> R.string.track_precise
+}
+
+@get:StringRes
+internal val UserSettings.TrackMode.hint: Int get() = when (this) {
+    UserSettings.TrackMode.OFF -> R.string.track_off_hint
+    UserSettings.TrackMode.BALANCED -> R.string.track_balanced_hint
+    UserSettings.TrackMode.PRECISE -> R.string.track_precise_hint
 }
 
 /** 서버의 작업 이름(`job_type`) */

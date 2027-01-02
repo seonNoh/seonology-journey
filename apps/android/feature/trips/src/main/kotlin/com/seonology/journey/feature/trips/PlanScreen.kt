@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -19,10 +20,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,12 +46,16 @@ import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.seonology.journey.api.model.PlanCard
+import com.seonology.journey.api.model.Trip
 import com.seonology.journey.api.model.TripDay
 import com.seonology.journey.api.poly.CardDetails
 import com.seonology.journey.core.designsystem.EmptyState
+import com.seonology.journey.core.designsystem.FoldPosture
 import com.seonology.journey.core.designsystem.IconTile
 import com.seonology.journey.core.designsystem.JourneyCard
 import com.seonology.journey.core.designsystem.JourneyChip
+import com.seonology.journey.core.designsystem.JourneyFold
+import com.seonology.journey.core.designsystem.JourneyIcon
 import com.seonology.journey.core.designsystem.JourneyIconButton
 import com.seonology.journey.core.designsystem.JourneyIcons
 import com.seonology.journey.core.designsystem.JourneySheet
@@ -58,9 +67,12 @@ import com.seonology.journey.core.designsystem.OfflineBanner
 import com.seonology.journey.core.designsystem.SectionHeader
 import com.seonology.journey.core.designsystem.StatusPill
 import com.seonology.journey.core.designsystem.StatusTone
+import com.seonology.journey.core.designsystem.TabletopPanes
+import com.seonology.journey.core.designsystem.rememberFold
 import com.seonology.journey.core.model.CardCategory
 import com.seonology.journey.core.model.TimeText
 import java.io.File
+import com.seonology.journey.core.designsystem.R as Design
 
 /** 화면이 부르는 동작. 화면 시험에서는 기본값을 쓴다. */
 class PlanActions(
@@ -81,6 +93,7 @@ fun TripPlanRoute(
     onBack: () -> Unit,
     onTab: (tripId: String, tab: TripTab) -> Unit,
     onTripSelected: (tripId: String) -> Unit,
+    media: TripMedia? = null,
     viewModel: PlanViewModel = hiltViewModel<PlanViewModel, PlanViewModel.Factory>(creationCallback = { it.create(tripId) }),
 ) {
     val loaded by viewModel.state.collectAsStateWithLifecycle()
@@ -101,9 +114,11 @@ fun TripPlanRoute(
         mapsEnabled = mapsEnabled,
         snapshot = remember(openedId, state.online) { viewModel.snapshot() },
         me = location,
+        fold = rememberFold(),
         onBack = onBack,
         onTab = { onTab(openedId ?: tripId, it) },
         onSnapshot = viewModel::saveSnapshot,
+        media = media,
         actions = remember(viewModel, context, language) {
             PlanActions(
                 onSave = viewModel::save,
@@ -129,7 +144,7 @@ private fun voucherIntent(uri: Uri, mime: String): Intent =
 
 /**
  * 여행의 일정. 펼친 화면은 왼쪽에 일정, 오른쪽에 지도와 고른 카드를 두고, 접은 화면은 카드를 시트로 연다.
- * 고른 카드, 필터, 입력 중인 내용은 접거나 펼쳐도 남는다.
+ * 반쯤 접어 세우면 위에는 지도를, 아래에는 날짜와 일정을 둔다. 고른 카드, 필터, 입력 중인 내용은 접거나 펼쳐도 남는다.
  */
 @Composable
 fun TripPlanScreen(
@@ -140,10 +155,12 @@ fun TripPlanScreen(
     mapsEnabled: Boolean = false,
     snapshot: File? = null,
     me: Pair<Double, Double>? = null,
+    fold: JourneyFold = JourneyFold(),
     onBack: () -> Unit = {},
     onTab: (TripTab) -> Unit = {},
     onSnapshot: (Bitmap) -> Unit = {},
     actions: PlanActions = remember { PlanActions() },
+    media: TripMedia? = null,
 ) {
     var day by rememberSaveable { mutableStateOf(PlanList.ALL) }
     var category by rememberSaveable { mutableStateOf<CardCategory?>(null) }
@@ -153,6 +170,7 @@ fun TripPlanScreen(
     var creating by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var resolving by rememberSaveable { mutableStateOf(false) }
+    val scroll = rememberLazyListState()
 
     val trip = state.trip
     if (trip == null) {
@@ -164,55 +182,77 @@ fun TripPlanScreen(
     val visible = PlanList.visible(state.items, state.days, day, category)
     val current = state.find(selected)
     val wide = isWide()
+    val tabletop = fold.posture == FoldPosture.TABLETOP
     val pins = pins(visible)
+    val lines = remember(state.lines, day) { TripTracks.visible(state.lines, day) }
+    val map: @Composable (Modifier) -> Unit = { mapModifier ->
+        TripMap(
+            pins, mapsEnabled, state.online, snapshot, mapModifier.testTag("trip-map"), current?.card?.id, me, lines = lines,
+            onSelect = { selected = it }, onSnapshot = onSnapshot,
+        )
+    }
 
     ScreenFrame(
         trip.title, snackbar, modifier, subtitle = tripSummary(trip), onBack = onBack,
         actions = {
-            if (!wide) {
+            if (!wide && !tabletop) {
                 JourneyIconButton(
                     JourneyIcons.Map, stringResource(if (showMap) R.string.plan_map_hide else R.string.plan_map_show),
                     onClick = { showMap = !showMap },
                 )
             }
             JourneyIconButton(JourneyIcons.Plus, stringResource(R.string.plan_add), onClick = { creating = true })
+            if (media != null) TripMediaMenu(trip, media)
         },
     ) {
-        TripTabs(TripTab.PLAN, onTab)
         val list: LazyListScope.() -> Unit = {
             if (!state.online) item("offline") { OfflineBanner(waiting = state.waiting) }
             if (state.problems.isNotEmpty()) item("problems") { ProblemsRow(state.problems.size) { resolving = true } }
             item("filters") { Filters(state.items, state.days, day, category, board, { category = it }, { board = it }) }
             planList(state, visible, day, category, board, current?.card?.id, onAdd = { creating = true }) { selected = it }
         }
+        if (tabletop) {
+            TabletopPanes(
+                fold,
+                top = { map(Modifier.fillMaxSize()) },
+                bottom = {
+                    Column(Modifier.fillMaxSize()) {
+                        TripTabs(TripTab.PLAN, onTab)
+                        DayStrip(state.days, day) { day = it }
+                        Row(Modifier.fillMaxSize()) {
+                            PlanColumn(Modifier.weight(1f).fillMaxHeight(), scroll, list)
+                            if (wide && current != null) {
+                                CardPane(
+                                    state, current, Modifier.weight(1f).fillMaxHeight(), actions,
+                                    onEdit = { editing = it }, onDelete = { selected = null; actions.onDelete(it) },
+                                )
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            return@ScreenFrame
+        }
+        TripTabs(TripTab.PLAN, onTab)
         DayStrip(state.days, day) { day = it }
         if (wide) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 // 왼쪽은 360~420, 좁게 펼친 화면은 절반씩
                 val left = if (maxWidth >= 720.dp) (maxWidth * 0.45f).coerceIn(360.dp, 420.dp) else maxWidth / 2
                 Row(Modifier.fillMaxSize()) {
-                    PlanColumn(Modifier.width(left).fillMaxHeight(), list)
+                    PlanColumn(Modifier.width(left).fillMaxHeight(), scroll, list)
                     DetailPane(
                         state, current, Modifier.weight(1f).fillMaxHeight(), actions,
                         onEdit = { editing = it }, onDelete = { selected = null; actions.onDelete(it) },
-                        map = { mapModifier ->
-                            TripMap(
-                                pins, mapsEnabled, state.online, snapshot, mapModifier, current?.card?.id, me,
-                                onSelect = { selected = it }, onSnapshot = onSnapshot,
-                            )
-                        },
+                        map = map,
                         mapShown = mapsEnabled && (state.online || snapshot != null),
                     )
                 }
             }
         } else {
-            if (showMap) {
-                TripMap(
-                    pins, mapsEnabled, state.online, snapshot, Modifier.fillMaxWidth().height(240.dp), current?.card?.id, me,
-                    onSelect = { selected = it }, onSnapshot = onSnapshot,
-                )
-            }
-            PlanColumn(Modifier.fillMaxSize(), list)
+            if (showMap) map(Modifier.fillMaxWidth().height(240.dp))
+            PlanColumn(Modifier.fillMaxSize(), scroll, list)
         }
     }
 
@@ -248,9 +288,34 @@ fun TripPlanScreen(
     }
 }
 
+/** 여행의 앨범, 공유 링크, 원본 내려받기 */
 @Composable
-private fun PlanColumn(modifier: Modifier, content: LazyListScope.() -> Unit) = LazyColumn(
+private fun TripMediaMenu(trip: Trip, media: TripMedia) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        JourneyIconButton(JourneyIcons.More, stringResource(Design.string.action_more), onClick = { open = true }, Modifier.testTag("plan-more"))
+        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = JourneyTheme.colors.bgRaised) {
+            @Composable
+            fun item(label: Int, icon: Int, tag: String, onClick: () -> Unit) = DropdownMenuItem(
+                text = { Text(stringResource(label), style = JourneyType.body) },
+                onClick = {
+                    open = false
+                    onClick()
+                },
+                modifier = Modifier.testTag(tag),
+                leadingIcon = { JourneyIcon(icon, contentDescription = null, size = 20.dp) },
+            )
+            item(R.string.plan_albums, JourneyIcons.Folder, "plan-albums") { media.openAlbums(trip.id) }
+            item(R.string.plan_share, JourneyIcons.Share, "plan-share") { media.share(trip.id, trip.title) }
+            item(R.string.plan_download, JourneyIcons.Download, "plan-download") { media.download(trip.id) }
+        }
+    }
+}
+
+@Composable
+private fun PlanColumn(modifier: Modifier, scroll: LazyListState, content: LazyListScope.() -> Unit) = LazyColumn(
     modifier.testTag("plan-list"),
+    state = scroll,
     contentPadding = PaddingValues(start = JourneySpace.page, top = JourneySpace.page, end = JourneySpace.page, bottom = JourneySpace.page + LocalFloatingSpace.current),
     verticalArrangement = Arrangement.spacedBy(12.dp),
     content = content,
@@ -265,11 +330,19 @@ private fun DetailPane(
     Column(modifier) {
         map(if (mapShown) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(min = 96.dp))
         when {
-            item != null -> Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(JourneySpace.page)) {
-                CardView(item, state, actions.openVoucher, showTitle = true, onEdit = { onEdit(item.card.id) }, onDelete = { onDelete(item.card) })
-            }
+            item != null -> CardPane(state, item, Modifier.fillMaxWidth().weight(1f), actions, onEdit, onDelete)
             !mapShown -> EmptyState(stringResource(R.string.plan_pick_card), icon = JourneyIcons.Calendar)
         }
+    }
+}
+
+/** 고른 카드의 내용 */
+@Composable
+private fun CardPane(
+    state: PlanState, item: PlanItem, modifier: Modifier, actions: PlanActions, onEdit: (cardId: String) -> Unit, onDelete: (PlanCard) -> Unit,
+) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(JourneySpace.page)) {
+        CardView(item, state, actions.openVoucher, showTitle = true, onEdit = { onEdit(item.card.id) }, onDelete = { onDelete(item.card) })
     }
 }
 

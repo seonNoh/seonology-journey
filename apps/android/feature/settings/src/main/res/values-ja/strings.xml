@@ -38,6 +38,38 @@
     <string name="alarm_title">標準のアラーム</string>
     <string name="alarm_defaults">飛行機 180分前、鉄道 60分前、宿のチェックイン 60分前、予定と食事 30分前</string>
 
+    <string name="uploads_title">写真と動画のアップロード</string>
+    <string name="uploads_hint">この端末だけに適用されます。写真の元データは常に保存します。</string>
+    <string name="uploads_auto">旅行写真の自動アップロード</string>
+    <string name="uploads_auto_hint">旅行の期間にカメラで撮った写真と動画をアップロードします。旅行先で撮ったかどうか分からないものは「確認する写真」に集めます。</string>
+    <string name="uploads_auto_needs">オンにするには、すべての写真と撮影場所へのアクセスを許可してください</string>
+    <string name="uploads_auto_stopped">すべての写真を読み取れないため停止しています。下の権限で写真と動画をすべて許可してください。</string>
+    <string name="uploads_auto_dialog">次の画面で「すべて許可」を選んでください。一部だけを選ぶと、新しく撮った写真を見つけられません。旅行の写真かどうかは端末の中で判断し、アップロードしない写真の情報は送信しません。</string>
+    <string name="uploads_auto_denied">自動でアップロードするには、すべての写真と撮影場所へのアクセスを許可してください</string>
+    <string name="uploads_wifi">写真はWi-Fi接続時のみ</string>
+    <string name="uploads_wifi_hint">オフにするとモバイルデータでも写真をアップロードします。動画はこの設定に関係なくWi-Fi接続を待ちます。</string>
+    <string name="uploads_originals">動画の元データの保存</string>
+    <string name="originals_all">すべて保存</string>
+    <string name="originals_all_hint">再生用の動画を先にアップロードし、元データはWi-Fi接続中の充電時にアップロードします</string>
+    <string name="originals_favorites">お気に入りのみ</string>
+    <string name="originals_favorites_hint">お気に入りの動画だけ元データをアップロードします。後からお気に入りにすると、そのときにアップロードします。</string>
+    <string name="originals_playback">再生用のみ</string>
+    <string name="originals_playback_hint">1080pの再生用の動画だけをアップロードします。元データはこの端末にしか残らないため、削除すると元に戻せません。</string>
+
+    <string name="track_title">移動ルート</string>
+    <string name="track_hint">旅行の期間だけ記録し、旅行が終わると停止します。記録しない区域の中の位置は保存しません。</string>
+    <string name="track_mode">記録の方法</string>
+    <string name="track_off">オフ</string>
+    <string name="track_off_hint">移動ルートを記録しません</string>
+    <string name="track_balanced">バランス</string>
+    <string name="track_balanced_hint">60秒ごとに、50m以上移動したときに記録します</string>
+    <string name="track_precise">高精度</string>
+    <string name="track_precise_hint">15秒ごとに、10m以上移動したときに記録します。バッテリーの消費が増えます。</string>
+    <string name="track_recording">記録中の旅行</string>
+    <string name="track_recording_mark">記録中</string>
+    <string name="track_denied">移動ルートを記録するには、正確な位置情報を許可してください</string>
+    <string name="track_background_hint">端末の再起動後にアプリを開かなくても記録を続けるために必要です</string>
+
     <string name="permission_title">権限</string>
     <string name="permission_notifications">通知</string>
     <string name="permission_notifications_hint">出発時刻や近くの訪問予定の場所をお知らせします。許可しないと通知は表示されません。</string>
@@ -47,12 +79,12 @@
     <string name="permission_photos_hint">撮影場所を含めて旅行の写真をアップロードします。許可しない場合は写真を選んで追加します。</string>
     <string name="permission_photos_partial">一部だけ許可しています。選んだ写真しか表示されないか、撮影場所のない写真がアップロードされることがあります。</string>
     <string name="permission_location">位置情報</string>
-    <string name="permission_location_hint">周辺の地図、出発時刻の計算、位置情報の共有に使います。</string>
-    <string name="permission_location_partial">おおよその位置情報だけを許可しています。出発時刻の計算と共有には正確な位置情報が必要です。</string>
+    <string name="permission_location_hint">周辺の地図、出発時刻の計算、移動ルート、位置情報の共有に使います。</string>
+    <string name="permission_location_partial">おおよその位置情報だけを許可しています。出発時刻の計算、移動ルート、共有には正確な位置情報が必要です。</string>
     <string name="permission_background">位置情報を常に許可</string>
-    <string name="permission_background_hint">アプリを閉じていても訪問予定の場所に近づくとお知らせします。許可しない場合はこの機能だけがオフになります。</string>
+    <string name="permission_background_hint">アプリを閉じていても訪問予定の場所に近づくとお知らせし、オンにした移動ルートの記録を続けます。許可しない場合はこの機能だけがオフになります。</string>
     <string name="permission_background_first">先に位置情報の権限を許可してください。</string>
-    <string name="permission_background_dialog">次の画面で「常に許可」を選んでください。旅行中に訪問予定の場所への到着を確認するためだけに使い、移動の記録は保存しません。</string>
+    <string name="permission_background_dialog">次の画面で「常に許可」を選んでください。旅行中に訪問予定の場所への到着を確認し、移動ルートをオンにした場合だけ通った道を記録します。</string>
     <string name="permission_allow">許可</string>
     <string name="permission_continue">続ける</string>
     <string name="permission_granted">許可済み</string>
@@ -135,6 +167,7 @@
     <string name="signout_unsent_uploads">写真と動画 %1$d件</string>
     <string name="signout_unsent_receipts">レシート %1$d枚</string>
     <string name="signout_unsent_visits">過去の訪問 %1$d件</string>
+    <string name="signout_unsent_tracks">移動ルート %1$d件</string>
     <string name="signout_unsent_message">破棄してログアウトすると、この内容は元に戻せません。</string>
     <string name="signout_blocked">このうち%1$d件は確認が必要なため送信できません。</string>
     <string name="signout_offline">サーバーに接続できず、送信できませんでした。</string>

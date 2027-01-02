@@ -35,5 +35,11 @@
             android:name=".LocationShareService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!-- 여행 중의 이동 경로 기록 -->
+        <service
+            android:name=".TrackService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
     </application>
 </manifest>

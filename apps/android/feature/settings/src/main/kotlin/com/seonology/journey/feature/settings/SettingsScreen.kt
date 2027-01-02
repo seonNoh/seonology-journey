@@ -46,6 +46,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import com.seonology.journey.api.model.UserSettings
 import com.seonology.journey.core.designsystem.ConfirmDialog
 import com.seonology.journey.core.designsystem.JourneyIconButton
 import com.seonology.journey.core.designsystem.JourneyIcons
@@ -83,13 +84,23 @@ fun SettingsRoute(
     var permissions by remember { mutableStateOf(emptyMap<PermissionKind, PermissionState>()) }
     var asking by rememberSaveable { mutableStateOf<PermissionKind?>(null) }
     var askedAt by rememberSaveable { mutableLongStateOf(0) }
+    // 권한을 허용한 뒤에 이어서 켤 기능. 허용하지 않으면 잊는다. 나중에 다른 일로 허용했을 때 저절로 켜지면 안 된다.
+    var wantsUpload by rememberSaveable { mutableStateOf(false) }
+    var wantsTrack by rememberSaveable { mutableStateOf<UserSettings.TrackMode?>(null) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         // 두 번 거부하면 시스템이 창을 띄우지 않고 바로 거부한다. 그때는 앱의 설정 화면에서 허용하게 한다.
         val silent = activity != null && SystemClock.elapsedRealtime() - askedAt < SILENT_MS && result.isNotEmpty() &&
             result.none { (name, granted) -> granted || ActivityCompat.shouldShowRequestPermissionRationale(activity, name) }
-        if (silent) asking?.let { context.openSettings(it) }
+        if (silent) {
+            asking?.let { context.openSettings(it) }
+        } else {
+            if (wantsUpload) viewModel.setAutoUpload(true)
+            wantsTrack?.let { if (Permissions.of(context).state(PermissionKind.LOCATION) == PermissionState.Granted) viewModel.setTrackMode(it) else viewModel.trackDenied() }
+        }
         asking = null
+        wantsUpload = false
+        wantsTrack = null
         viewModel.permissionsChanged()
     }
     fun request(kind: PermissionKind) {
@@ -132,6 +143,14 @@ fun SettingsRoute(
             },
             onConnectCalendar = { context.openWeb("${viewModel.config.webBase}/settings") },
             onRequestPermission = ::request,
+            onRequestAutoUpload = {
+                wantsUpload = true
+                request(PermissionKind.PHOTOS)
+            },
+            onRequestTrack = {
+                wantsTrack = it
+                request(PermissionKind.LOCATION)
+            },
             onBack = onBack,
             onOpenZones = onOpenZones,
             onOpenHistory = onOpenHistory,
@@ -164,6 +183,8 @@ fun SettingsScreen(
     onLanguage: (AppLanguage) -> Unit = {},
     onConnectCalendar: () -> Unit = {},
     onRequestPermission: (PermissionKind) -> Unit = {},
+    onRequestAutoUpload: () -> Unit = {},
+    onRequestTrack: (UserSettings.TrackMode) -> Unit = {},
     onBack: (() -> Unit)? = null,
     onOpenZones: (() -> Unit)? = null,
     onOpenHistory: (() -> Unit)? = null,
@@ -171,6 +192,8 @@ fun SettingsScreen(
     var choosingTrip by rememberSaveable { mutableStateOf(false) }
     var showingLicenses by rememberSaveable { mutableStateOf(false) }
     var explaining by rememberSaveable { mutableStateOf(false) }
+    var explainingPhotos by rememberSaveable { mutableStateOf(false) }
+    val photos = permissions[PermissionKind.PHOTOS] == PermissionState.Granted
 
     Box(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFloatingSpace.current), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -189,6 +212,10 @@ fun SettingsScreen(
             AmountsSection(state.hideAmounts, actions::setHideAmounts)
             LedgerLockSection(state.ledgerLock, actions::setLedgerLock)
             NotifySection(state.notify, state.push, actions)
+            UploadSection(state.uploads, photos, actions) { on -> if (on && !photos) explainingPhotos = true else actions.setAutoUpload(on) }
+            TrackSection(
+                state.track, state.trips, permissions, onAllowAlways = { explaining = true },
+            ) { if (it == UserSettings.TrackMode.OFF || permissions[PermissionKind.LOCATION] == PermissionState.Granted) actions.setTrackMode(it) else onRequestTrack(it) }
             PermissionSection(permissions) { if (it == PermissionKind.BACKGROUND_LOCATION) explaining = true else onRequestPermission(it) }
             PlacesSection(onOpenZones, onOpenHistory)
             TripSection(state.trip) { choosingTrip = true }
@@ -208,6 +235,18 @@ fun SettingsScreen(
         }
     }
     if (showingLicenses) LicenseSheet { showingLicenses = false }
+    if (explainingPhotos) {
+        ConfirmDialog(
+            title = stringResource(R.string.uploads_auto),
+            confirmLabel = stringResource(R.string.permission_continue),
+            onConfirm = {
+                explainingPhotos = false
+                onRequestAutoUpload()
+            },
+            onDismiss = { explainingPhotos = false },
+            message = stringResource(R.string.uploads_auto_dialog),
+        )
+    }
     if (explaining) {
         // 시스템의 위치 설정으로 넘어가기 전에 쓰임을 먼저 알린다.
         ConfirmDialog(

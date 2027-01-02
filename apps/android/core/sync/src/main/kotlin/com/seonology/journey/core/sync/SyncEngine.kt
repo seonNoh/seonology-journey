@@ -40,6 +40,12 @@ interface EntityStore {
 
     /** 아직 보내지 않은 만들기 요청에 [fields]를 합쳐도 되는지. 만들기의 본문에 없는 칸이면 false이고, 수정은 만든 뒤에 따로 보낸다. */
     fun fitsCreate(fields: Set<String>): Boolean = true
+
+    /** 동작 요청([LocalChange.Action])의 응답이 항목 전체인지. true이면 응답을 바로 저장한다. */
+    val answersWithItem: Boolean get() = false
+
+    /** 아직 보내지 않은 동작의 본문 [body]를 서버 값 [payload]에 다시 반영한다. 하지 않으면 그 동작을 보낼 때까지 화면이 예전 값으로 돌아간다. */
+    fun replay(payload: JsonObject, body: JsonObject): JsonObject = payload
 }
 
 /** 화면에서 저장한 변경 1건 */
@@ -166,8 +172,8 @@ class SyncEngine(
                 is SendResult.Ok -> transactor.run {
                     failures = 0
                     outbox.delete(entry.opId)
-                    // 동작의 응답은 항목과 형식이 다르다. 바뀐 항목은 바로 이어지는 변경 받기에서 들어온다.
-                    if (!entry.isAction) result.body?.let { accepted(entry, it, result.related) }
+                    // 동작의 응답은 대부분 항목과 형식이 다르다. 바뀐 항목은 바로 이어지는 변경 받기에서 들어온다.
+                    if (!entry.isAction || stores.getValue(entry.entity).answersWithItem) result.body?.let { accepted(entry, it, result.related) }
                 }
 
                 is SendResult.Conflict -> transactor.run { resolve(entry, result.current, result.related) }
@@ -202,7 +208,18 @@ class SyncEngine(
         val id = body.text("id")?.takeIf { entry.isCreate } ?: entry.entityId
         if (id != entry.entityId) rename(entry.entity, entry.entityId, id)
         receive(entry.entity, id, body, acknowledged = true)
+        rebaseActions(entry, id, stores.getValue(entry.entity).normalize(body).version())
         related.forEach { item -> item.payload?.let { receive(item.entity, item.id, it) } }
+    }
+
+    /**
+     * 방금 받아들여진 [entry]의 결과 위에서 누른 동작은 새 [version]을 기준으로 보낸다. 그대로 두면 내 요청 때문에 오른 버전이 상대의 수정으로 보인다.
+     * 기준 버전이 [entry]와 다르면 그사이 상대가 고친 것이므로 바꾸지 않고 서버의 충돌 응답을 받는다.
+     */
+    private suspend fun rebaseActions(entry: OutboxEntry, id: String, version: Int?) {
+        if (version == null) return
+        requests(entry.entity, id).filter { it.isAction && it.state == PENDING && it.attempts == 0 && it.baseVersion == (entry.baseVersion ?: 0) }
+            .forEach { outbox.save(it.copy(baseVersion = version)) }
     }
 
     /** 화면 자료, 받은 항목 목록, 대기 중인 요청에 있는 임시 ID를 모두 서버의 ID로 바꾼다. */
@@ -235,8 +252,10 @@ class SyncEngine(
 
     /** [change]가 가리키는 항목 가운데 아직 서버에 없는 것. 그 항목을 보낸 뒤에 보낸다. 이미 서버에 있는 항목은 기다리지 않는다. */
     private suspend fun unsentParent(change: LocalChange): String? {
+        val unsent = outbox.unsentCreates().toSet() - change.id
+        if (unsent.isEmpty()) return null
         val mentioned = listOfNotNull((change as? LocalChange.Create)?.parentId) + UUID.findAll(change.toString()).map { it.value }
-        return mentioned.distinct().find { id -> id != change.id && outbox.forEntity(id).any { it.isCreate } }
+        return mentioned.find { it in unsent }
     }
 
     /** 서버에 보내지 않고 지운 여행의 카드처럼, 함께 의미가 없어진 새 항목을 모두 지운다. 만든 뒤에 보내려던 수정과 같은 번호의 메모도 지운다. */
@@ -256,8 +275,8 @@ class SyncEngine(
             // 버전이 같은데도 거절됐다. 합쳐서 다시 보내도 결과가 같으므로 멈춘다.
             outbox.save(entry.copy(state = REJECTED, lastError = "conflict"))
         } else if (entry.isAction) {
-            // 상대가 먼저 고친 항목은 최신 내용을 보고 다시 누르게 한다.
-            outbox.save(entry.copy(state = REJECTED, lastError = CHANGED))
+            // 상대가 먼저 고친 항목은 최신 내용을 보고 다시 누르게 한다. 버릴 때 상대의 수정까지 되돌리지 않도록 기준값을 최신 값으로 바꾼다.
+            outbox.save(entry.copy(state = REJECTED, lastError = CHANGED, base = FieldMerge.pick(current, parse(entry.base).keys).toString()))
         } else {
             val merged = FieldMerge.merge(parse(entry.base), parse(entry.body), current)
             when {
@@ -356,7 +375,10 @@ class SyncEngine(
             }
             unsent = store.join(unsent, mine)
         }
-        if (waiting.none { it.method == "DELETE" }) store.put(id, FieldMerge.overlay(payload, unsent))
+        if (waiting.none { it.method == "DELETE" }) {
+            val actions = waiting.filter { it.isAction && it.state != REJECTED }
+            store.put(id, actions.fold(FieldMerge.overlay(payload, unsent)) { shown, entry -> store.replay(shown, parse(entry.body)) })
+        }
         sync.saveIndex(SyncIndex(entity, id, payload.version() ?: 0, generation ?: sync.state()?.generation ?: 1))
     }
 

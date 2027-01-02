@@ -20,9 +20,7 @@
     <string name="scene_night">夜景</string>
 
     <string name="section_day">%1$d日目 · %2$s</string>
-    <string name="section_no_day">日付未設定</string>
     <string name="section_no_place">場所未設定</string>
-    <string name="section_no_scene">分類前</string>
     <string name="section_highlights">ハイライト %1$d枚</string>
     <string name="section_with_trip">%1$s · %2$s</string>
 
@@ -38,18 +36,49 @@
     <string name="gallery_retry">再試行</string>
     <string name="gallery_add">写真をアップロード</string>
 
+    <string name="gallery_select">選択</string>
+    <string name="gallery_selected">選択済み</string>
+    <string name="gallery_selected_count">%1$d枚を選択</string>
+    <string name="gallery_select_clear">選択を解除</string>
+    <string name="gallery_bigger">写真を大きく</string>
+    <string name="gallery_smaller">写真を小さく</string>
+    <string name="gallery_fast_scroll">日付へ移動</string>
+    <string name="gallery_trashed">%1$d枚をゴミ箱に移動しました</string>
+    <string name="gallery_trash_kept">ほかの端末で変更された%1$d枚は残しました</string>
+    <string name="gallery_trash_failed">削除できませんでした。インターネット接続を確認してください</string>
+    <string name="gallery_restore_failed">復元できなかった写真があります。ゴミ箱を確認してください</string>
+
+    <string name="gallery_link_albums">アルバム</string>
+    <string name="gallery_link_map">地図</string>
+    <string name="gallery_link_cleanup">写真の整理</string>
+    <string name="gallery_link_pending">確認待ちの写真</string>
+    <string name="gallery_link_uploads">アップロード中</string>
+    <string name="gallery_link_shares">共有リンク</string>
+
     <string name="upload_waiting">アップロード待ち %1$d件</string>
     <string name="upload_failed">アップロード失敗 %1$d件</string>
 
     <string name="media_photo">写真</string>
     <string name="media_video">動画</string>
     <string name="media_play">動画を再生</string>
+    <string name="media_pause">一時停止</string>
+    <string name="media_position">再生位置</string>
+    <string name="media_time">%1$s / %2$s</string>
+    <string name="media_video_failed">動画を再生できませんでした</string>
+    <string name="media_original_pending">元のファイルをアップロード中</string>
+    <string name="media_original_skipped">再生用ファイルのみ保存</string>
+    <string name="media_processing">処理中</string>
+    <string name="media_processing_failed">処理に失敗</string>
+    <string name="media_add_to_album">アルバムに追加</string>
+    <string name="media_share">共有</string>
+    <string name="media_download">元のファイルをダウンロード</string>
+    <string name="media_open_place">訪れた場所</string>
+    <string name="media_open_transaction">関連する支出</string>
+    <string name="media_open_transaction_number">関連する支出 %1$d</string>
     <string name="media_favorite_add">お気に入りに追加</string>
     <string name="media_favorite_remove">お気に入りから外す</string>
     <string name="media_deleted">写真を削除しました</string>
     <string name="media_video_deleted">動画を削除しました</string>
-    <string name="media_video_no_url">動画のURLを取得できませんでした</string>
-    <string name="media_video_no_app">動画を再生できるアプリがありません</string>
     <string name="media_zoom_in">拡大</string>
     <string name="media_zoom_out">元のサイズに戻す</string>
 

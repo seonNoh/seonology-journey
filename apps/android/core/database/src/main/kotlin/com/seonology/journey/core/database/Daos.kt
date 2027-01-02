@@ -46,6 +46,10 @@ interface OutboxDao {
     @Query("SELECT min(nextAttemptAt) FROM outbox WHERE state = 'pending' AND nextAttemptAt > :now")
     suspend fun nextAttemptAt(now: Long): Long?
 
+    /** 아직 서버에 없는 새 항목의 번호. 동작 요청은 `resource`가 `path`와 다르다. */
+    @Query("SELECT DISTINCT entityId FROM outbox WHERE method = 'POST' AND (resource IS NULL OR resource = path)")
+    suspend fun unsentCreates(): List<String>
+
     @Query("SELECT max(createdAt) FROM outbox")
     suspend fun lastCreatedAt(): Long?
 
@@ -247,28 +251,135 @@ interface TransactionDao {
     fun observeSpending(from: String, to: String): Flow<Spending>
 }
 
+/** 남은 파일이 기다리는 조건. 조건마다 전송 작업을 하나씩 등록한다. */
+data class UploadLane(val wifi: Boolean, val charging: Boolean)
+
+/** 지금 보낼 수 있는 상태인지. 아직 서버에 없는 여행의 사진은 여행을 보낸 뒤에 올린다. */
+private const val UPLOAD_READY = """
+    u.state = 'queued' AND NOT u.paused AND u.nextAttemptAt <= :now
+      AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.entity = 'trip' AND o.entityId = u.tripId AND o.method = 'POST' AND o.path = 'trips')
+"""
+
 @Dao
 interface UploadDao {
     @Upsert
     suspend fun save(item: UploadItem)
 
-    /** 지금 조건으로 보낼 수 있는 가장 오래된 파일. 아직 서버에 없는 여행의 사진은 여행을 보낸 뒤에 올린다. */
+    /** 동영상 하나의 포스터, 재생본, 미리보기, 원본처럼 함께 넣을 파일 */
+    @Upsert
+    suspend fun saveAll(items: List<UploadItem>)
+
+    @Query("SELECT * FROM upload_items WHERE id = :id")
+    suspend fun find(id: String): UploadItem?
+
+    /** 사진 하나에 딸린 모든 파일 */
+    @Query("SELECT * FROM upload_items WHERE mediaId = :mediaId ORDER BY priority, createdAt, id")
+    suspend fun ofMedia(mediaId: String): List<UploadItem>
+
+    /** [uris] 가운데 이미 대기열에 넣은 적이 있는 것. 보낸 파일도 센다. 한 번에 500개까지 넘긴다. */
+    @Query("SELECT uri FROM upload_items WHERE uri IN (:uris)")
+    suspend fun knownUris(uris: List<String>): List<String>
+
+    /** 휴대폰의 조건으로 보낼 수 있는 파일 하나. 「지금 올리기」는 두 조건을 모두 true로 넘긴다. */
     @Query(
         """
-        SELECT * FROM upload_items u WHERE state = 'queued' AND (NOT needsWifi OR :wifi) AND (NOT needsCharging OR :charging)
-          AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.entity = 'trip' AND o.entityId = u.tripId AND o.method = 'POST' AND o.path = 'trips')
-        ORDER BY createdAt, id LIMIT 1
+        SELECT * FROM upload_items u WHERE $UPLOAD_READY AND (NOT needsWifi OR allowMetered OR :wifi) AND (NOT needsCharging OR :charging)
+        ORDER BY priority, createdAt, id LIMIT 1
         """,
     )
-    suspend fun next(wifi: Boolean, charging: Boolean): UploadItem?
+    suspend fun next(wifi: Boolean, charging: Boolean, now: Long = System.currentTimeMillis()): UploadItem?
 
-    /** 여행의 임시 ID를 서버가 발급한 ID로 바꾼다. */
-    @Query("UPDATE upload_items SET tripId = :id WHERE tripId = :temporary")
+    /** 기다리는 조건이 [wifi], [charging]과 정확히 같은 파일 하나. 작업마다 자기 조건의 파일만 보내 큰 동영상이 사진을 막지 않는다. */
+    @Query(
+        """
+        SELECT * FROM upload_items u WHERE $UPLOAD_READY AND (needsWifi AND NOT allowMetered) = :wifi AND needsCharging = :charging
+        ORDER BY priority, createdAt, id LIMIT 1
+        """,
+    )
+    suspend fun nextInLane(wifi: Boolean, charging: Boolean, now: Long): UploadItem?
+
+    /** 대기 중인 파일의 조건. 앱을 시작할 때와 다시 시도할 때 이 목록대로 작업을 등록한다. */
+    @Query(
+        """
+        SELECT DISTINCT (needsWifi AND NOT allowMetered) AS wifi, needsCharging AS charging FROM upload_items
+        WHERE state = 'queued' AND NOT paused ORDER BY wifi, charging
+        """,
+    )
+    suspend fun lanes(): List<UploadLane>
+
+    @Query("SELECT min(nextAttemptAt) FROM upload_items WHERE state = 'queued' AND NOT paused AND nextAttemptAt > :now")
+    suspend fun nextAttemptAt(now: Long): Long?
+
+    /** 여행의 임시 ID를 서버가 발급한 ID로 바꾼다. 여행을 보내기 전에는 올리지 않으므로 본문을 바꿔도 된다. */
+    @Query("UPDATE upload_items SET tripId = :id, request = replace(request, :temporary, :id) WHERE tripId = :temporary")
     suspend fun moveTrip(temporary: String, id: String)
 
     @Query("UPDATE upload_items SET sentBytes = :sent WHERE id = :id")
     suspend fun progress(id: String, sent: Long)
 
+    @Query("UPDATE upload_items SET state = 'done', sentBytes = byteSize, lastError = NULL WHERE id = :id")
+    suspend fun markDone(id: String)
+
+    /** 다시 보내도 결과가 같은 오류 */
+    @Query("UPDATE upload_items SET state = 'failed', sentBytes = 0, lastError = :error WHERE id = :id")
+    suspend fun markFailed(id: String, error: String)
+
+    /** [nextAttemptAt]까지 기다린다. 그사이 사람이 바꾼 「이번만 허용」과 멈춤은 그대로 남는다. */
+    @Query("UPDATE upload_items SET attempts = attempts + 1, nextAttemptAt = :nextAttemptAt, lastError = :error WHERE id = :id")
+    suspend fun retryLater(id: String, nextAttemptAt: Long, error: String)
+
+    /** 실패한 파일을 모두 다시 보낸다. */
+    @Query("UPDATE upload_items SET state = 'queued', attempts = 0, sentBytes = 0, nextAttemptAt = 0, lastError = NULL WHERE state = 'failed'")
+    suspend fun retryFailed()
+
+    @Query("UPDATE upload_items SET state = 'queued', attempts = 0, sentBytes = 0, nextAttemptAt = 0, lastError = NULL, paused = 0 WHERE id = :id AND state <> 'done'")
+    suspend fun retry(id: String)
+
+    /** 기다리던 시각을 없애고 바로 보낸다. 「지금 올리기」와 다시 연결됐을 때 쓴다. */
+    @Query("UPDATE upload_items SET nextAttemptAt = 0 WHERE state = 'queued'")
+    suspend fun wake()
+
+    /** 「이번만 허용」. 조건이 바뀌므로 부른 뒤에 [lanes]대로 작업을 다시 등록한다. */
+    @Query("UPDATE upload_items SET allowMetered = :allow WHERE id IN (:ids) AND state <> 'done'")
+    suspend fun setAllowMetered(ids: List<String>, allow: Boolean)
+
+    @Query("UPDATE upload_items SET paused = :paused WHERE id = :id")
+    suspend fun setPaused(id: String, paused: Boolean)
+
+    @Query("UPDATE upload_items SET paused = :paused WHERE state = 'queued'")
+    suspend fun setAllPaused(paused: Boolean)
+
+    /** 설정에서 사진의 와이파이 조건을 바꿨을 때. 동영상의 조건은 바꾸지 않는다. */
+    @Query("UPDATE upload_items SET needsWifi = :wifi WHERE state = 'queued' AND role = 'original' AND json_extract(request, '$.mime_type') LIKE 'image/%'")
+    suspend fun setPhotosNeedWifi(wifi: Boolean)
+
+    @Query("UPDATE OR IGNORE upload_items SET mediaId = :to, request = replace(request, :from, :to) WHERE mediaId = :from")
+    suspend fun renameMedia(from: String, to: String)
+
+    @Query("DELETE FROM upload_items WHERE mediaId = :mediaId")
+    suspend fun deleteMedia(mediaId: String)
+
+    /**
+     * 서버에 같은 사진이 이미 있어 그 번호([to])를 받았을 때, 함께 준비한 파일의 번호도 바꾼다.
+     * 그 사진에 같은 종류의 파일이 이미 등록되어 있으면 옮기지 않고 지우며, 임시 파일을 지울 수 있게 돌려준다.
+     */
+    @Transaction
+    suspend fun moveMedia(from: String, to: String): List<UploadItem> {
+        if (from == to) return emptyList()
+        renameMedia(from, to)
+        return ofMedia(from).also { deleteMedia(from) }
+    }
+
+    @Query("DELETE FROM upload_items WHERE id = :id")
+    suspend fun delete(id: String)
+
+    /** [mediaIds] 가운데 이 휴대폰에서 원본을 끝까지 올린 것. 휴대폰의 원본을 지울 수 있는지 볼 때 쓴다. 한 번에 500개까지 넘긴다. */
+    @Query("SELECT * FROM upload_items WHERE mediaId IN (:mediaIds) AND role = 'original' AND state = 'done' ORDER BY createdAt, id")
+    suspend fun sentOriginals(mediaIds: List<String>): List<UploadItem>
+
     @Query("SELECT * FROM upload_items WHERE state <> 'done' ORDER BY createdAt")
     fun observeActive(): Flow<List<UploadItem>>
+
+    @Query("SELECT * FROM upload_items WHERE mediaId = :mediaId ORDER BY priority, createdAt, id")
+    fun observeMedia(mediaId: String): Flow<List<UploadItem>>
 }

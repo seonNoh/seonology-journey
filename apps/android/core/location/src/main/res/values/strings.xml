@@ -15,4 +15,6 @@
     <string name="booking_ref">예약 번호 %1$s</string>
     <string name="sharing_title">위치 공유 중</string>
     <string name="sharing_text">상대에게 현재 위치를 보내고 있습니다</string>
+    <string name="track_recording_title">이동 경로 기록 중</string>
+    <string name="track_recording_text">여행이 끝나면 자동으로 멈춥니다</string>
 </resources>

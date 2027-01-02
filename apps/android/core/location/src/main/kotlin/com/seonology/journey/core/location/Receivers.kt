@@ -58,6 +58,9 @@ class GeofenceReceiver : BroadcastReceiver() {
     @Inject
     lateinit var guide: LocationGuide
 
+    @Inject
+    lateinit var tracker: Tracker
+
     override fun onReceive(context: Context, intent: Intent) {
         val event = GeofencingEvent.fromIntent(intent) ?: return
         val error = if (event.hasError()) event.errorCode else null
@@ -69,7 +72,7 @@ class GeofenceReceiver : BroadcastReceiver() {
         }
         val action = FenceAction.of(error, event.geofenceTransition, ids)
         if (action == FenceAction.Refresh) GeofenceRefreshWorker.request(context)
-        if (action != FenceAction.Enter && action != FenceAction.Dwell) return
+        if (error != null) return
 
         val point = event.triggeringLocation?.let { GeoPoint(it.latitude, it.longitude) }
         val pending = goAsync()
@@ -77,8 +80,10 @@ class GeofenceReceiver : BroadcastReceiver() {
             try {
                 // 휴대폰에 저장된 자료만 읽는다. 서버의 응답을 기다리지 않는다.
                 withTimeoutOrNull(LIMIT_MS) {
+                    // 지오펜스의 신호를 받은 직후에는 앱이 화면에 없어도 이동 경로의 기록을 다시 시작할 수 있다.
+                    attempt { tracker.refresh() }
                     if (action == FenceAction.Dwell) attempt { stays.stayed(ids, point) }
-                    attempt { alert.arrived(ids, point, dwelled = action == FenceAction.Dwell) }
+                    if (action == FenceAction.Dwell || action == FenceAction.Enter) attempt { alert.arrived(ids, point, dwelled = action == FenceAction.Dwell) }
                 }
             } finally {
                 pending.finish()
@@ -93,7 +98,7 @@ class GeofenceReceiver : BroadcastReceiver() {
 }
 
 /**
- * 휴대폰을 다시 켜거나 앱을 업데이트하거나 Play 서비스의 자료를 지웠을 때 지오펜스를 다시 등록한다.
+ * 휴대폰을 다시 켜거나 앱을 업데이트하거나 Play 서비스의 자료를 지웠을 때 지오펜스를 다시 등록한다. 기록하던 이동 경로도 이어서 기록한다.
  * 수신기의 제한 시간 안에 끝나지 않을 수 있어 작업에 맡긴다.
  */
 class GeofenceBootReceiver : BroadcastReceiver() {
@@ -104,6 +109,7 @@ class GeofenceBootReceiver : BroadcastReceiver() {
             else -> false
         }
         if (lost) GeofenceRefreshWorker.request(context)
+        if (lost && intent.action != Intent.ACTION_PACKAGE_DATA_CLEARED) ServiceTrackLauncher.restore(context)
     }
 
     private companion object {

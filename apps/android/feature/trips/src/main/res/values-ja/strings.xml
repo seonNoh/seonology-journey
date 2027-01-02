@@ -53,6 +53,9 @@
     <string name="tab_photos">写真</string>
     <string name="tab_nearby">周辺</string>
 
+    <string name="plan_albums">アルバム</string>
+    <string name="plan_share">共有リンク</string>
+    <string name="plan_download">オリジナルをダウンロード</string>
     <string name="plan_all">すべて</string>
     <string name="plan_unassigned_title">未割り当ての候補</string>
     <string name="plan_day">%1$d日目</string>

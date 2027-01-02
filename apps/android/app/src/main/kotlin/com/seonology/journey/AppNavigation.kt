@@ -9,8 +9,12 @@ import com.seonology.journey.core.notify.NotificationTarget
 import com.seonology.journey.feature.ledger.ExpenseEntryKey
 import com.seonology.journey.feature.ledger.LedgerKey
 import com.seonology.journey.feature.ledger.ReceiptCaptureKey
+import com.seonology.journey.feature.media.AlbumsKey
 import com.seonology.journey.feature.media.CaptureKey
+import com.seonology.journey.feature.media.CleanupKey
 import com.seonology.journey.feature.media.GalleryKey
+import com.seonology.journey.feature.media.MediaMapKey
+import com.seonology.journey.feature.media.MediaViewerKey
 import com.seonology.journey.feature.places.NearbyPlacesKey
 import com.seonology.journey.feature.places.PlaceKey
 import com.seonology.journey.feature.places.PlacesKey
@@ -35,8 +39,11 @@ enum class AppTab(val root: NavKey, @param:StringRes val label: Int, @param:Draw
     SETTINGS(SettingsKey, Design.string.nav_settings, JourneyIcons.Settings),
 }
 
-/** 메뉴와 기록 버튼을 숨기고 화면 전체를 쓰는 촬영 화면 */
-val NavKey.fullScreen: Boolean get() = this is CaptureKey || this is ReceiptCaptureKey
+/** 카메라를 쓰는 화면 */
+private val NavKey.isCamera: Boolean get() = this is CaptureKey || this is ReceiptCaptureKey
+
+/** 메뉴와 기록 버튼을 숨기고 화면 전체를 쓰는 화면. 촬영과 크게 보기이다. */
+val NavKey.fullScreen: Boolean get() = isCamera || this is MediaViewerKey
 
 /** 메뉴마다 이동 기록을 따로 둔다. 메뉴를 바꿨다가 돌아와도 보던 화면이 그대로 있다. */
 class AppNavigation(private val current: MutableState<AppTab>, val stacks: Map<AppTab, MutableList<NavKey>>) {
@@ -46,10 +53,13 @@ class AppNavigation(private val current: MutableState<AppTab>, val stacks: Map<A
     /** 지금 보이는 화면 */
     val top: NavKey get() = stack.last()
 
-    /** 화면이 가리키는 여행. 촬영하거나 올린 사진을 이 여행에 넣는다. */
-    val tripId: String? get() = when (val key = top) {
+    /** 화면이 가리키는 여행. 촬영하거나 올린 사진과 새로 만든 앨범을 이 여행에 넣는다. 크게 보기에서는 그 아래의 화면을 따른다. */
+    val tripId: String? get() = when (val key = stack.last { it !is MediaViewerKey }) {
         is TripKey -> key.tripId
         is GalleryKey -> key.tripId
+        is AlbumsKey -> key.tripId
+        is MediaMapKey -> key.tripId
+        is CleanupKey -> key.tripId
         else -> null
     }
 
@@ -99,7 +109,8 @@ class AppNavigation(private val current: MutableState<AppTab>, val stacks: Map<A
         }
     }
 
-    private fun closeCamera() = stacks.values.forEach { keys -> keys.removeAll { it.fullScreen } }
+    /** 크게 보던 사진은 그대로 둔다. */
+    private fun closeCamera() = stacks.values.forEach { keys -> keys.removeAll { it.isCamera } }
 
     /** 여행이 없으면 여행 목록이 나온다. */
     private fun showNearby(trip: String?) = show(AppTab.TRIPS, if (trip == null) emptyList() else listOf(TripPlanKey(trip), NearbyKey(trip)))

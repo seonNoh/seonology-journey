@@ -11,9 +11,14 @@ import com.seonology.journey.api.model.CalendarConnection
 import com.seonology.journey.api.model.CalendarListEntry
 import com.seonology.journey.api.model.CalendarPatchRequest
 import com.seonology.journey.api.model.FailedJob
+import com.seonology.journey.api.model.UserSettings
 import com.seonology.journey.core.database.OutboxDao
 import com.seonology.journey.core.database.TripDao
 import com.seonology.journey.core.location.LocationGuide
+import com.seonology.journey.core.location.TrackSettings
+import com.seonology.journey.core.media.OriginalPolicy
+import com.seonology.journey.core.media.UploadPreferences
+import com.seonology.journey.core.media.UploadSettings
 import com.seonology.journey.core.model.ActiveTrip
 import com.seonology.journey.core.network.JourneyApi
 import com.seonology.journey.core.network.pages
@@ -69,6 +74,10 @@ sealed interface JobsState {
     data class Loaded(val jobs: List<FailedJob>) : JobsState
 }
 
+/** [mode]는 계정의 설정을 받기 전에는 null이다. [recordingTrip]은 지금 기록하는 여행이다. */
+@Immutable
+data class TrackState(val mode: UserSettings.TrackMode? = null, val recordingTrip: String? = null)
+
 enum class PushState { Unsupported, Waiting, Registered }
 
 @Immutable
@@ -88,6 +97,8 @@ data class SettingsState(
     val ledgerLock: Boolean = false,
     val notify: NotifySettings? = null,
     val push: PushState = PushState.Waiting,
+    val uploads: UploadPreferences = UploadPreferences(),
+    val track: TrackState = TrackState(),
     val trips: List<TripOption> = emptyList(),
     val tripId: String? = null,
     val calendar: CalendarState = CalendarState.Loading,
@@ -109,6 +120,10 @@ interface SettingsActions {
     fun setLedgerLock(on: Boolean) = Unit
     fun setNotify(kind: String, on: Boolean) = Unit
     fun setQuiet(from: LocalTime?, to: LocalTime?) = Unit
+    fun setAutoUpload(on: Boolean) = Unit
+    fun setPhotosWifiOnly(on: Boolean) = Unit
+    fun setOriginals(policy: OriginalPolicy) = Unit
+    fun setTrackMode(mode: UserSettings.TrackMode) = Unit
     fun selectTrip(id: String) = Unit
     fun setCalendarSync(on: Boolean) = Unit
     fun setTargetCalendar(id: String) = Unit
@@ -135,6 +150,8 @@ class SettingsViewModel @Inject constructor(
     private val session: SignOut,
     private val push: PushRegistrar,
     private val guide: LocationGuide,
+    private val uploads: UploadSettings,
+    private val track: TrackSettings,
     val config: SettingsConfig,
     trips: TripDao,
     outbox: OutboxDao,
@@ -165,11 +182,13 @@ class SettingsViewModel @Inject constructor(
     private val own = combine(accounts.account, preferences.theme, preferences.hideAmounts, preferences.ledgerLock, preferences.notify, ::Own)
     private val tripList = combine(options, tripId) { rows, id -> rows.map { TripOption(it.id, it.title, it.startDate, it.endDate) } to id }
 
+    private val recording = combine(uploads.state, combine(track.mode, track.recordingTrip, ::TrackState), ::Pair)
+
     private data class Progress(val trash: List<DeletedTrip>, val lastAt: Long?, val waiting: Int)
 
     private val progress = combine(trash.items, sync.lastAt, outbox.observeWaiting(), ::Progress)
 
-    val state: StateFlow<SettingsState> = combine(own, tripList, progress, remote) { own, (rows, id), progress, remote ->
+    val state: StateFlow<SettingsState> = combine(own, tripList, recording, progress, remote) { own, (rows, id), (uploads, track), progress, remote ->
         SettingsState(
             account = own.account,
             theme = own.theme,
@@ -181,6 +200,8 @@ class SettingsViewModel @Inject constructor(
                 remote.pushDevice == null -> PushState.Waiting
                 else -> PushState.Registered
             },
+            uploads = uploads,
+            track = track,
             trips = rows,
             tripId = id,
             calendar = remote.calendar,
@@ -251,6 +272,16 @@ class SettingsViewModel @Inject constructor(
     }
 
     override fun setQuiet(from: LocalTime?, to: LocalTime?) = edit { preferences.setQuiet(from, to) }
+
+    /** 사진 권한은 화면이 먼저 요청한다. 모든 사진과 위치를 읽을 수 없으면 켜지지 않는다. */
+    override fun setAutoUpload(on: Boolean) = edit { if (!uploads.setAuto(on)) tell(R.string.uploads_auto_denied) }
+    override fun setPhotosWifiOnly(on: Boolean) = edit { uploads.setPhotosWifiOnly(on) }
+    override fun setOriginals(policy: OriginalPolicy) = edit { uploads.setOriginals(policy) }
+
+    /** 위치 권한은 화면이 먼저 요청한다. 허용하지 않으면 [trackDenied]를 부른다. */
+    override fun setTrackMode(mode: UserSettings.TrackMode) = edit { track.setMode(mode) }
+    fun trackDenied() = tell(R.string.track_denied)
+
     fun setLocale(language: AppLanguage) = edit { preferences.setLocale(language) }
 
     private fun edit(block: suspend () -> Unit) {

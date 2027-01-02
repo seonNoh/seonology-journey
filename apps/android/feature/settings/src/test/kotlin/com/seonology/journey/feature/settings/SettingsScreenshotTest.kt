@@ -1,6 +1,8 @@
 package com.seonology.journey.feature.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -55,6 +57,26 @@ class SettingsScreenshotTest(private val device: DeviceCase) {
         compose.assertNoClippedText()
         compose.onNodeWithTag("jobs").performScrollTo()
         compose.onRoot().captureScreen("settings-below-$device")
+    }
+
+    @Test
+    fun uploadsAndTrack() {
+        val state = sampleState(device)
+        val permissions = samplePermissions + mapOf(PermissionKind.LOCATION to PermissionState.Granted, PermissionKind.BACKGROUND_LOCATION to PermissionState.Denied)
+        compose.setContent {
+            JourneyTestContent(device.fontScale) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    UploadSection(state.uploads, photos = false, object : SettingsActions {}) {}
+                    TrackSection(state.track, state.trips, permissions, onAllowAlways = {}) {}
+                }
+            }
+        }
+        compose.onRoot().captureScreen("settings-record-$device")
+        compose.assertNoClippedText()
+        if (device.fontScale > 1f) { // 100%에서는 한 화면에 모두 보인다
+            compose.onNodeWithTag("track-background").performScrollTo()
+            compose.onRoot().captureScreen("settings-record-below-$device")
+        }
     }
 
     @Test

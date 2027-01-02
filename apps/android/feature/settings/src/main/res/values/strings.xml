@@ -38,6 +38,38 @@
     <string name="alarm_title">기본 알람</string>
     <string name="alarm_defaults">항공 180분 전, 철도 60분 전, 숙소 체크인 60분 전, 일정과 식사 30분 전</string>
 
+    <string name="uploads_title">사진과 동영상 올리기</string>
+    <string name="uploads_hint">이 휴대폰에만 적용됩니다. 사진의 원본은 항상 보관합니다.</string>
+    <string name="uploads_auto">여행 사진 자동 올리기</string>
+    <string name="uploads_auto_hint">여행 기간에 카메라로 찍은 사진과 동영상을 올립니다. 여행지에서 찍었는지 알 수 없으면 「확인할 사진」에 모읍니다.</string>
+    <string name="uploads_auto_needs">켜려면 모든 사진과 사진의 위치를 허용해야 합니다</string>
+    <string name="uploads_auto_stopped">모든 사진을 볼 수 없어 멈췄습니다. 아래의 권한에서 사진과 동영상을 모두 허용해 주세요.</string>
+    <string name="uploads_auto_dialog">다음 화면에서 「모두 허용」을 골라 주세요. 일부만 고르면 새로 찍은 사진을 찾을 수 없습니다. 여행 사진인지는 휴대폰 안에서 판단하고, 올리지 않는 사진의 정보는 보내지 않습니다.</string>
+    <string name="uploads_auto_denied">모든 사진과 사진의 위치를 허용해야 자동으로 올릴 수 있습니다</string>
+    <string name="uploads_wifi">사진은 와이파이에서만</string>
+    <string name="uploads_wifi_hint">끄면 모바일 데이터로도 사진을 올립니다. 동영상은 이 설정과 상관없이 와이파이를 기다립니다.</string>
+    <string name="uploads_originals">동영상 원본 보관</string>
+    <string name="originals_all">모두 보관</string>
+    <string name="originals_all_hint">재생본을 먼저 올리고, 원본은 와이파이에서 충전하는 동안 올립니다</string>
+    <string name="originals_favorites">즐겨찾기만</string>
+    <string name="originals_favorites_hint">즐겨찾기한 동영상만 원본을 올립니다. 나중에 즐겨찾기하면 그때 올립니다.</string>
+    <string name="originals_playback">재생본만</string>
+    <string name="originals_playback_hint">1080p 재생본만 올립니다. 원본은 이 휴대폰에만 남으므로 지우면 되돌릴 수 없습니다.</string>
+
+    <string name="track_title">이동 경로</string>
+    <string name="track_hint">여행 기간에만 기록하고 여행이 끝나면 멈춥니다. 기록 제외 구역 안의 위치는 저장하지 않습니다.</string>
+    <string name="track_mode">기록 방식</string>
+    <string name="track_off">꺼짐</string>
+    <string name="track_off_hint">이동 경로를 기록하지 않습니다</string>
+    <string name="track_balanced">균형</string>
+    <string name="track_balanced_hint">60초마다, 50m 넘게 움직였을 때 기록합니다</string>
+    <string name="track_precise">정밀</string>
+    <string name="track_precise_hint">15초마다, 10m 넘게 움직였을 때 기록합니다. 배터리를 더 씁니다.</string>
+    <string name="track_recording">지금 기록하는 여행</string>
+    <string name="track_recording_mark">기록 중</string>
+    <string name="track_denied">이동 경로를 기록하려면 정확한 위치를 허용해 주세요</string>
+    <string name="track_background_hint">휴대폰을 다시 켠 뒤에 앱을 열지 않아도 이어서 기록하려면 필요합니다</string>
+
     <string name="permission_title">권한</string>
     <string name="permission_notifications">알림</string>
     <string name="permission_notifications_hint">출발 시각과 가까운 방문 예정 장소를 알립니다. 허용하지 않으면 알림이 나오지 않습니다.</string>
@@ -47,12 +79,12 @@
     <string name="permission_photos_hint">찍은 위치까지 포함해 여행 사진을 올립니다. 허용하지 않으면 사진을 한 장씩 골라야 합니다.</string>
     <string name="permission_photos_partial">일부만 허용했습니다. 고른 사진만 보이거나 위치가 빠진 사진이 올라갈 수 있습니다.</string>
     <string name="permission_location">위치</string>
-    <string name="permission_location_hint">주변 지도, 출발 시각 계산, 위치 공유에 사용합니다.</string>
-    <string name="permission_location_partial">대략적인 위치만 허용했습니다. 출발 시각 계산과 위치 공유에는 정확한 위치가 필요합니다.</string>
+    <string name="permission_location_hint">주변 지도, 출발 시각 계산, 이동 경로, 위치 공유에 사용합니다.</string>
+    <string name="permission_location_partial">대략적인 위치만 허용했습니다. 출발 시각 계산, 이동 경로, 위치 공유에는 정확한 위치가 필요합니다.</string>
     <string name="permission_background">항상 허용 위치</string>
-    <string name="permission_background_hint">앱을 닫은 동안에도 방문 예정 장소에 가까워지면 알립니다. 허용하지 않으면 이 기능만 꺼집니다.</string>
+    <string name="permission_background_hint">앱을 닫은 동안에도 방문 예정 장소에 가까워지면 알리고, 켜 둔 이동 경로를 이어서 기록합니다. 허용하지 않으면 이 기능만 꺼집니다.</string>
     <string name="permission_background_first">위치 권한을 먼저 허용해 주세요.</string>
-    <string name="permission_background_dialog">다음 화면에서 「항상 허용」을 골라 주세요. 여행하는 동안 방문 예정 장소의 도착을 확인하는 데만 쓰며, 이동 기록은 저장하지 않습니다.</string>
+    <string name="permission_background_dialog">다음 화면에서 「항상 허용」을 골라 주세요. 여행하는 동안 방문 예정 장소의 도착을 확인하고, 이동 경로를 켠 경우에만 지나온 길을 기록합니다.</string>
     <string name="permission_allow">허용</string>
     <string name="permission_continue">계속</string>
     <string name="permission_granted">허용됨</string>
@@ -135,6 +167,7 @@
     <string name="signout_unsent_uploads">사진과 동영상 %1$d개</string>
     <string name="signout_unsent_receipts">영수증 %1$d장</string>
     <string name="signout_unsent_visits">지난 방문 %1$d건</string>
+    <string name="signout_unsent_tracks">이동 경로 %1$d건</string>
     <string name="signout_unsent_message">버리고 로그아웃하면 이 내용은 되돌릴 수 없습니다.</string>
     <string name="signout_blocked">이 가운데 %1$d건은 확인이 필요해 보낼 수 없습니다.</string>
     <string name="signout_offline">서버에 연결하지 못해 보내지 못했습니다.</string>

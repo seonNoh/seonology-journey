@@ -2,7 +2,13 @@ package com.seonology.journey.core.media
 
 import com.seonology.journey.api.model.MediaUploadCreateRequest
 import com.seonology.journey.api.model.UploadRole
+import com.seonology.journey.core.network.UploadApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -23,11 +29,13 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 
 class UploaderTest {
     private val server = MockWebServer()
     private val r2 = FakeR2(server)
     private lateinit var uploader: Uploader
+    private lateinit var client: OkHttpClient
     private val bytes = ByteArray(25) { it.toByte() }
     private val request = MediaUploadCreateRequest("u1", "m1", UploadRole.ORIGINAL, "image/jpeg", 25, "0".repeat(64))
 
@@ -35,7 +43,7 @@ class UploaderTest {
     fun start() {
         server.dispatcher = r2
         server.start()
-        val client = OkHttpClient()
+        client = OkHttpClient()
         val json = Json { ignoreUnknownKeys = true }
         val api = Retrofit.Builder().baseUrl(server.url("/api/v1/")).client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(UploadApi::class.java)
@@ -83,6 +91,51 @@ class UploaderTest {
         upload()
         assertTrue(r2.puts.isEmpty() && r2.completed == null)
     }
+
+    @Test
+    fun `끊긴 뒤 이어 올린 파일의 SHA-256이 원본과 같다`() {
+        repeat(3) { round ->
+            r2.parts.clear()
+            r2.failOnce += round + 1
+            assertThrows(IOException::class.java) { upload() }
+            upload()
+            assertEquals(sha256Hex(bytes.inputStream()), sha256Hex(r2.joined().inputStream()))
+        }
+    }
+
+    @Test
+    fun `취소하면 진행 중인 조각을 바로 끊는다`() = runBlocking {
+        r2.hang = true
+        val job = launch(Dispatchers.Default) { uploader.upload(request, { bytes.inputStream(it.toInt(), bytes.size - it.toInt()) }) }
+        withTimeout(10_000) { while (r2.puts.size < 3) delay(10) }
+        val started = System.nanoTime()
+        withTimeout(5_000) { job.cancelAndJoin() }
+        // 연결까지 끊어야 전송이 멈춘다. 끊지 않으면 서버가 답할 때까지 30초 동안 이어진다.
+        withTimeout(5_000) { while (client.connectionPool.run { connectionCount() > idleConnectionCount() }) delay(10) }
+        assertTrue(System.nanoTime() - started < 5_000_000_000)
+        assertTrue(r2.parts.isEmpty() && r2.completed == null)
+    }
+
+    @Test
+    fun `서버가 정한 사진 번호를 조각을 보내기 전에 알린다`() {
+        r2.mediaId = "m-other"
+        val calls = mutableListOf<Pair<String, Int>>()
+        runBlocking { uploader.upload(request, { bytes.inputStream(it.toInt(), bytes.size - it.toInt()) }, { calls += it to r2.puts.size }) }
+        assertEquals("m-other" to 0, calls.first())
+    }
+
+    @Test
+    fun `완료 응답을 받지 못한 업로드는 완료만 다시 요청한다`() {
+        r2.status = "completing"
+        upload()
+        assertTrue(r2.puts.isEmpty() && r2.completed != null)
+    }
+
+    @Test
+    fun `완료를 거절하면 전송 오류와 구분한다`() {
+        r2.completeCode = 409
+        assertEquals(409, assertThrows(UploadIncompleteException::class.java) { upload() }.code)
+    }
 }
 
 /** 조각 크기 10바이트인 가짜 서버와 저장소 */
@@ -95,6 +148,10 @@ private class FakeR2(private val server: MockWebServer) : Dispatcher() {
     var partsBeforeRetry: Set<Int> = emptySet()
     var completed: String? = null
     var existing = false
+    var hang = false
+    var mediaId = "m1"
+    var status = "open"
+    var completeCode = 200
 
     fun joined() = parts.toSortedMap().values.fold(ByteArray(0)) { a, b -> a + b }
 
@@ -106,6 +163,7 @@ private class FakeR2(private val server: MockWebServer) : Dispatcher() {
                 val number = path.substringAfterLast('/').toInt()
                 puts += number
                 when {
+                    hang -> MockResponse.Builder().headersDelay(30, TimeUnit.SECONDS).build()
                     failOnce.remove(number) -> MockResponse(code = 500)
                     expireOnce.remove(number) -> MockResponse(code = 403)
                     else -> {
@@ -119,7 +177,7 @@ private class FakeR2(private val server: MockWebServer) : Dispatcher() {
                 partsBeforeRetry = parts.keys.toSet()
                 val uploaded = parts.keys.sorted().joinToString { """{"number":$it,"etag":"\"e$it\"","byte_size":10}""" }
                 val duplicate = if (existing) ""","existing_media_id":"m0"""" else ""
-                MockResponse(body = """{"id":"u1","media_id":"m1","role":"original","status":"open","part_size":10,"part_count":3,"uploaded_parts":[$uploaded],"expires_at":"x"$duplicate}""")
+                MockResponse(body = """{"id":"u1","media_id":"$mediaId","role":"original","status":"$status","part_size":10,"part_count":3,"uploaded_parts":[$uploaded],"expires_at":"x"$duplicate}""")
             }
 
             path.endsWith(":sign") -> {
@@ -134,7 +192,7 @@ private class FakeR2(private val server: MockWebServer) : Dispatcher() {
 
             else -> {
                 completed = body.decodeToString()
-                MockResponse(code = 200, body = MEDIA)
+                MockResponse(code = completeCode, body = MEDIA)
             }
         }
     }

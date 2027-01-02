@@ -52,9 +52,11 @@ import com.seonology.journey.core.database.TripDao
 import com.seonology.journey.core.database.TripDayDao
 import com.seonology.journey.core.database.TripDayRow
 import com.seonology.journey.core.designsystem.EmptyState
+import com.seonology.journey.core.designsystem.FoldPosture
 import com.seonology.journey.core.designsystem.JourneyButton
 import com.seonology.journey.core.designsystem.JourneyButtonStyle
 import com.seonology.journey.core.designsystem.JourneyCard
+import com.seonology.journey.core.designsystem.JourneyFold
 import com.seonology.journey.core.designsystem.JourneyIconButton
 import com.seonology.journey.core.designsystem.JourneyIcons
 import com.seonology.journey.core.designsystem.JourneySpace
@@ -66,6 +68,8 @@ import com.seonology.journey.core.designsystem.OfflineBanner
 import com.seonology.journey.core.designsystem.SectionHeader
 import com.seonology.journey.core.designsystem.StatusPill
 import com.seonology.journey.core.designsystem.StatusTone
+import com.seonology.journey.core.designsystem.TabletopPanes
+import com.seonology.journey.core.designsystem.rememberFold
 import com.seonology.journey.core.model.CardCategory
 import com.seonology.journey.core.model.CardStatus
 import com.seonology.journey.core.model.NearbyLocal
@@ -283,6 +287,7 @@ fun NearbyRoute(
         sharing = sharing,
         mapsEnabled = mapsEnabled,
         permissionDenied = denied,
+        fold = rememberFold(),
         snapshot = remember(trip?.id, state.online) { trip?.let { viewModel.snapshot(it.id) } },
         onBack = onBack,
         onTab = { onTab(trip?.id ?: tripId, it) },
@@ -302,7 +307,7 @@ fun NearbyRoute(
     )
 }
 
-/** 현장 안내. 접은 화면은 지도를 위에, 펼친 화면은 오른쪽에 둔다. */
+/** 현장 안내. 접은 화면은 지도를 위에, 펼친 화면은 오른쪽에 둔다. 반쯤 접어 세우면 위에는 지도만, 아래에는 나머지를 둔다. */
 @Composable
 fun NearbyScreen(
     state: NearbyState,
@@ -310,6 +315,7 @@ fun NearbyScreen(
     sharing: Boolean = false,
     mapsEnabled: Boolean = false,
     permissionDenied: Boolean = false,
+    fold: JourneyFold = JourneyFold(),
     snapshot: File? = null,
     onBack: () -> Unit = {},
     onTab: (TripTab) -> Unit = {},
@@ -331,7 +337,7 @@ fun NearbyScreen(
     val map: @Composable (Modifier) -> Unit = { mapModifier ->
         TripMap(
             state.cards.mapNotNull { card -> card.geom?.let { MapPin(card.id, card.title, it.lat, it.lng) } },
-            mapsEnabled, state.online, snapshot, mapModifier, picked, state.location,
+            mapsEnabled, state.online, snapshot, mapModifier.testTag("trip-map"), picked, state.location,
             partner = state.partner?.let { partner -> partner.location?.let { MapPin("partner", partner.username.value, it.lat, it.lng) } },
             onSelect = { picked = it }, onSnapshot = onSnapshot,
         )
@@ -345,6 +351,20 @@ fun NearbyScreen(
         stringResource(R.string.nearby_title), snackbar, modifier, subtitle = trip.title, onBack = onBack,
         actions = { JourneyIconButton(JourneyIcons.Locate, stringResource(R.string.nearby_refresh), onLocate, enabled = state.allowed) },
     ) {
+        if (fold.posture == FoldPosture.TABLETOP) {
+            TabletopPanes(
+                fold,
+                top = { map(Modifier.fillMaxSize()) },
+                bottom = {
+                    Column(Modifier.fillMaxSize()) {
+                        TripTabs(TripTab.NEARBY, onTab)
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFloatingSpace.current)) { guide() }
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            return@ScreenFrame
+        }
         TripTabs(TripTab.NEARBY, onTab)
         if (isWide()) {
             Row(Modifier.fillMaxSize().padding(top = 8.dp)) {

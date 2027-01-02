@@ -53,6 +53,9 @@
     <string name="tab_photos">사진</string>
     <string name="tab_nearby">주변</string>
 
+    <string name="plan_albums">앨범</string>
+    <string name="plan_share">공유 링크</string>
+    <string name="plan_download">원본 내려받기</string>
     <string name="plan_all">전체</string>
     <string name="plan_unassigned_title">미배정 후보</string>
     <string name="plan_day">%1$d일차</string>

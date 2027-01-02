@@ -40,12 +40,28 @@ import com.seonology.journey.feature.ledger.ledgerEntries
 import com.seonology.journey.feature.ledger.receipt.ReceiptCaptureRoute
 import com.seonology.journey.feature.ledger.receipt.ReceiptNavigation
 import com.seonology.journey.feature.ledger.receipt.ReceiptRoute
+import com.seonology.journey.feature.media.AlbumsKey
 import com.seonology.journey.feature.media.CaptureKey
 import com.seonology.journey.feature.media.CaptureRoute
+import com.seonology.journey.feature.media.CleanupKey
 import com.seonology.journey.feature.media.GalleryKey
 import com.seonology.journey.feature.media.GalleryRoute
+import com.seonology.journey.feature.media.MediaActions
+import com.seonology.journey.feature.media.MediaEntries
+import com.seonology.journey.feature.media.MediaMapKey
+import com.seonology.journey.feature.media.MediaNavigation
+import com.seonology.journey.feature.media.ShareLinksKey
+import com.seonology.journey.feature.media.UploadsKey
+import com.seonology.journey.feature.media.album.albumEntries
+import com.seonology.journey.feature.media.cleanup.cleanupEntries
+import com.seonology.journey.feature.media.map.mediaMapEntries
+import com.seonology.journey.feature.media.mediaEntries
 import com.seonology.journey.feature.media.rememberMediaPicker
+import com.seonology.journey.feature.media.share.shareEntries
+import com.seonology.journey.feature.media.uploads.uploadsEntries
+import com.seonology.journey.feature.media.viewerEntries
 import com.seonology.journey.feature.places.PlaceHistoryKey
+import com.seonology.journey.feature.places.PlaceKey
 import com.seonology.journey.feature.places.PlaceRecordKey
 import com.seonology.journey.feature.places.PlacesEntries
 import com.seonology.journey.feature.places.PlacesNavigation
@@ -68,6 +84,7 @@ import com.seonology.journey.feature.today.TodayKey
 import com.seonology.journey.feature.today.TodayRoute
 import com.seonology.journey.feature.today.review.ReviewKey
 import com.seonology.journey.feature.today.review.ReviewRoute
+import com.seonology.journey.feature.trips.TripMedia
 import com.seonology.journey.feature.trips.TripPlanKey
 import com.seonology.journey.feature.trips.TripsNavigation
 import com.seonology.journey.feature.trips.tripsEntries
@@ -115,6 +132,8 @@ private fun MainRoute(nav: AppNavigation, viewModel: AppViewModel, gate: LedgerG
     // 서버에 장소 기능이 없으면 메뉴와 함께 보던 화면도 닫는다.
     LaunchedEffect(places, nav.tab) { if (!places && nav.tab == AppTab.PLACES) nav.select(AppTab.TODAY) }
     val captureReceipt = { nav.navigate(ReceiptCaptureKey(nav.tripId)) }
+    val sheets = rememberSaveable(saver = MediaSheets.Saver) { MediaSheets() }
+    MediaSheetHost(sheets) { scope.launch { snackbar.showSnackbar(it) } }
 
     val actions = listOfNotNull(
         CaptureAction("receipt", stringResource(R.string.capture_receipt), JourneyIcons.Receipt, captureReceipt),
@@ -129,7 +148,7 @@ private fun MainRoute(nav: AppNavigation, viewModel: AppViewModel, gate: LedgerG
         selected = nav.tab, onSelect = nav::select, actions = actions, onLongCapture = captureReceipt, fullScreen = nav.top.fullScreen,
         hidden = if (places) emptySet() else setOf(AppTab.PLACES), snackbar = snackbar,
     ) { frame ->
-        val screens = screens(nav, viewModel, gate, me, places, frame, onLogin)
+        val screens = screens(nav, viewModel, gate, me, places, frame, onLogin, sheets)
         val stacks = AppTab.entries.associateWith { tab ->
             rememberDecoratedNavEntries(
                 backStack = nav.stacks.getValue(tab),
@@ -154,6 +173,15 @@ private fun MainRoute(nav: AppNavigation, viewModel: AppViewModel, gate: LedgerG
 }
 
 private fun fade(): ContentTransform = fadeIn(tween(JourneyMotion.SCREEN)) togetherWith fadeOut(tween(JourneyMotion.SCREEN))
+
+/** 사진의 화면 묶음. 크게 보기는 고른 사진의 시트가 필요하므로 [screens]에서 더한다. */
+private val mediaScreens: List<MediaEntries> = listOf(
+    EntryProviderScope<NavKey>::albumEntries,
+    EntryProviderScope<NavKey>::shareEntries,
+    EntryProviderScope<NavKey>::mediaMapEntries,
+    EntryProviderScope<NavKey>::cleanupEntries,
+    EntryProviderScope<NavKey>::uploadsEntries,
+)
 
 /** 장소의 화면 묶음. 화면을 더하면 여기에 넣는다. */
 private val placesScreens: List<PlacesEntries> = listOf(
@@ -181,7 +209,21 @@ private fun screens(
     placesOn: Boolean,
     frame: FrameSpace,
     onLogin: () -> Unit,
+    sheets: MediaSheets,
 ): (NavKey) -> NavEntry<NavKey> {
+    // 사진 여러 장을 한 번에 공유하는 링크는 서버에 없다. 앨범에 모은 뒤 앨범을 공유한다.
+    val photoActions = MediaActions(
+        addToAlbum = { sheets.open(MediaSheet.AddToAlbum(it, nav.tripId)) },
+        download = { sheets.open(MediaSheet.DownloadPhotos(it)) },
+    )
+    val media = MediaNavigation(
+        navigate = nav::navigate,
+        back = nav::back,
+        openTrip = { nav.navigate(TripPlanKey(it)) },
+        openPlace = { nav.navigate(PlaceKey(it)) },
+        openTransaction = { nav.navigate(TransactionKey(it)) },
+        mapsEnabled = BuildConfig.MAPS_ENABLED,
+    )
     val trips = TripsNavigation(
         navigate = nav::navigate,
         back = nav::back,
@@ -192,6 +234,11 @@ private fun screens(
         onTripSelected = viewModel.locationShare::onTripSelected,
         onOpenExpenseEntry = { nav.navigate(ExpenseEntryKey(it)) },
         onOpenTransaction = { nav.navigate(TransactionKey(it)) },
+        media = TripMedia(
+            openAlbums = { nav.navigate(AlbumsKey(it)) },
+            share = { id, title -> sheets.open(MediaSheet.ShareTrip(id, title)) },
+            download = { sheets.open(MediaSheet.DownloadTrip(it)) },
+        ),
     )
     val ledger = LedgerNavigation(
         navigate = nav::navigate,
@@ -219,6 +266,7 @@ private fun screens(
         tripsEntries(trips)
         ledgerEntries(ledger)
         placesEntries(places, placesScreens)
+        mediaEntries(media, mediaScreens + viewerEntries(photoActions))
         entry<TodayKey> {
             TodayRoute(
                 onOpenTrip = { nav.navigate(TripPlanKey(it)) },
@@ -242,7 +290,14 @@ private fun screens(
         entry<ReceiptCaptureKey> { key -> ReceiptCaptureRoute(key.tripId, onClose = nav::back) }
         entry<ReceiptKey> { key -> ReceiptRoute(key.id, receipt, mySub = me) }
         entry<GalleryKey> { key ->
-            GalleryRoute(key.tripId, bottomPadding = PaddingValues(bottom = frame.bottom), onBack = if (key.tripId == null) null else nav::back)
+            GalleryRoute(
+                key.tripId,
+                onNavigate = nav::navigate,
+                bottomPadding = PaddingValues(bottom = frame.bottom),
+                onBack = if (key.tripId == null) null else nav::back,
+                links = listOf(AlbumsKey(key.tripId), MediaMapKey(key.tripId), CleanupKey(key.tripId), UploadsKey, ShareLinksKey),
+                actions = photoActions,
+            )
         }
         entry<CaptureKey> { key -> CaptureRoute(key.tripId, onClose = nav::back) }
         entry<SettingsKey> {

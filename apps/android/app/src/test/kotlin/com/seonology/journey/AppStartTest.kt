@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.core.content.edit
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ActivityScenario
@@ -21,7 +22,11 @@ import com.seonology.journey.core.database.DriverModule
 import com.seonology.journey.core.database.JourneyDatabase
 import com.seonology.journey.core.database.OutboxEntry
 import com.seonology.journey.core.database.ReceiptUploadRow
+import com.seonology.journey.core.database.TrackBatchRow
+import com.seonology.journey.core.database.UploadItem
 import com.seonology.journey.core.database.VisitBatchRow
+import com.seonology.journey.core.media.UploadPreferences
+import com.seonology.journey.core.media.UploadSettings
 import com.seonology.journey.core.notify.NotificationTarget
 import com.seonology.journey.core.testing.Devices
 import com.seonology.journey.feature.settings.UploadCounts
@@ -80,6 +85,9 @@ class AppStartTest {
 
     @Inject
     lateinit var lock: LedgerLockController
+
+    @Inject
+    lateinit var settings: UploadSettings
 
     private val context: Context = RuntimeEnvironment.getApplication()
     private val proxies = listOf("http.proxyHost" to "127.0.0.1", "http.proxyPort" to "9", "https.proxyHost" to "127.0.0.1", "https.proxyPort" to "9")
@@ -162,19 +170,45 @@ class AppStartTest {
     }
 
     @Test
+    fun `사진의 바로가기로 새 화면을 모두 열고 돌아온다`() {
+        expiredLogin()
+        open().use { activity ->
+            waitFor("다시 로그인이 필요합니다")
+            compose.onNode(hasText("사진") and hasClickAction() and isTab).performClick()
+            for ((link, screen) in listOf("앨범" to "albums", "지도" to "map-notice", "정리할 사진" to "cleanup", "올리는 중" to "uploads", "공유 링크" to "shares")) {
+                compose.waitUntil(20_000) { compose.onAllNodes(hasText(link) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(hasText(link) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+                compose.waitUntil("$link 화면", 20_000) { compose.onAllNodes(hasTestTag(screen)).fetchSemanticsNodes().isNotEmpty() }
+                activity.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            }
+            compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag("gallery")).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    @Test
     fun `로그아웃하면 대기열과 파일을 모두 지운다`() = runBlocking {
         hilt.inject()
         db.outbox().save(OutboxEntry(opId = "1", entity = "trip", entityId = "a", method = "PATCH", path = "trips/a", createdAt = 1))
         db.receiptUploads().save(ReceiptUploadRow(id = "r", request = "{}", createKey = "c", submitKey = "s", createdAt = 1))
         db.visitBatches().save(VisitBatchRow(id = "v", body = "{}", count = 3, createdAt = 1))
-        assertEquals(UploadCounts(receipts = 1, visits = 3), uploads.counts().first())
+        db.uploads().save(UploadItem("u", "m", "original", "content://x/1", "{}", 1, needsWifi = false, needsCharging = false, createdAt = 1))
+        db.trackBatches().save(TrackBatchRow(id = "b1", tripId = "t", body = "{}", createdAt = 1))
+        db.trackBatches().save(TrackBatchRow(id = "b2", tripId = "t", body = "{}", state = TrackBatchRow.FAILED, createdAt = 1))
+        assertEquals(UploadCounts(waiting = 1, receipts = 1, visits = 3, tracks = 1, failedTracks = 1), uploads.counts().first())
+        settings.setPhotosWifiOnly(true)
         lock.unlock()
-        val files = listOf("uploads/a.jpg", "vouchers/b.pdf", "receipts/r/page-1.jpg", "areas/jp-01.topojson").map { File(context.filesDir, it).apply { parentFile!!.mkdirs(); writeText("x") } }
+        val files = listOf("uploads/a.jpg", "vouchers/b.pdf", "receipts/r/page-1.jpg", "areas/jp-01.topojson").map { File(context.filesDir, it) } +
+            listOf("convert/m.part", "downloads/plan.json").map { File(context.noBackupFilesDir, it) } + File(context.cacheDir, "playback/0.exo")
+        files.forEach { it.parentFile!!.mkdirs(); it.writeText("x") }
+        fun convertJobs() = context.getSharedPreferences("journey_convert", Context.MODE_PRIVATE)
+        convertJobs().edit(commit = true) { putString("x", "x") }
         steps.clearForOtherPerson()
         assertEquals(0, db.outbox().observeWaiting().first())
         assertEquals(UploadCounts(), uploads.counts().first())
         assertFalse("다음 사람에게 잠금이 풀린 채로 넘어가지 않는다", lock.unlocked.value)
         files.forEach { assertFalse(it.path, it.exists()) }
+        assertEquals(emptyMap<String, Any>(), convertJobs().all)
+        assertEquals(UploadPreferences(), settings.state.value)
     }
 
     private companion object {

@@ -48,6 +48,8 @@ object Entities {
     const val VISIT_DISH = "visit_dish"
     const val WISH_PLACE = "wish_place"
     const val PRIVATE_ZONE = "private_zone"
+    const val ALBUM = "album"
+    const val TRACK = "track"
 }
 
 class TripStore @Inject constructor(private val dao: TripDao) : EntityStore {
@@ -137,7 +139,12 @@ class MediaStore @Inject constructor(private val dao: MediaDao) : EntityStore {
     override val entity = Entities.MEDIA
     override suspend fun get(id: String) = dao.find(id)?.let { parse(it.payload) }
     override suspend fun delete(id: String) = dao.delete(id)
-    override suspend fun put(id: String, payload: JsonObject) = dao.save(
+    override suspend fun put(id: String, payload: JsonObject) {
+        // 휴지통에 있는 사진은 온라인 목록(`GET /media?deleted=true`)으로만 본다. 되살리면 서버가 다시 보낸다.
+        if (payload.text("deleted_at") != null) dao.delete(id) else dao.save(row(id, payload))
+    }
+
+    private fun row(id: String, payload: JsonObject) = payload.child("geom").let { geom ->
         MediaRow(
             id = id,
             tripId = payload.text("trip_id"),
@@ -150,8 +157,13 @@ class MediaStore @Inject constructor(private val dao: MediaDao) : EntityStore {
             isGroupPrimary = payload.flag("is_group_primary"),
             scene = payload.text("ai_scene"),
             payload = payload.toString(),
-        ),
-    )
+            durationMs = payload.long("duration_ms"),
+            originalState = payload.text("original_state"),
+            processingStatus = payload.text("processing_status"),
+            lat = geom?.double("lat"),
+            lng = geom?.double("lng"),
+        )
+    }
 }
 
 /** 설정의 JSON에는 번호가 없다. 변경 목록의 `id`(사용자 식별자)를 그대로 쓴다. */

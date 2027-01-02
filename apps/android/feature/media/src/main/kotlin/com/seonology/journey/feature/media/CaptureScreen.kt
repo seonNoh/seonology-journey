@@ -1,8 +1,14 @@
 package com.seonology.journey.feature.media
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.os.CancellationSignal
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -60,7 +66,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import androidx.navigation3.runtime.NavKey
 import com.seonology.journey.core.database.TripDao
 import com.seonology.journey.core.designsystem.EmptyState
 import com.seonology.journey.core.designsystem.JourneyIcon
@@ -82,14 +87,10 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.serialization.Serializable
 import java.io.File
 import java.time.LocalDate
+import java.util.concurrent.TimeUnit
 import com.seonology.journey.core.designsystem.R as Design
-
-/** [tripId]가 null이면 진행 중이거나 가장 가까운 여행에 넣는다. */
-@Serializable
-data class CaptureKey(val tripId: String? = null) : NavKey
 
 /** 찍은 사진을 넣을 여행. 여행이 없으면 [id]가 null이다. */
 data class CaptureTarget(val id: String?, val title: String? = null)
@@ -127,7 +128,33 @@ data class CaptureState(
     val problem: CameraProblem? = null,
 )
 
-/** 연속으로 찍을 수 있고, 찍는 즉시 대기열에 들어간다. */
+/** 사진에 적을 위치. 위치를 이미 허용한 경우에만 읽으며, 촬영 화면에서는 권한을 묻지 않는다. 10분이 지난 위치는 쓰지 않는다. */
+@SuppressLint("MissingPermission") // 먼저 확인하고, 그사이 거둔 권한은 runCatching이 처리한다
+private fun lastLocation(context: Context): Location? {
+    val allowed = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+    if (!allowed) return null
+    val manager = context.getSystemService(LocationManager::class.java)
+    return manager.getProviders(true).mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
+        .filter { SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos < TimeUnit.MINUTES.toNanos(10) }
+        .maxByOrNull { it.elapsedRealtimeNanos }
+}
+
+/** 촬영 화면이 열려 있는 동안 위치를 새로 받아, 셔터를 누를 때 [lastLocation]으로 읽게 한다. */
+@SuppressLint("MissingPermission")
+private fun refreshLocation(context: Context, cancel: CancellationSignal) {
+    val manager = context.getSystemService(LocationManager::class.java)
+    val providers = manager.getProviders(true)
+    val provider = listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        .firstOrNull { it in providers } ?: return
+    try {
+        manager.getCurrentLocation(provider, cancel, ContextCompat.getMainExecutor(context)) { }
+    } catch (_: SecurityException) {
+        // 위치를 허용하지 않았으면 위치 없이 찍는다
+    }
+}
+
+/** 연속으로 찍을 수 있고, 찍는 즉시 갤러리와 대기열에 들어간다. */
 @Composable
 fun CaptureRoute(
     tripId: String?,
@@ -164,6 +191,11 @@ fun CaptureRoute(
         granted = allowed() // 설정에서 권한을 바꾸고 돌아온 경우
         onPauseOrDispose { }
     }
+    LifecycleResumeEffect(Unit) {
+        val cancel = CancellationSignal()
+        refreshLocation(context, cancel)
+        onPauseOrDispose { cancel.cancel() }
+    }
     LaunchedEffect(granted, owner) {
         if (!granted) return@LaunchedEffect
         val preview = Preview.Builder().build().apply { setSurfaceProvider { surface = it } }
@@ -189,7 +221,8 @@ fun CaptureRoute(
         onShutter = { trip ->
             val file = viewModel.newFile()
             capture.takePicture(
-                ImageCapture.OutputFileOptions.Builder(file).build(),
+                ImageCapture.OutputFileOptions.Builder(file)
+                    .setMetadata(ImageCapture.Metadata().apply { location = lastLocation(context) }).build(),
                 ContextCompat.getMainExecutor(context),
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(output: ImageCapture.OutputFileResults) {

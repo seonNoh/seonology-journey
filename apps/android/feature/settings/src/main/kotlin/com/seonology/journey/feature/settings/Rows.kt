@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.seonology.journey.core.designsystem.IconTile
 import com.seonology.journey.core.designsystem.JourneyCard
+import com.seonology.journey.core.designsystem.JourneyChip
 import com.seonology.journey.core.designsystem.JourneySpace
 import com.seonology.journey.core.designsystem.JourneyTheme
 import com.seonology.journey.core.designsystem.JourneyType
@@ -85,6 +87,30 @@ internal fun SwitchRow(
     subtitle,
     trailing = { Switch(checked, onCheckedChange = null, enabled = enabled) },
 )
+
+/** 카드 안에서 하나만 고르는 줄. [hint]에는 고른 값의 설명을 넣는다. */
+@Composable
+internal fun <T> ChoiceRow(
+    title: String,
+    hint: String,
+    tag: String,
+    options: List<T>,
+    selected: T?,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    enabled: Boolean = true,
+) {
+    val c = JourneyTheme.colors
+    Column(Modifier.fillMaxWidth().testTag(tag).padding(horizontal = JourneySpace.page, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column {
+            Text(title, color = c.text, style = JourneyType.bodyStrong)
+            Text(hint, color = c.textSub, style = JourneyType.sub)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { JourneyChip(label(it), selected = it == selected, onClick = { onSelect(it) }, modifier = Modifier.testTag("$tag-$it"), enabled = enabled) }
+        }
+    }
+}
 
 @Composable
 internal fun RowDivider() = HorizontalDivider(Modifier.padding(horizontal = JourneySpace.page), color = JourneyTheme.colors.line)

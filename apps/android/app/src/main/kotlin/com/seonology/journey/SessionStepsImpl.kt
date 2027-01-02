@@ -6,13 +6,17 @@ import com.seonology.journey.core.auth.SessionSteps
 import com.seonology.journey.core.database.JourneyDatabase
 import com.seonology.journey.core.location.LocationGuide
 import com.seonology.journey.core.location.LocationShare
+import com.seonology.journey.core.location.Tracker
 import com.seonology.journey.core.media.UploadQueue
+import com.seonology.journey.core.media.convert.ConvertQueue
 import com.seonology.journey.core.notify.Notifier
 import com.seonology.journey.core.notify.PushRegistrar
 import com.seonology.journey.core.sync.RealtimeTripClient
 import com.seonology.journey.core.sync.SyncEngine
 import com.seonology.journey.core.sync.SyncSocket
 import com.seonology.journey.feature.ledger.receipt.ReceiptQueueController
+import com.seonology.journey.feature.media.download.OriginalDownloads
+import com.seonology.journey.feature.media.player.PlaybackCache
 import com.seonology.journey.feature.places.history.VisitBatchRunner
 import com.seonology.journey.feature.places.history.VisitBatchStarter
 import com.seonology.journey.feature.places.visited.AreaBoundaries
@@ -35,7 +39,10 @@ class SessionStepsImpl @Inject constructor(
     private val guide: LocationGuide,
     private val push: PushRegistrar,
     private val notifier: Notifier,
+    private val tracker: Tracker,
     private val uploads: UploadQueue,
+    private val convert: ConvertQueue,
+    private val downloads: OriginalDownloads,
     private val receipts: ReceiptQueueController,
     private val visits: VisitBatchStarter,
     private val visitRunner: VisitBatchRunner,
@@ -48,6 +55,7 @@ class SessionStepsImpl @Inject constructor(
     private val preferences: UserPreferences,
     private val status: SyncStatus,
     private val account: AccountStore,
+    private val playback: PlaybackCache,
 ) : SessionSteps {
     override suspend fun stopLocationShare() = share.stop()
 
@@ -69,8 +77,13 @@ class SessionStepsImpl @Inject constructor(
             try {
                 receipts.clearAll() // files/receipts와 영수증 대기열. 전송을 멈춘 뒤에 DB를 비운다
             } finally {
-                visits.cancel()
-                uploads.clear { engine.clear { visitRunner.clear { db.wipe() } } } // files/uploads도 지운다
+                try {
+                    visits.cancel()
+                    downloads.cancelAll()
+                    convert.clear() // 만든 파일을 전송 대기열에 넣으므로 대기열보다 먼저 비운다
+                } finally {
+                    uploads.clear { engine.clear { visitRunner.clear { wipe() } } } // files/uploads와 올리기 설정도 지운다
+                }
             }
         } finally {
             lock.lock()
@@ -80,8 +93,19 @@ class SessionStepsImpl @Inject constructor(
             preferences.forgetUnsent()
             status.clear()
             account.clear()
-            withContext(Dispatchers.IO) { SingletonImageLoader.get(context).apply { memoryCache?.clear() }.diskCache?.clear() }
+            try {
+                playback.clearPlaybackCache()
+            } finally {
+                withContext(Dispatchers.IO) { SingletonImageLoader.get(context).apply { memoryCache?.clear() }.diskCache?.clear() }
+            }
         }
+    }
+
+    /** 이동 경로는 DB를 비우기 바로 전에 닫는다. 그 뒤에 온 위치와 동기화 신호가 앞사람의 경로를 다시 저장하지 않는다. */
+    private suspend fun wipe() = try {
+        tracker.clear()
+    } finally {
+        db.wipe()
     }
 
     /**

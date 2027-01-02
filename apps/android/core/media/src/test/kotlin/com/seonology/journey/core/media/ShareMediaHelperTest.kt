@@ -7,11 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.core.net.toUri
-import androidx.room3.Room
-import androidx.room3.withWriteTransaction
-import androidx.sqlite.driver.AndroidSQLiteDriver
-import com.seonology.journey.core.database.JourneyDatabase
-import com.seonology.journey.core.database.Transactor
 import com.seonology.journey.core.database.TripRow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -31,13 +26,13 @@ import java.time.LocalDate
 @Config(sdk = [36], qualifiers = "ko")
 class ShareMediaHelperTest {
     private val context: Context = RuntimeEnvironment.getApplication()
-    private val db = Room.inMemoryDatabaseBuilder<JourneyDatabase>(context).setDriver(AndroidSQLiteDriver()).build()
-    private val runner = UploadRunner(context, db.uploads(), { _, _ -> }, { _, _ -> false }, {})
-    private val queue = UploadQueue(context, Transactor { block -> db.withWriteTransaction { block() } }, db.uploads(), db.sync(), runner) {}
-    private val helper = ShareMediaHelper(queue, db.trips())
+    private val fixture = UploadFixture()
+    private val db = fixture.db
+    private val helper = ShareMediaHelper(fixture.queue, db.trips())
     private val photo = "content://album/photo.jpg".toUri()
     private val video = "content://album/video.mp4".toUri()
     private val heic = "content://album/photo.heic".toUri()
+    private val gif = "content://album/photo.gif".toUri()
 
     @Before
     fun start() {
@@ -45,7 +40,7 @@ class ShareMediaHelperTest {
     }
 
     @After
-    fun stop() = db.close()
+    fun stop() = fixture.close()
 
     private suspend fun trip(id: String, status: String, start: LocalDate) =
         db.trips().save(TripRow(id, id, status, start.toString(), start.plusDays(2).toString(), "Asia/Tokyo", "{}"))
@@ -63,12 +58,12 @@ class ShareMediaHelperTest {
     fun `진행 중인 여행에 넣고 받을 수 없는 형식은 세어서 알린다`() = runBlocking {
         trip("next", "planning", LocalDate.now().plusDays(30))
         trip("now", "ongoing", LocalDate.now())
-        val result = helper.receive(listOf(photo, video, heic))
-        assertEquals(ShareResult.Added(added = 2, failed = 1), result)
-        assertEquals("2개를 올립니다. 1개는 올릴 수 없는 파일입니다", result.message(context))
+        val result = helper.receive(listOf(photo, video, heic, gif))
+        assertEquals(ShareResult.Added(added = 3, failed = 1), result)
+        assertEquals("3개를 올립니다. 1개는 올릴 수 없는 파일입니다", result.message(context))
         val items = db.uploads().observeActive().first()
         assertEquals(setOf("now"), items.map { it.tripId }.toSet())
-        assertEquals(setOf("jpg", "mp4"), items.map { it.uri.substringAfterLast('.') }.toSet())
+        assertEquals(setOf("jpg", "mp4", "heic"), items.map { it.uri.substringAfterLast('.') }.toSet())
     }
 
     @Test
@@ -84,7 +79,8 @@ class ShareMediaHelperTest {
         override fun getType(uri: Uri) = when (uri.toString().substringAfterLast('.')) {
             "jpg" -> "image/jpeg"
             "mp4" -> "video/mp4"
-            else -> "image/heic"
+            "heic" -> "image/heic"
+            else -> "image/gif"
         }
 
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {

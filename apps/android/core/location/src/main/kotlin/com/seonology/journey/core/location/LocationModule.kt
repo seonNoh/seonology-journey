@@ -31,4 +31,16 @@ abstract class LocationModule {
 
     @Binds
     abstract fun visits(visits: SyncVisitSink): VisitSink
+
+    @Binds
+    abstract fun trackSettings(tracker: Tracker): TrackSettings
+
+    @Binds
+    abstract fun trackLauncher(launcher: ServiceTrackLauncher): TrackLauncher
+
+    @Binds
+    abstract fun trackWork(work: WorkManagerTrackWork): TrackWork
+
+    @Binds
+    abstract fun settingsSink(sink: SyncSettingsSink): SettingsSink
 }

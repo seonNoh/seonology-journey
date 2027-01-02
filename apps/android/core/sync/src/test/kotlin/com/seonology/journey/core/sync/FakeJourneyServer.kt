@@ -15,6 +15,7 @@ import mockwebserver3.RecordedRequest
  * 운영 서버의 계약 가운데 동기화에 필요한 부분만 메모리로 흉내 낸다.
  * 만들 때 새 ID를 발급하고(요청의 `id`는 무시), 카드·준비물의 단건 조회는 405, 사진의 단건 조회는 501, `limit`이 100을 넘으면 400이다.
  * 가계부는 요청의 `id`를 그대로 쓰고, 거래와 영수증만 단건을 조회할 수 있다. 거래의 응답에는 `account_id`, `category_id`가 없다.
+ * 앨범은 요청의 `id`를 그대로 쓰고 단건을 조회할 수 없다(405).
  * 장소는 [places]가 맡는다. 방문, 메뉴, 찜은 단건을 조회할 수 없고(405), 계약에 없는 칸을 보내면 400이다.
  */
 class FakeJourneyServer : Dispatcher() {
@@ -29,6 +30,12 @@ class FakeJourneyServer : Dispatcher() {
 
     /** 상대가 웹에서 고친 것처럼 값을 바꾼다. */
     fun edit(entity: String, id: String, fields: JsonObject) = store(entity, id, JsonObject(rows[entity to id].orEmpty() + fields))
+
+    /** 상대가 지운 것처럼 없앤다. */
+    fun remove(entity: String, id: String) {
+        rows -= entity to id
+        changed += entity to id
+    }
 
     fun store(entity: String, id: String, value: JsonObject): JsonObject {
         val version = (rows[entity to id]?.version() ?: 0) + 1
@@ -88,10 +95,36 @@ class FakeJourneyServer : Dispatcher() {
                 val fields = rows[entity to path[2]]?.takeIf { method == "PATCH" && entity == Entities.TRANSACTION }?.let { ledger(it, body) }
                 single(method, entity, path[2], fields ?: body)
             }
+            path[0] == "albums" -> albums(method, path, request, body)
             path[0] in PLACES -> places(method, path, request, body)
             path[0] == "receipts" && path.size == 2 -> single(method, Entities.RECEIPT, path[1], body)
             path[0] == "receipts" -> single(method, Entities.RECEIPT, path[1], JsonObject(mapOf("version" to body.getValue("version"), "review_state" to JsonPrimitive(path[2] + "ed"))))
             else -> MockResponse(code = 501)
+        }
+    }
+
+    /** 앨범의 순서는 `media_ids`에 있다. 사진을 바꾸는 요청의 응답은 앨범 전체이다. 모르는 사진은 거절한다. */
+    private fun albums(method: String, path: List<String>, request: RecordedRequest, body: JsonObject): MockResponse {
+        fun ids(json: JsonObject, key: String) = (json[key] as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }
+        fun items(ids: List<String>) = mapOf("media_ids" to JsonArray(ids.map(::JsonPrimitive)), "item_count" to JsonPrimitive(ids.size))
+        fun known(ids: List<String>) = ids.all { Entities.MEDIA to it in rows }
+        val id = path.getOrNull(1)
+        return when {
+            id == null && method == "GET" -> list(Entities.ALBUM, request.url.queryParameter("trip"), request)
+            id == null -> ids(body, "media_ids").let { ids ->
+                if (!known(ids)) MockResponse(code = 400) else json(201, store(Entities.ALBUM, body.text("id")!!, JsonObject(body + items(ids) + ("created_by" to JsonPrimitive("me")))))
+            }
+            method == "GET" -> MockResponse(code = 405)
+            path.size == 2 -> single(method, Entities.ALBUM, id, body)
+            else -> {
+                val saved = rows[Entities.ALBUM to id] ?: return MockResponse(code = 404)
+                val add = ids(body, "add")
+                if (method != "PUT" || !known(add)) return MockResponse(code = 400)
+                if (body.version() != saved.version()) return MockResponse(code = 409)
+                val order = ids(body, "order").withIndex().associate { it.value to it.index }
+                val kept = (ids(saved, "media_ids").filter { it !in ids(body, "remove") } + add).distinct()
+                json(200, edit(Entities.ALBUM, id, JsonObject(items(kept.sortedBy { order[it] ?: Int.MAX_VALUE }))))
+            }
         }
     }
 
@@ -220,8 +253,7 @@ class FakeJourneyServer : Dispatcher() {
         return when (method) {
             "GET" -> json(200, saved)
             "DELETE" -> {
-                rows -= entity to id
-                changed += entity to id
+                remove(entity, id)
                 MockResponse(code = 204)
             }
             else -> if (body.version() != saved.version()) MockResponse(code = 409) else json(200, edit(entity, id, JsonObject(body - "version")))
