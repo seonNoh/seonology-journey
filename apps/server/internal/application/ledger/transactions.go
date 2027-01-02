@@ -52,6 +52,14 @@ func (s *Service) Create(ctx context.Context, userSub string, in TransactionInpu
 		if saved, err = s.Transactions.SaveTransaction(ctx, userSub, tx, 0); err != nil {
 			return err
 		}
+		if in.Installment != nil {
+			if err := s.saveInstallment(ctx, userSub, &saved, in.Installment); err != nil {
+				return err
+			}
+		}
+		if err := s.transactionSaved(ctx, userSub, saved); err != nil {
+			return err
+		}
 		return s.Accounts.TouchAccounts(ctx, userSub, accountIDs(saved.Entries))
 	})
 	return saved, err
@@ -86,6 +94,31 @@ func (s *Service) Delete(ctx context.Context, userSub string, id domain.ID) erro
 	})
 }
 
+func (s *Service) transactionSaved(ctx context.Context, userSub string, saved Transaction) error {
+	if s.TransactionSaved == nil {
+		return nil
+	}
+	return s.TransactionSaved(ctx, userSub, saved)
+}
+
+// saveInstallment는 저장한 거래의 할부를 바꾼다. in이 nil이면 할부를 없앤다.
+func (s *Service) saveInstallment(ctx context.Context, userSub string, saved *Transaction, in *Installment) error {
+	if s.Installments == nil {
+		return ErrNotReady
+	}
+	made, err := s.Installments.SaveInstallment(ctx, userSub, *saved, in)
+	if err == nil {
+		saved.Installment = made
+	}
+	return err
+}
+
+// splitsPayment는 회차를 다시 계산해야 하는 변경인지 확인한다.
+func splitsPayment(old, saved Transaction) bool {
+	same := func(a, b TransactionEntry) bool { return a.AccountID == b.AccountID && a.AmountMinor == b.AmountMinor }
+	return old.Type != saved.Type || old.Status != saved.Status || old.BookedOn != saved.BookedOn || !slices.EqualFunc(old.Entries, saved.Entries, same)
+}
+
 // lockTransaction은 휴지통에 없는 거래를 잠근다.
 func (s *Service) lockTransaction(ctx context.Context, userSub string, id domain.ID) (Transaction, error) {
 	locked, err := s.Transactions.LockTransactions(ctx, userSub, []domain.ID{id})
@@ -101,7 +134,8 @@ func (s *Service) lockTransaction(ctx context.Context, userSub string, id domain
 func (s *Service) newTransaction(ctx context.Context, userSub string, in TransactionInput) (Transaction, error) {
 	tx := Transaction{ID: in.ID, Type: in.Type, Status: valueOr(in.Status, StatusPosted), ReviewState: valueOr(in.ReviewState, ReviewConfirmed),
 		Total: in.Total, TripID: in.TripID, DayID: in.DayID, CardID: in.CardID, PlaceID: in.PlaceID, VisitID: in.VisitID, Scope: ScopeShared,
-		OneOff: valueOr(in.OneOff, false), RefundOf: in.RefundOf, WarrantyUntil: in.WarrantyUntil, CreatedBy: userSub}
+		OneOff: valueOr(in.OneOff, false), RefundOf: in.RefundOf, RecurringID: in.RecurringID, RecurringOn: in.RecurringOn, StatementID: in.StatementID,
+		WarrantyUntil: in.WarrantyUntil, CreatedBy: userSub}
 	if !in.ID.Valid() {
 		return tx, invalid("거래 식별자")
 	}
@@ -255,6 +289,12 @@ func (s *Service) apply(ctx context.Context, userSub string, old Transaction, in
 	if tx.Type != TypeRefund && !in.RefundOf.Set {
 		tx.RefundOf = nil
 	}
+	setPatch(&tx.RecurringID, in.RecurringID)
+	setPatch(&tx.RecurringOn, in.RecurringOn)
+	if tx.RecurringID == nil && !in.RecurringOn.Set {
+		tx.RecurringOn = nil
+	}
+	setPatch(&tx.StatementID, in.StatementID)
 	setPatch(&tx.WarrantyUntil, in.WarrantyUntil)
 	if err := patchText(&tx.Note, in.Note, "메모", noteLimit); err != nil {
 		return fail(err)
@@ -358,6 +398,16 @@ func (s *Service) apply(ctx context.Context, userSub string, old Transaction, in
 			return fail(err)
 		}
 	}
+	installment := old.Installment
+	setPatch(&installment, in.Installment)
+	if old.Installment != nil && (in.Installment.Set || splitsPayment(old, saved)) || installment != nil && in.Installment.Set {
+		if err := s.saveInstallment(ctx, userSub, &saved, installment); err != nil {
+			return fail(err)
+		}
+	}
+	if err := s.transactionSaved(ctx, userSub, saved); err != nil {
+		return fail(err)
+	}
 	return saved, append(accountIDs(old.Entries), accountIDs(saved.Entries)...), nil
 }
 
@@ -449,6 +499,8 @@ func checkFields(tx Transaction) error {
 		return invalid("확인 상태")
 	case tx.WarrantyUntil != nil && !tx.WarrantyUntil.Valid():
 		return invalid("보증 기간")
+	case tx.RecurringOn != nil && (tx.RecurringID == nil || !tx.RecurringOn.Valid()):
+		return invalid("정기 지출의 예정일")
 	case tx.RefundOf != nil && (tx.Type != TypeRefund || *tx.RefundOf == tx.ID):
 		return invalid("환불한 거래")
 	case tx.TripID == nil && (tx.DayID != nil || tx.CardID != nil):

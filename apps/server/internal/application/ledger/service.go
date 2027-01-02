@@ -36,6 +36,12 @@ type Service struct {
 	// AudienceChanged는 공개 범위를 바꾼 트랜잭션에서 부른다. 연결된 영수증의 공개 범위도 바뀌었으므로 영수증의 방문을 다시 본다.
 	// nil이면 부르지 않는다.
 	AudienceChanged func(ctx context.Context, userSub string, saved Transaction) error
+	// Installments는 할부 회차를 저장한다. nil이면 할부가 있는 저장을 ErrNotReady로 거절한다.
+	Installments InstallmentWriter
+	// TransactionSaved는 거래를 만들거나 고친 트랜잭션에서 저장한 뒤에 부른다. 지우거나 되살릴 때는 부르지 않는다.
+	// 작업만 등록하고 다른 행을 잠그지 않는다. 작업의 중복 키에는 거래 ID를 넣는다. 여러 거래가 같은 키를 쓰면
+	// 계정의 잠금과 순서가 엇갈려 교착될 수 있다. nil이면 부르지 않는다.
+	TransactionSaved func(ctx context.Context, userSub string, saved Transaction) error
 }
 
 // HistoryRepo는 가구 설정과 잔액 맞추기에 쓰는 지난 자료의 합계이다.

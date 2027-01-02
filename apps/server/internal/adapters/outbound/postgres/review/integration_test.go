@@ -253,7 +253,7 @@ func checkReview(t *testing.T, f fixture) {
 	check := func(page receipts.ReviewPage, receiptCount, failed, transactions int, want ...domain.ID) {
 		t.Helper()
 		counts := map[receipts.ReviewKind]int{receipts.ReviewReceipt: receiptCount, receipts.ReviewReceiptFailed: failed, receipts.ReviewTransaction: transactions,
-			receipts.ReviewVisit: 0, receipts.ReviewCardPlace: 0}
+			receipts.ReviewBooking: 0, receipts.ReviewCapture: 0, receipts.ReviewVisit: 0, receipts.ReviewCardPlace: 0}
 		if !maps.Equal(page.Counts, counts) {
 			t.Errorf("counts = %v, want %v", page.Counts, counts)
 		}

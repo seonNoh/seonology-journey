@@ -58,6 +58,7 @@ func TestWithSaveKey(t *testing.T) {
 		"헤더 없음":  {"POST", "/api/v1/trips", ""},
 		"조회":     {"GET", "/api/v1/trips", key},
 		"예약표 파일": {"POST", "/api/v1/trips/x/vouchers:parse", key},
+		"명세서 파일": {"POST", "/api/v1/ledger/imports:preview", key},
 		"다른 경로":  {"POST", "/healthz", key},
 	} {
 		if request, err := read(c[0], c[1], c[2], "x"); err != nil || request != nil {

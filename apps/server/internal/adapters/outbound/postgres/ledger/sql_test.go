@@ -85,7 +85,7 @@ func fullQuery() app.TransactionQuery {
 }
 
 var (
-	readsPrivate = regexp.MustCompile(`(?:FROM|JOIN|UPDATE)\s+(ledger_accounts|ledger_transactions|ledger_captures|receipts|receipt_scans)(?:\s+(?:AS\s+)?([a-z]\w*))?\b`)
+	readsPrivate = regexp.MustCompile(`(?:FROM|JOIN|UPDATE)\s+(ledger_accounts|ledger_transactions|ledger_captures|recurring_rules|card_statements|receipts|receipt_scans)(?:\s+(?:AS\s+)?([a-z]\w*))?\b`)
 	placeholder  = regexp.MustCompile(`\$(\d+)`)
 )
 
@@ -270,6 +270,11 @@ func TestSyncSources(t *testing.T) {
 		"merchant":           {MerchantSync.From, MerchantSync.Columns, MerchantSync.Scoped},
 		"category_rule":      {RuleSync.From, RuleSync.Columns, RuleSync.Scoped},
 		"transaction":        {TransactionSync.From, TransactionSync.Columns, TransactionSync.Scoped},
+		"recurring_rule":     {RecurringSync.From, RecurringSync.Columns, RecurringSync.Scoped},
+		"card_statement":     {StatementSync.From, StatementSync.Columns, StatementSync.Scoped},
+		"capture":            {CaptureSync.From, CaptureSync.Columns, CaptureSync.Scoped},
+		"capture_rule":       {CaptureRuleSync.From, CaptureRuleSync.Columns, CaptureRuleSync.Scoped},
+		"savings_goal":       {GoalSync.From, GoalSync.Columns, GoalSync.Scoped},
 	} {
 		if !strings.HasSuffix(source.from, " r") || source.scoped != strings.Contains(source.columns, "$2") || strings.Contains(source.columns, "$1") {
 			t.Errorf("%s: %+v", name, source)

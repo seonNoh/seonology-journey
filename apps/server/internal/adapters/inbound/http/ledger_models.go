@@ -272,6 +272,7 @@ func transactionModel(value ledger.Transaction) gen.Transaction {
 			}
 		}),
 		Id:             idModel(value.ID),
+		Installment:    nullableValue(mapPointer(value.Installment, installmentModel)),
 		MediaIds:       mapItems(value.MediaIDs, idModel),
 		MerchantId:     nullableID(value.MerchantID),
 		MerchantName:   nullableValue(value.MerchantName),
@@ -342,6 +343,7 @@ func transactionQueryInput(params gen.ListTransactionsParams) ledger.Transaction
 		ReviewState: (*ledger.ReviewState)(params.Review),
 		MinJPY:      params.MinMinorJpy,
 		Deleted:     params.Deleted != nil && *params.Deleted,
+		HasWarranty: params.HasWarranty != nil && *params.HasWarranty,
 	}
 	if params.Q != nil {
 		query.Q = *params.Q
@@ -415,6 +417,7 @@ func transactionCreateInput(body gen.TransactionCreateRequest) (ledger.Transacti
 		Visibility:     (*ledger.Visibility)(body.Visibility),
 		OneOff:         body.OneOff,
 		RefundOf:       mapPatch(body.RefundOf, idInput).Value,
+		Installment:    mapPatch(body.Installment, installmentInput).Value,
 		Tags:           optionalSlice(body.Tags),
 		Note:           mapPatch(body.Note, identity[string]).Value,
 		WarrantyUntil:  mapPatch(body.WarrantyUntil, dateInput).Value,
@@ -452,6 +455,7 @@ func transactionPatchInput(body gen.TransactionPatchRequest) (ledger.Transaction
 		Visibility:     (*ledger.Visibility)(body.Visibility),
 		OneOff:         body.OneOff,
 		RefundOf:       mapPatch(body.RefundOf, idInput),
+		Installment:    mapPatch(body.Installment, installmentInput),
 		Tags:           body.Tags,
 		Note:           mapPatch(body.Note, identity[string]),
 		WarrantyUntil:  mapPatch(body.WarrantyUntil, dateInput),

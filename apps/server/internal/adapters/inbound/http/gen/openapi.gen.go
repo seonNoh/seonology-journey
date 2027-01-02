@@ -141,6 +141,96 @@ func (e BenchmarkSource) Valid() bool {
 	}
 }
 
+// Defines values for BookingConfirmRequestAction.
+const (
+	BookingConfirmRequestActionCancel  BookingConfirmRequestAction = "cancel"
+	BookingConfirmRequestActionCreate  BookingConfirmRequestAction = "create"
+	BookingConfirmRequestActionDismiss BookingConfirmRequestAction = "dismiss"
+	BookingConfirmRequestActionUpdate  BookingConfirmRequestAction = "update"
+)
+
+// Valid indicates whether the value is a known member of the BookingConfirmRequestAction enum.
+func (e BookingConfirmRequestAction) Valid() bool {
+	switch e {
+	case BookingConfirmRequestActionCancel:
+		return true
+	case BookingConfirmRequestActionCreate:
+		return true
+	case BookingConfirmRequestActionDismiss:
+		return true
+	case BookingConfirmRequestActionUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BookingDraftAction.
+const (
+	BookingDraftActionCancel BookingDraftAction = "cancel"
+	BookingDraftActionCreate BookingDraftAction = "create"
+	BookingDraftActionUpdate BookingDraftAction = "update"
+)
+
+// Valid indicates whether the value is a known member of the BookingDraftAction enum.
+func (e BookingDraftAction) Valid() bool {
+	switch e {
+	case BookingDraftActionCancel:
+		return true
+	case BookingDraftActionCreate:
+		return true
+	case BookingDraftActionUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BookingDraftCategory.
+const (
+	BookingDraftCategoryDining   BookingDraftCategory = "dining"
+	BookingDraftCategoryLodging  BookingDraftCategory = "lodging"
+	BookingDraftCategorySchedule BookingDraftCategory = "schedule"
+	BookingDraftCategoryTransit  BookingDraftCategory = "transit"
+)
+
+// Valid indicates whether the value is a known member of the BookingDraftCategory enum.
+func (e BookingDraftCategory) Valid() bool {
+	switch e {
+	case BookingDraftCategoryDining:
+		return true
+	case BookingDraftCategoryLodging:
+		return true
+	case BookingDraftCategorySchedule:
+		return true
+	case BookingDraftCategoryTransit:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BookingDraftState.
+const (
+	BookingDraftStateAccepted  BookingDraftState = "accepted"
+	BookingDraftStateDismissed BookingDraftState = "dismissed"
+	BookingDraftStateOpen      BookingDraftState = "open"
+)
+
+// Valid indicates whether the value is a known member of the BookingDraftState enum.
+func (e BookingDraftState) Valid() bool {
+	switch e {
+	case BookingDraftStateAccepted:
+		return true
+	case BookingDraftStateDismissed:
+		return true
+	case BookingDraftStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BudgetKind.
 const (
 	BudgetKindMonthly BudgetKind = "monthly"
@@ -180,24 +270,30 @@ func (e BudgetRollover) Valid() bool {
 	}
 }
 
-// Defines values for CaptureInputKind.
+// Defines values for CaptureKind.
 const (
-	CaptureInputKindCharge   CaptureInputKind = "charge"
-	CaptureInputKindPayment  CaptureInputKind = "payment"
-	CaptureInputKindRefund   CaptureInputKind = "refund"
-	CaptureInputKindTransfer CaptureInputKind = "transfer"
+	CaptureKindCancel     CaptureKind = "cancel"
+	CaptureKindCharge     CaptureKind = "charge"
+	CaptureKindCorrection CaptureKind = "correction"
+	CaptureKindPayment    CaptureKind = "payment"
+	CaptureKindRefund     CaptureKind = "refund"
+	CaptureKindTransfer   CaptureKind = "transfer"
 )
 
-// Valid indicates whether the value is a known member of the CaptureInputKind enum.
-func (e CaptureInputKind) Valid() bool {
+// Valid indicates whether the value is a known member of the CaptureKind enum.
+func (e CaptureKind) Valid() bool {
 	switch e {
-	case CaptureInputKindCharge:
+	case CaptureKindCancel:
 		return true
-	case CaptureInputKindPayment:
+	case CaptureKindCharge:
 		return true
-	case CaptureInputKindRefund:
+	case CaptureKindCorrection:
 		return true
-	case CaptureInputKindTransfer:
+	case CaptureKindPayment:
+		return true
+	case CaptureKindRefund:
+		return true
+	case CaptureKindTransfer:
 		return true
 	default:
 		return false
@@ -206,19 +302,19 @@ func (e CaptureInputKind) Valid() bool {
 
 // Defines values for CaptureResolveRequestAction.
 const (
-	Accept  CaptureResolveRequestAction = "accept"
-	Dismiss CaptureResolveRequestAction = "dismiss"
-	Link    CaptureResolveRequestAction = "link"
+	CaptureResolveRequestActionAccept  CaptureResolveRequestAction = "accept"
+	CaptureResolveRequestActionDismiss CaptureResolveRequestAction = "dismiss"
+	CaptureResolveRequestActionLink    CaptureResolveRequestAction = "link"
 )
 
 // Valid indicates whether the value is a known member of the CaptureResolveRequestAction enum.
 func (e CaptureResolveRequestAction) Valid() bool {
 	switch e {
-	case Accept:
+	case CaptureResolveRequestActionAccept:
 		return true
-	case Dismiss:
+	case CaptureResolveRequestActionDismiss:
 		return true
-	case Link:
+	case CaptureResolveRequestActionLink:
 		return true
 	default:
 		return false
@@ -1104,6 +1200,7 @@ const (
 	ImportRowStatusError     ImportRowStatus = "error"
 	ImportRowStatusMatched   ImportRowStatus = "matched"
 	ImportRowStatusNew       ImportRowStatus = "new"
+	ImportRowStatusSkipped   ImportRowStatus = "skipped"
 )
 
 // Valid indicates whether the value is a known member of the ImportRowStatus enum.
@@ -1116,6 +1213,8 @@ func (e ImportRowStatus) Valid() bool {
 	case ImportRowStatusMatched:
 		return true
 	case ImportRowStatusNew:
+		return true
+	case ImportRowStatusSkipped:
 		return true
 	default:
 		return false
@@ -1260,6 +1359,51 @@ const (
 func (e LodgingDetailsCategory) Valid() bool {
 	switch e {
 	case LodgingDetailsCategoryLodging:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MailMessageKind.
+const (
+	MailMessageKindBooking MailMessageKind = "booking"
+	MailMessageKindOther   MailMessageKind = "other"
+	MailMessageKindPayment MailMessageKind = "payment"
+	MailMessageKindReceipt MailMessageKind = "receipt"
+)
+
+// Valid indicates whether the value is a known member of the MailMessageKind enum.
+func (e MailMessageKind) Valid() bool {
+	switch e {
+	case MailMessageKindBooking:
+		return true
+	case MailMessageKindOther:
+		return true
+	case MailMessageKindPayment:
+		return true
+	case MailMessageKindReceipt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MailMessageState.
+const (
+	MailMessageStateDone   MailMessageState = "done"
+	MailMessageStateFailed MailMessageState = "failed"
+	MailMessageStateQueued MailMessageState = "queued"
+)
+
+// Valid indicates whether the value is a known member of the MailMessageState enum.
+func (e MailMessageState) Valid() bool {
+	switch e {
+	case MailMessageStateDone:
+		return true
+	case MailMessageStateFailed:
+		return true
+	case MailMessageStateQueued:
 		return true
 	default:
 		return false
@@ -2217,6 +2361,24 @@ func (e RecommendReasonCode) Valid() bool {
 	case RecommendReasonCodeWish:
 		return true
 	case RecommendReasonCodeWithinBudget:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurringOccurrenceRequestAction.
+const (
+	RecurringOccurrenceRequestActionConfirm RecurringOccurrenceRequestAction = "confirm"
+	RecurringOccurrenceRequestActionSkip    RecurringOccurrenceRequestAction = "skip"
+)
+
+// Valid indicates whether the value is a known member of the RecurringOccurrenceRequestAction enum.
+func (e RecurringOccurrenceRequestAction) Valid() bool {
+	switch e {
+	case RecurringOccurrenceRequestActionConfirm:
+		return true
+	case RecurringOccurrenceRequestActionSkip:
 		return true
 	default:
 		return false
@@ -3589,15 +3751,14 @@ type BatchResult struct {
 
 // Benchmark defines model for Benchmark.
 type Benchmark struct {
-	Credit    string          `json:"credit"`
+	Credit string `json:"credit"`
+
+	// Household two_person은 2인 가구, two_or_more_<연령대>는 가구주가 그 연령대인 2인 이상 가구(예 two_or_more_30)
 	Household string          `json:"household"`
 	Items     []BenchmarkItem `json:"items"`
 	Period    string          `json:"period"`
 	Source    BenchmarkSource `json:"source"`
 }
-
-// BenchmarkSource defines model for Benchmark.Source.
-type BenchmarkSource string
 
 // BenchmarkItem defines model for BenchmarkItem.
 type BenchmarkItem struct {
@@ -3609,6 +3770,87 @@ type BenchmarkItem struct {
 	NameJa    string       `json:"name_ja"`
 	NameKo    string       `json:"name_ko"`
 	OursMinor int64        `json:"ours_minor"`
+}
+
+// BenchmarkSet defines model for BenchmarkSet.
+type BenchmarkSet struct {
+	Benchmarks []Benchmark     `json:"benchmarks"`
+	Source     BenchmarkSource `json:"source"`
+}
+
+// BenchmarkSource defines model for BenchmarkSource.
+type BenchmarkSource string
+
+// BookingConfirmRequest version은 스캔의 버전이다. create에는 trip_id, update와 cancel에는 card_id와 card_version이 필요하다. 고친 카드의 값은 create나 update에 넣고, 없으면 초안의 값을 쓴다. dismiss는 카드를 바꾸지 않고 초안만 끝낸다
+type BookingConfirmRequest struct {
+	Action BookingConfirmRequestAction `json:"action"`
+
+	// CardId UUIDv7 식별자
+	CardId      *ID      `json:"card_id,omitempty"`
+	CardVersion *Version `json:"card_version,omitempty"`
+
+	// Create details.category는 category와 같아야 한다. transit·lodging과 confirmed 상태의 schedule에는 day_id가 필요하다.
+	Create *PlanCardCreateRequest `json:"create,omitempty"`
+
+	// TripId UUIDv7 식별자
+	TripId *ID `json:"trip_id,omitempty"`
+
+	// Update 수정 후 카드에도 카테고리와 일차 조건이 적용된다. details가 있으면 상세 전체를 교체한다.
+	Update  *PlanCardPatchRequest `json:"update,omitempty"`
+	Version Version               `json:"version"`
+}
+
+// BookingConfirmRequestAction defines model for BookingConfirmRequest.Action.
+type BookingConfirmRequestAction string
+
+// BookingConfirmResult card는 만들거나 고친 카드이고 cancel과 dismiss이면 null이다
+type BookingConfirmResult struct {
+	Card nullable.Nullable[PlanCard] `json:"card"`
+	Scan ReceiptScan                 `json:"scan"`
+}
+
+// BookingDraft 예약 초안. update와 cancel은 target_card_id의 카드를 바꾸거나 지우고 previous에 그 카드의 지금 값이 있다. 첨부가 없는 메일은 media_id가 null이다
+type BookingDraft struct {
+	Action       BookingDraftAction         `json:"action"`
+	BookingRef   nullable.Nullable[string]  `json:"booking_ref,omitempty"`
+	Category     BookingDraftCategory       `json:"category"`
+	CostAmount   nullable.Nullable[float64] `json:"cost_amount,omitempty"`
+	CostCurrency nullable.Nullable[string]  `json:"cost_currency,omitempty"`
+
+	// Details category 값으로 상세 형식을 식별한다. PlanCard의 category와 값이 같아야 한다.
+	Details           *CardDetails                     `json:"details,omitempty"`
+	EndAt             nullable.Nullable[time.Time]     `json:"end_at,omitempty"`
+	MediaId           nullable.Nullable[ID]            `json:"media_id,omitempty"`
+	PlaceName         nullable.Nullable[string]        `json:"place_name,omitempty"`
+	PlaceNameLocal    nullable.Nullable[string]        `json:"place_name_local,omitempty"`
+	Previous          nullable.Nullable[BookingValues] `json:"previous,omitempty"`
+	StartAt           nullable.Nullable[time.Time]     `json:"start_at,omitempty"`
+	State             BookingDraftState                `json:"state"`
+	SuggestedTripId   nullable.Nullable[ID]            `json:"suggested_trip_id,omitempty"`
+	TargetCardId      nullable.Nullable[ID]            `json:"target_card_id,omitempty"`
+	TargetCardVersion nullable.Nullable[Version]       `json:"target_card_version,omitempty"`
+	Title             string                           `json:"title"`
+}
+
+// BookingDraftAction defines model for BookingDraft.Action.
+type BookingDraftAction string
+
+// BookingDraftCategory defines model for BookingDraft.Category.
+type BookingDraftCategory string
+
+// BookingDraftState defines model for BookingDraft.State.
+type BookingDraftState string
+
+// BookingValues defines model for BookingValues.
+type BookingValues struct {
+	BookingRef     nullable.Nullable[string]    `json:"booking_ref,omitempty"`
+	CostAmount     nullable.Nullable[float64]   `json:"cost_amount,omitempty"`
+	CostCurrency   nullable.Nullable[string]    `json:"cost_currency,omitempty"`
+	EndAt          nullable.Nullable[time.Time] `json:"end_at,omitempty"`
+	PlaceName      nullable.Nullable[string]    `json:"place_name,omitempty"`
+	PlaceNameLocal nullable.Nullable[string]    `json:"place_name_local,omitempty"`
+	StartAt        nullable.Nullable[time.Time] `json:"start_at,omitempty"`
+	Title          string                       `json:"title"`
 }
 
 // Budget defines model for Budget.
@@ -3724,24 +3966,31 @@ type CalendarPatchRequest struct {
 	TargetCalendarId *string `json:"targetCalendarId,omitempty"`
 }
 
-// Capture defines model for Capture.
+// Capture 본인에게만 보낸다. 원문과 카드 번호는 어느 응답에도 없다. 연결 후보는 상세에서만 채운다
 type Capture struct {
-	AccountId  nullable.Nullable[ID]    `json:"account_id,omitempty"`
-	Amount     nullable.Nullable[Money] `json:"amount,omitempty"`
-	Candidates []MatchCandidate         `json:"candidates"`
-	CreatedAt  time.Time                `json:"created_at"`
+	AccountId   nullable.Nullable[ID]             `json:"account_id,omitempty"`
+	Amount      nullable.Nullable[Money]          `json:"amount,omitempty"`
+	Candidates  []MatchCandidate                  `json:"candidates"`
+	CardLast4   nullable.Nullable[string]         `json:"card_last4,omitempty"`
+	CreatedAt   time.Time                         `json:"created_at"`
+	FromStation nullable.Nullable[TransitStation] `json:"from_station,omitempty"`
 
 	// Id UUIDv7 식별자
 	Id           ID                           `json:"id"`
+	Kind         CaptureKind                  `json:"kind"`
 	MerchantText nullable.Nullable[string]    `json:"merchant_text,omitempty"`
 	OccurredAt   nullable.Nullable[time.Time] `json:"occurred_at,omitempty"`
 
+	// OccurredOn 시각을 모르는 결제의 현지 날짜
+	OccurredOn nullable.Nullable[openapi_types.Date] `json:"occurred_on,omitempty"`
+
 	// OwnerSub 사용자 식별자
-	OwnerSub      Sub                   `json:"owner_sub"`
-	Source        CaptureSource         `json:"source"`
-	State         CaptureState          `json:"state"`
-	TransactionId nullable.Nullable[ID] `json:"transaction_id,omitempty"`
-	Version       Version               `json:"version"`
+	OwnerSub      Sub                               `json:"owner_sub"`
+	Source        CaptureSource                     `json:"source"`
+	State         CaptureState                      `json:"state"`
+	ToStation     nullable.Nullable[TransitStation] `json:"to_station,omitempty"`
+	TransactionId nullable.Nullable[ID]             `json:"transaction_id,omitempty"`
+	Version       Version                           `json:"version"`
 }
 
 // CaptureBatchRequest defines model for CaptureBatchRequest.
@@ -3755,28 +4004,36 @@ type CaptureBatchResult struct {
 	Duplicates int32     `json:"duplicates"`
 }
 
-// CaptureInput masked_text는 카드번호와 이름을 가린 알림 한 줄. 규칙으로 읽지 못했을 때만 보낸다
+// CaptureInput masked_text는 카드번호와 이름을 가린 알림 한 줄. 규칙으로 읽지 못했을 때만 보낸다. masked_text나 transit이 있는데 서버에 암호화 키가 없으면 전체가 503이다
 type CaptureInput struct {
 	AccountId nullable.Nullable[ID] `json:"account_id,omitempty"`
 
 	// Amount 최소 단위 정수 금액. 엔·원은 1, 달러는 센트
-	Amount   *Money `json:"amount,omitempty"`
+	Amount    *Money  `json:"amount,omitempty"`
+	CardLast4 *string `json:"card_last4,omitempty"`
+
+	// DedupKey 기기가 만든 SHA-256의 소문자 16진수. 서버는 소유자와 수집 경로를 더해 다시 계산한다
 	DedupKey string `json:"dedup_key"`
 
 	// Id UUIDv7 식별자
 	Id           ID                        `json:"id"`
-	Kind         *CaptureInputKind         `json:"kind,omitempty"`
+	Kind         *CaptureKind              `json:"kind,omitempty"`
 	MaskedText   nullable.Nullable[string] `json:"masked_text,omitempty"`
 	MerchantText nullable.Nullable[string] `json:"merchant_text,omitempty"`
 	OccurredAt   *time.Time                `json:"occurred_at,omitempty"`
+	OccurredOn   *openapi_types.Date       `json:"occurred_on,omitempty"`
+	OccurredTz   *string                   `json:"occurred_tz,omitempty"`
 
 	// Parsed 자유 형식 JSON
 	Parsed *JsonObject   `json:"parsed,omitempty"`
 	Source CaptureSource `json:"source"`
+
+	// Transit 교통카드에 남은 기록 한 줄. card_id(IDm)는 중복을 확인하는 값을 계산한 뒤 버리고 저장하지 않는다
+	Transit *TransitUse `json:"transit,omitempty"`
 }
 
-// CaptureInputKind defines model for CaptureInput.Kind.
-type CaptureInputKind string
+// CaptureKind defines model for CaptureKind.
+type CaptureKind string
 
 // CapturePage defines model for CapturePage.
 type CapturePage struct {
@@ -4553,22 +4810,33 @@ type HotelType string
 
 // HouseholdOverview defines model for HouseholdOverview.
 type HouseholdOverview struct {
-	Assets                 []AccountGroupAmount       `json:"assets"`
-	Benchmarks             []Benchmark                `json:"benchmarks"`
-	CardDue                []UpcomingPayment          `json:"card_due"`
-	Debts                  []AccountGroupAmount       `json:"debts"`
-	DisposableMinorJpy     int64                      `json:"disposable_minor_jpy"`
-	EngelRatio             nullable.Nullable[float64] `json:"engel_ratio,omitempty"`
-	FixedRatio             nullable.Nullable[float64] `json:"fixed_ratio,omitempty"`
-	FxEffectMinorJpy       int64                      `json:"fx_effect_minor_jpy"`
-	Goals                  []SavingsGoal              `json:"goals"`
-	HiddenAccounts         int32                      `json:"hidden_accounts"`
-	Month                  string                     `json:"month"`
+	Assets []AccountGroupAmount `json:"assets"`
+
+	// Benchmarks 항상 비어 있다. /household/benchmarks/{source}로 읽는다
+	Benchmarks         []Benchmark          `json:"benchmarks"`
+	CardDue            []UpcomingPayment    `json:"card_due"`
+	Debts              []AccountGroupAmount `json:"debts"`
+	DisposableMinorJpy int64                `json:"disposable_minor_jpy"`
+
+	// EngelHomeRatio 외식을 뺀 엥겔 계수
+	EngelHomeRatio   nullable.Nullable[float64] `json:"engel_home_ratio,omitempty"`
+	EngelRatio       nullable.Nullable[float64] `json:"engel_ratio,omitempty"`
+	FixedRatio       nullable.Nullable[float64] `json:"fixed_ratio,omitempty"`
+	FxEffectMinorJpy int64                      `json:"fx_effect_minor_jpy"`
+	Goals            []SavingsGoal              `json:"goals"`
+	HiddenAccounts   int32                      `json:"hidden_accounts"`
+	Month            string                     `json:"month"`
+
+	// MonthEnd 월말 잔액의 구성. 현금성 잔액 + 예정 수입 − 남은 정기 지출 − 월말 전 카드 출금 − 예상 변동 지출
+	MonthEnd               MonthEndCash               `json:"month_end"`
 	MonthEndCashMinorJpy   int64                      `json:"month_end_cash_minor_jpy"`
 	NetWorthChangeMinorJpy int64                      `json:"net_worth_change_minor_jpy"`
 	NetWorthMinorJpy       int64                      `json:"net_worth_minor_jpy"`
 	SavingsRate            nullable.Nullable[float64] `json:"savings_rate,omitempty"`
-	Trend                  []MonthPoint               `json:"trend"`
+
+	// TravelEffectMinorJpy 여행이 가계에 준 영향. 비교할 지난달 자료나 그 달의 여행이 없으면 null
+	TravelEffectMinorJpy nullable.Nullable[int64] `json:"travel_effect_minor_jpy,omitempty"`
+	Trend                []MonthPoint             `json:"trend"`
 }
 
 // HouseholdSettings defines model for HouseholdSettings.
@@ -4604,7 +4872,7 @@ type HouseholdSettingsPatchShareMode string
 // ID UUIDv7 식별자
 type ID = openapi_types.UUID
 
-// ImportCommitRequest defines model for ImportCommitRequest.
+// ImportCommitRequest save_profile은 name과 spec을 가진 객체이며 지정한 형식을 저장한다
 type ImportCommitRequest struct {
 	ExcludeLines *[]int32 `json:"exclude_lines,omitempty"`
 
@@ -4615,7 +4883,7 @@ type ImportCommitRequest struct {
 	SaveProfile *JsonObject `json:"save_profile,omitempty"`
 }
 
-// ImportPreview defines model for ImportPreview.
+// ImportPreview 파일의 형식을 찾지 못하면 profile_id가 null이고 rows가 비어 있다. 열을 지정해 profile과 함께 다시 보낸다
 type ImportPreview struct {
 	Columns        []string `json:"columns"`
 	DuplicateCount int32    `json:"duplicate_count"`
@@ -4628,13 +4896,20 @@ type ImportPreview struct {
 	NewCount     int32                 `json:"new_count"`
 	ProfileId    nullable.Nullable[ID] `json:"profile_id,omitempty"`
 	Rows         []ImportRow           `json:"rows"`
+
+	// Sample 파일의 앞 10줄을 칸으로 나눈 값
+	Sample       [][]string `json:"sample"`
+	SkippedCount int32      `json:"skipped_count"`
 }
 
-// ImportPreviewRequest defines model for ImportPreviewRequest.
+// ImportPreviewRequest 파일은 5MiB와 5,000줄까지이다
 type ImportPreviewRequest struct {
 	// AccountId UUIDv7 식별자
 	AccountId ID                 `json:"account_id"`
 	File      openapi_types.File `json:"file"`
+
+	// Profile 열을 지정한 형식(JSON 글자). ImportProfile.spec과 같은 구조이고 profile_id와 함께 보내지 않는다
+	Profile *string `json:"profile,omitempty"`
 
 	// ProfileId UUIDv7 식별자
 	ProfileId *ID `json:"profile_id,omitempty"`
@@ -4671,6 +4946,13 @@ type ImportRow struct {
 
 // ImportRowStatus defines model for ImportRow.Status.
 type ImportRowStatus string
+
+// Installment 할부. count는 2~60회, fee_minor는 모든 회차의 수수료 합계(카드 통화), first_due는 첫 출금일이다
+type Installment struct {
+	Count    int32              `json:"count"`
+	FeeMinor *int64             `json:"fee_minor,omitempty"`
+	FirstDue openapi_types.Date `json:"first_due"`
+}
 
 // JsonObject 자유 형식 JSON
 type JsonObject map[string]interface{}
@@ -4919,6 +5201,32 @@ type LodgingDetails struct {
 
 // LodgingDetailsCategory defines model for LodgingDetails.Category.
 type LodgingDetailsCategory string
+
+// MailMessage subject는 원문의 보관 기간이 지나면 null이다
+type MailMessage struct {
+	CaptureIds  []ID                      `json:"capture_ids"`
+	FailureCode nullable.Nullable[string] `json:"failure_code,omitempty"`
+
+	// Id UUIDv7 식별자
+	Id         ID                                 `json:"id"`
+	Kind       nullable.Nullable[MailMessageKind] `json:"kind,omitempty"`
+	ReceivedAt time.Time                          `json:"received_at"`
+	ScanIds    []ID                               `json:"scan_ids"`
+	State      MailMessageState                   `json:"state"`
+	Subject    nullable.Nullable[string]          `json:"subject,omitempty"`
+}
+
+// MailMessageKind defines model for MailMessage.Kind.
+type MailMessageKind string
+
+// MailMessageState defines model for MailMessage.State.
+type MailMessageState string
+
+// MailMessagePage defines model for MailMessagePage.
+type MailMessagePage struct {
+	Items      []MailMessage             `json:"items"`
+	NextCursor nullable.Nullable[string] `json:"nextCursor"`
+}
 
 // MatchCandidate defines model for MatchCandidate.
 type MatchCandidate struct {
@@ -5252,6 +5560,15 @@ type Money struct {
 	Minor    int64        `json:"minor"`
 }
 
+// MonthEndCash 월말 잔액의 구성. 현금성 잔액 + 예정 수입 − 남은 정기 지출 − 월말 전 카드 출금 − 예상 변동 지출
+type MonthEndCash struct {
+	CardMinorJpy      int64 `json:"card_minor_jpy"`
+	CashMinorJpy      int64 `json:"cash_minor_jpy"`
+	IncomeMinorJpy    int64 `json:"income_minor_jpy"`
+	RecurringMinorJpy int64 `json:"recurring_minor_jpy"`
+	VariableMinorJpy  int64 `json:"variable_minor_jpy"`
+}
+
 // MonthLodging 월별 1박 숙소 금액의 중앙값
 type MonthLodging struct {
 	Month            int32 `json:"month"`
@@ -5315,7 +5632,9 @@ type Notification struct {
 	CreatedAt time.Time `json:"created_at"`
 
 	// Id UUIDv7 식별자
-	Id      ID                           `json:"id"`
+	Id ID `json:"id"`
+
+	// Kind budget_threshold, budget_forecast, recurring_due, card_statement_due, warranty_expiring, trip_daily_spend, review_captures, auto_confirmed, weekly_summary, monthly_report, weekend, visit_review
 	Kind    string                       `json:"kind"`
 	Link    nullable.Nullable[string]    `json:"link,omitempty"`
 	Params  map[string]string            `json:"params"`
@@ -6071,7 +6390,7 @@ type ReceiptReviewState string
 
 // ReceiptScan defines model for ReceiptScan.
 type ReceiptScan struct {
-	Booking    nullable.Nullable[VoucherDraft] `json:"booking,omitempty"`
+	Booking    nullable.Nullable[BookingDraft] `json:"booking,omitempty"`
 	CapturedAt nullable.Nullable[time.Time]    `json:"captured_at,omitempty"`
 	CapturedTz nullable.Nullable[string]       `json:"captured_tz,omitempty"`
 	CreatedAt  time.Time                       `json:"created_at"`
@@ -6164,6 +6483,32 @@ type RecommendReason struct {
 
 // RecommendReasonCode defines model for RecommendReason.Code.
 type RecommendReasonCode string
+
+// RecurringDismissRequest defines model for RecurringDismissRequest.
+type RecurringDismissRequest struct {
+	// MerchantId UUIDv7 식별자
+	MerchantId ID `json:"merchant_id"`
+}
+
+// RecurringOccurrence transaction은 그 회차의 거래이고 건너뛰었으면 null이다
+type RecurringOccurrence struct {
+	Rule        RecurringRule                  `json:"rule"`
+	Transaction nullable.Nullable[Transaction] `json:"transaction"`
+}
+
+// RecurringOccurrenceRequest version은 정기 지출의 버전이다. amount와 paid_on은 confirm에서만 쓰고, 보내지 않으면 예정 금액과 예정일을 쓴다
+type RecurringOccurrenceRequest struct {
+	Action RecurringOccurrenceRequestAction `json:"action"`
+
+	// Amount 최소 단위 정수 금액. 엔·원은 1, 달러는 센트
+	Amount  *Money              `json:"amount,omitempty"`
+	DueOn   openapi_types.Date  `json:"due_on"`
+	PaidOn  *openapi_types.Date `json:"paid_on,omitempty"`
+	Version Version             `json:"version"`
+}
+
+// RecurringOccurrenceRequestAction defines model for RecurringOccurrenceRequest.Action.
+type RecurringOccurrenceRequestAction string
 
 // RecurringRule defines model for RecurringRule.
 type RecurringRule struct {
@@ -6799,27 +7144,28 @@ type Transaction struct {
 	Entries   []LedgerEntry                `json:"entries"`
 
 	// Id UUIDv7 식별자
-	Id             ID                        `json:"id"`
-	MediaIds       []ID                      `json:"media_ids"`
-	MerchantId     nullable.Nullable[ID]     `json:"merchant_id,omitempty"`
-	MerchantName   nullable.Nullable[string] `json:"merchant_name,omitempty"`
-	MerchantNameKo nullable.Nullable[string] `json:"merchant_name_ko,omitempty"`
-	Note           nullable.Nullable[string] `json:"note,omitempty"`
-	OccurredAt     time.Time                 `json:"occurred_at"`
-	OccurredTz     string                    `json:"occurred_tz"`
-	OneOff         bool                      `json:"one_off"`
-	PlaceId        nullable.Nullable[ID]     `json:"place_id,omitempty"`
-	ReceiptIds     []ID                      `json:"receipt_ids"`
-	RecurringId    nullable.Nullable[ID]     `json:"recurring_id,omitempty"`
-	RefundOf       nullable.Nullable[ID]     `json:"refund_of,omitempty"`
-	ReviewState    ReviewState               `json:"review_state"`
-	ReviewerSub    nullable.Nullable[Sub]    `json:"reviewer_sub,omitempty"`
-	Scope          LedgerScope               `json:"scope"`
-	Shares         []LedgerShare             `json:"shares"`
-	Splits         []LedgerSplit             `json:"splits"`
-	StatementId    nullable.Nullable[ID]     `json:"statement_id,omitempty"`
-	Status         TransactionStatus         `json:"status"`
-	Tags           []string                  `json:"tags"`
+	Id             ID                             `json:"id"`
+	Installment    nullable.Nullable[Installment] `json:"installment,omitempty"`
+	MediaIds       []ID                           `json:"media_ids"`
+	MerchantId     nullable.Nullable[ID]          `json:"merchant_id,omitempty"`
+	MerchantName   nullable.Nullable[string]      `json:"merchant_name,omitempty"`
+	MerchantNameKo nullable.Nullable[string]      `json:"merchant_name_ko,omitempty"`
+	Note           nullable.Nullable[string]      `json:"note,omitempty"`
+	OccurredAt     time.Time                      `json:"occurred_at"`
+	OccurredTz     string                         `json:"occurred_tz"`
+	OneOff         bool                           `json:"one_off"`
+	PlaceId        nullable.Nullable[ID]          `json:"place_id,omitempty"`
+	ReceiptIds     []ID                           `json:"receipt_ids"`
+	RecurringId    nullable.Nullable[ID]          `json:"recurring_id,omitempty"`
+	RefundOf       nullable.Nullable[ID]          `json:"refund_of,omitempty"`
+	ReviewState    ReviewState                    `json:"review_state"`
+	ReviewerSub    nullable.Nullable[Sub]         `json:"reviewer_sub,omitempty"`
+	Scope          LedgerScope                    `json:"scope"`
+	Shares         []LedgerShare                  `json:"shares"`
+	Splits         []LedgerSplit                  `json:"splits"`
+	StatementId    nullable.Nullable[ID]          `json:"statement_id,omitempty"`
+	Status         TransactionStatus              `json:"status"`
+	Tags           []string                       `json:"tags"`
 
 	// Total 최소 단위 정수 금액. 엔·원은 1, 달러는 센트
 	Total         Money                                 `json:"total"`
@@ -6862,20 +7208,21 @@ type TransactionCreateRequest struct {
 	Entries    *[]LedgerEntryInput   `json:"entries,omitempty"`
 
 	// Id UUIDv7 식별자
-	Id           ID                        `json:"id"`
-	MediaIds     *[]ID                     `json:"media_ids,omitempty"`
-	MerchantId   nullable.Nullable[ID]     `json:"merchant_id,omitempty"`
-	MerchantName nullable.Nullable[string] `json:"merchant_name,omitempty"`
-	Note         nullable.Nullable[string] `json:"note,omitempty"`
-	OccurredAt   time.Time                 `json:"occurred_at"`
-	OccurredTz   string                    `json:"occurred_tz"`
-	OneOff       *bool                     `json:"one_off,omitempty"`
-	PlaceId      nullable.Nullable[ID]     `json:"place_id,omitempty"`
-	RefundOf     nullable.Nullable[ID]     `json:"refund_of,omitempty"`
-	Scope        *LedgerScope              `json:"scope,omitempty"`
-	Shares       *[]LedgerShareInput       `json:"shares,omitempty"`
-	Splits       *[]LedgerSplitInput       `json:"splits,omitempty"`
-	Tags         *[]string                 `json:"tags,omitempty"`
+	Id           ID                             `json:"id"`
+	Installment  nullable.Nullable[Installment] `json:"installment,omitempty"`
+	MediaIds     *[]ID                          `json:"media_ids,omitempty"`
+	MerchantId   nullable.Nullable[ID]          `json:"merchant_id,omitempty"`
+	MerchantName nullable.Nullable[string]      `json:"merchant_name,omitempty"`
+	Note         nullable.Nullable[string]      `json:"note,omitempty"`
+	OccurredAt   time.Time                      `json:"occurred_at"`
+	OccurredTz   string                         `json:"occurred_tz"`
+	OneOff       *bool                          `json:"one_off,omitempty"`
+	PlaceId      nullable.Nullable[ID]          `json:"place_id,omitempty"`
+	RefundOf     nullable.Nullable[ID]          `json:"refund_of,omitempty"`
+	Scope        *LedgerScope                   `json:"scope,omitempty"`
+	Shares       *[]LedgerShareInput            `json:"shares,omitempty"`
+	Splits       *[]LedgerSplitInput            `json:"splits,omitempty"`
+	Tags         *[]string                      `json:"tags,omitempty"`
 
 	// Total 최소 단위 정수 금액. 엔·원은 1, 달러는 센트
 	Total         Money                                 `json:"total"`
@@ -6906,25 +7253,26 @@ type TransactionPatchRequest struct {
 	CardId         nullable.Nullable[ID]  `json:"card_id,omitempty"`
 
 	// CategoryId UUIDv7 식별자
-	CategoryId   *ID                       `json:"category_id,omitempty"`
-	DayId        nullable.Nullable[ID]     `json:"day_id,omitempty"`
-	Entries      *[]LedgerEntryInput       `json:"entries,omitempty"`
-	Learn        *bool                     `json:"learn,omitempty"`
-	MediaIds     *[]ID                     `json:"media_ids,omitempty"`
-	MerchantId   nullable.Nullable[ID]     `json:"merchant_id,omitempty"`
-	MerchantName nullable.Nullable[string] `json:"merchant_name,omitempty"`
-	Note         nullable.Nullable[string] `json:"note,omitempty"`
-	OccurredAt   *time.Time                `json:"occurred_at,omitempty"`
-	OccurredTz   *string                   `json:"occurred_tz,omitempty"`
-	OneOff       *bool                     `json:"one_off,omitempty"`
-	PlaceId      nullable.Nullable[ID]     `json:"place_id,omitempty"`
-	RefundOf     nullable.Nullable[ID]     `json:"refund_of,omitempty"`
-	ReviewerSub  nullable.Nullable[Sub]    `json:"reviewer_sub,omitempty"`
-	Scope        *LedgerScope              `json:"scope,omitempty"`
-	Shares       *[]LedgerShareInput       `json:"shares,omitempty"`
-	Splits       *[]LedgerSplitInput       `json:"splits,omitempty"`
-	Status       *TransactionStatus        `json:"status,omitempty"`
-	Tags         *[]string                 `json:"tags,omitempty"`
+	CategoryId   *ID                            `json:"category_id,omitempty"`
+	DayId        nullable.Nullable[ID]          `json:"day_id,omitempty"`
+	Entries      *[]LedgerEntryInput            `json:"entries,omitempty"`
+	Installment  nullable.Nullable[Installment] `json:"installment,omitempty"`
+	Learn        *bool                          `json:"learn,omitempty"`
+	MediaIds     *[]ID                          `json:"media_ids,omitempty"`
+	MerchantId   nullable.Nullable[ID]          `json:"merchant_id,omitempty"`
+	MerchantName nullable.Nullable[string]      `json:"merchant_name,omitempty"`
+	Note         nullable.Nullable[string]      `json:"note,omitempty"`
+	OccurredAt   *time.Time                     `json:"occurred_at,omitempty"`
+	OccurredTz   *string                        `json:"occurred_tz,omitempty"`
+	OneOff       *bool                          `json:"one_off,omitempty"`
+	PlaceId      nullable.Nullable[ID]          `json:"place_id,omitempty"`
+	RefundOf     nullable.Nullable[ID]          `json:"refund_of,omitempty"`
+	ReviewerSub  nullable.Nullable[Sub]         `json:"reviewer_sub,omitempty"`
+	Scope        *LedgerScope                   `json:"scope,omitempty"`
+	Shares       *[]LedgerShareInput            `json:"shares,omitempty"`
+	Splits       *[]LedgerSplitInput            `json:"splits,omitempty"`
+	Status       *TransactionStatus             `json:"status,omitempty"`
+	Tags         *[]string                      `json:"tags,omitempty"`
 
 	// Total 최소 단위 정수 금액. 엔·원은 1, 달러는 센트
 	Total         *Money                                `json:"total,omitempty"`
@@ -7028,6 +7376,42 @@ type TransitSegment struct {
 	Polyline        *string     `json:"polyline,omitempty"`
 	StartAt         *time.Time  `json:"start_at,omitempty"`
 	TrainOrFlightNo *string     `json:"train_or_flight_no,omitempty"`
+}
+
+// TransitStation 이름을 붙이지 않은 역은 name이 null이다
+type TransitStation struct {
+	Line    int32                     `json:"line"`
+	Name    nullable.Nullable[string] `json:"name,omitempty"`
+	Region  int32                     `json:"region"`
+	Station int32                     `json:"station"`
+}
+
+// TransitStationCode defines model for TransitStationCode.
+type TransitStationCode struct {
+	Line    int32 `json:"line"`
+	Region  int32 `json:"region"`
+	Station int32 `json:"station"`
+}
+
+// TransitStationPage defines model for TransitStationPage.
+type TransitStationPage struct {
+	Items      []TransitStation          `json:"items"`
+	NextCursor nullable.Nullable[string] `json:"nextCursor"`
+}
+
+// TransitStationRequest defines model for TransitStationRequest.
+type TransitStationRequest struct {
+	Name string `json:"name"`
+}
+
+// TransitUse 교통카드에 남은 기록 한 줄. card_id(IDm)는 중복을 확인하는 값을 계산한 뒤 버리고 저장하지 않는다
+type TransitUse struct {
+	BalanceMinor int64                                 `json:"balance_minor"`
+	CardId       string                                `json:"card_id"`
+	From         nullable.Nullable[TransitStationCode] `json:"from,omitempty"`
+	Process      int32                                 `json:"process"`
+	Serial       int32                                 `json:"serial"`
+	To           nullable.Nullable[TransitStationCode] `json:"to,omitempty"`
 }
 
 // Trip defines model for Trip.
@@ -7529,6 +7913,19 @@ type WeekendPlan struct {
 	Saturday           openapi_types.Date   `json:"saturday"`
 }
 
+// WeeklySummary categories는 많이 쓴 순서이고 previous_minor_jpy는 지난주 같은 분류의 지출이다. upcoming은 다음 주의 출금 예정이다
+type WeeklySummary struct {
+	Categories       []CategoryAmount   `json:"categories"`
+	Days             []DayAmount        `json:"days"`
+	ExpenseMinorJpy  int64              `json:"expense_minor_jpy"`
+	From             openapi_types.Date `json:"from"`
+	HiddenCount      int32              `json:"hidden_count"`
+	PreviousMinorJpy int64              `json:"previous_minor_jpy"`
+	ReviewCount      int32              `json:"review_count"`
+	To               openapi_types.Date `json:"to"`
+	Upcoming         []UpcomingPayment  `json:"upcoming"`
+}
+
 // WishPlace defines model for WishPlace.
 type WishPlace struct {
 	// AddedBy 사용자 식별자
@@ -7648,6 +8045,9 @@ type Internal = Error
 
 // NotFound defines model for NotFound.
 type NotFound = Error
+
+// PayloadTooLarge defines model for PayloadTooLarge.
+type PayloadTooLarge = Error
 
 // ProviderUnavailable defines model for ProviderUnavailable.
 type ProviderUnavailable = Error
@@ -7801,6 +8201,12 @@ type PatchVisitDishParams struct {
 type CreateExportParams struct {
 	// IdempotencyKey 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// GetHouseholdBenchmarksParams defines parameters for GetHouseholdBenchmarks.
+type GetHouseholdBenchmarksParams struct {
+	// Month YYYY-MM
+	Month string `form:"month" json:"month"`
 }
 
 // GetHouseholdOverviewParams defines parameters for GetHouseholdOverview.
@@ -7992,6 +8398,9 @@ type GetFxRatesParams struct {
 
 // ListSavingsGoalsParams defines parameters for ListSavingsGoals.
 type ListSavingsGoalsParams struct {
+	// IncludeClosed 참이면 끝난 항목도 보낸다
+	IncludeClosed *bool `form:"include_closed,omitempty" json:"include_closed,omitempty"`
+
 	// Cursor 직전 목록 응답의 nextCursor 값
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
@@ -8057,6 +8466,9 @@ type PatchMerchantParams struct {
 
 // ListRecurringRulesParams defines parameters for ListRecurringRules.
 type ListRecurringRulesParams struct {
+	// IncludeClosed 참이면 끝난 항목도 보낸다
+	IncludeClosed *bool `form:"include_closed,omitempty" json:"include_closed,omitempty"`
+
 	// Cursor 직전 목록 응답의 nextCursor 값
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
@@ -8072,6 +8484,18 @@ type CreateRecurringRuleParams struct {
 
 // PatchRecurringRuleParams defines parameters for PatchRecurringRule.
 type PatchRecurringRuleParams struct {
+	// IdempotencyKey 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ResolveRecurringOccurrenceParams defines parameters for ResolveRecurringOccurrence.
+type ResolveRecurringOccurrenceParams struct {
+	// IdempotencyKey 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// DismissRecurringSuggestionParams defines parameters for DismissRecurringSuggestion.
+type DismissRecurringSuggestionParams struct {
 	// IdempotencyKey 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
@@ -8163,6 +8587,9 @@ type ListTransactionsParams struct {
 	MinMinorJpy *int64              `form:"min_minor_jpy,omitempty" json:"min_minor_jpy,omitempty"`
 	Deleted     *bool               `form:"deleted,omitempty" json:"deleted,omitempty"`
 
+	// HasWarranty 참이면 보증 기간이 남은 거래만 만료일이 가까운 순서로 보낸다
+	HasWarranty *bool `form:"has_warranty,omitempty" json:"has_warranty,omitempty"`
+
 	// Cursor 직전 목록 응답의 nextCursor 값
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
@@ -8194,10 +8621,34 @@ type BatchTransactionsParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// ListTransitStationsParams defines parameters for ListTransitStations.
+type ListTransitStationsParams struct {
+	// Cursor 직전 목록 응답의 nextCursor 값
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit 한 페이지에 요청할 항목 수
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// PutTransitStationParams defines parameters for PutTransitStation.
+type PutTransitStationParams struct {
+	// IdempotencyKey 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // UploadLocationsParams defines parameters for UploadLocations.
 type UploadLocationsParams struct {
 	// IdempotencyKey 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ListMailMessagesParams defines parameters for ListMailMessages.
+type ListMailMessagesParams struct {
+	// Cursor 직전 목록 응답의 nextCursor 값
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit 한 페이지에 요청할 항목 수
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // PatchUserSettingsParams defines parameters for PatchUserSettings.
@@ -8396,6 +8847,12 @@ type CreateReceiptScanParams struct {
 
 // DeleteReceiptScanParams defines parameters for DeleteReceiptScan.
 type DeleteReceiptScanParams struct {
+	// IdempotencyKey 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ConfirmBookingParams defines parameters for ConfirmBooking.
+type ConfirmBookingParams struct {
 	// IdempotencyKey 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
@@ -8825,6 +9282,12 @@ type CreateRecurringRuleJSONRequestBody = RecurringRuleCreateRequest
 // PatchRecurringRuleJSONRequestBody defines body for PatchRecurringRule for application/json ContentType.
 type PatchRecurringRuleJSONRequestBody = RecurringRulePatchRequest
 
+// ResolveRecurringOccurrenceJSONRequestBody defines body for ResolveRecurringOccurrence for application/json ContentType.
+type ResolveRecurringOccurrenceJSONRequestBody = RecurringOccurrenceRequest
+
+// DismissRecurringSuggestionJSONRequestBody defines body for DismissRecurringSuggestion for application/json ContentType.
+type DismissRecurringSuggestionJSONRequestBody = RecurringDismissRequest
+
 // CreateCategoryRuleJSONRequestBody defines body for CreateCategoryRule for application/json ContentType.
 type CreateCategoryRuleJSONRequestBody = CategoryRuleCreateRequest
 
@@ -8845,6 +9308,9 @@ type PatchTransactionJSONRequestBody = TransactionPatchRequest
 
 // BatchTransactionsJSONRequestBody defines body for BatchTransactions for application/json ContentType.
 type BatchTransactionsJSONRequestBody = TransactionBatchRequest
+
+// PutTransitStationJSONRequestBody defines body for PutTransitStation for application/json ContentType.
+type PutTransitStationJSONRequestBody = TransitStationRequest
 
 // UploadLocationsJSONRequestBody defines body for UploadLocations for application/json ContentType.
 type UploadLocationsJSONRequestBody = LocationBatchRequest
@@ -8878,6 +9344,9 @@ type RegisterPushDeviceJSONRequestBody = PushDeviceRequest
 
 // CreateReceiptScanJSONRequestBody defines body for CreateReceiptScan for application/json ContentType.
 type CreateReceiptScanJSONRequestBody = ReceiptScanCreateRequest
+
+// ConfirmBookingJSONRequestBody defines body for ConfirmBooking for application/json ContentType.
+type ConfirmBookingJSONRequestBody = BookingConfirmRequest
 
 // PatchReceiptJSONRequestBody defines body for PatchReceipt for application/json ContentType.
 type PatchReceiptJSONRequestBody = ReceiptPatchRequest
@@ -9633,6 +10102,9 @@ type ServerInterface interface {
 	// GetExport 내보내기 상태
 	// (GET /api/v1/exports/{id})
 	GetExport(w http.ResponseWriter, r *http.Request, id Id)
+	// GetHouseholdBenchmarks 2인 가구 평균
+	// (GET /api/v1/household/benchmarks/{source})
+	GetHouseholdBenchmarks(w http.ResponseWriter, r *http.Request, source BenchmarkSource, params GetHouseholdBenchmarksParams)
 	// GetHouseholdOverview 순자산·저축률·12개월 추이·공공 통계 비교
 	// (GET /api/v1/household/overview)
 	GetHouseholdOverview(w http.ResponseWriter, r *http.Request, params GetHouseholdOverviewParams)
@@ -9645,6 +10117,9 @@ type ServerInterface interface {
 	// PatchHouseholdSettings 가구 설정 변경
 	// (PATCH /api/v1/household/settings)
 	PatchHouseholdSettings(w http.ResponseWriter, r *http.Request, params PatchHouseholdSettingsParams)
+	// GetWeeklySummary 주간 요약
+	// (GET /api/v1/household/weeks/{date})
+	GetWeeklySummary(w http.ResponseWriter, r *http.Request, date openapi_types.Date)
 	// DisconnectGoogleCalendar Google 캘린더 연동 해제
 	// (DELETE /api/v1/integrations/google-calendar)
 	DisconnectGoogleCalendar(w http.ResponseWriter, r *http.Request)
@@ -9699,6 +10174,9 @@ type ServerInterface interface {
 	// CreateCaptures 알림·교통카드 이력 올리기
 	// (POST /api/v1/ledger/captures)
 	CreateCaptures(w http.ResponseWriter, r *http.Request, params CreateCapturesParams)
+	// GetCapture 수집된 결제와 연결 후보
+	// (GET /api/v1/ledger/captures/{id})
+	GetCapture(w http.ResponseWriter, r *http.Request, id Id)
 	// ResolveCapture 거래로 받기·연결·무시
 	// (POST /api/v1/ledger/captures/{id}/resolve)
 	ResolveCapture(w http.ResponseWriter, r *http.Request, id Id, params ResolveCaptureParams)
@@ -9750,6 +10228,12 @@ type ServerInterface interface {
 	// PatchRecurringRule 정기 지출 수정·종료
 	// (PATCH /api/v1/ledger/recurring/{id})
 	PatchRecurringRule(w http.ResponseWriter, r *http.Request, id Id, params PatchRecurringRuleParams)
+	// ResolveRecurringOccurrence 정기 지출의 한 회차를 확인하거나 건너뛰기
+	// (POST /api/v1/ledger/recurring/{id}/occurrences)
+	ResolveRecurringOccurrence(w http.ResponseWriter, r *http.Request, id Id, params ResolveRecurringOccurrenceParams)
+	// DismissRecurringSuggestion 정기 지출 후보에서 가게 빼기
+	// (POST /api/v1/ledger/recurring:dismiss)
+	DismissRecurringSuggestion(w http.ResponseWriter, r *http.Request, params DismissRecurringSuggestionParams)
 	// ListRecurringSuggestions 거래에서 찾은 정기 지출 후보
 	// (GET /api/v1/ledger/recurring:suggestions)
 	ListRecurringSuggestions(w http.ResponseWriter, r *http.Request)
@@ -9801,9 +10285,18 @@ type ServerInterface interface {
 	// BatchTransactions 여러 거래를 한 번에 처리
 	// (POST /api/v1/ledger/transactions:batch)
 	BatchTransactions(w http.ResponseWriter, r *http.Request, params BatchTransactionsParams)
+	// ListTransitStations 이름을 붙인 역
+	// (GET /api/v1/ledger/transit-stations)
+	ListTransitStations(w http.ResponseWriter, r *http.Request, params ListTransitStationsParams)
+	// PutTransitStation 역 이름 붙이기
+	// (PUT /api/v1/ledger/transit-stations/{code})
+	PutTransitStation(w http.ResponseWriter, r *http.Request, code string, params PutTransitStationParams)
 	// UploadLocations 위치 신호 올리기
 	// (POST /api/v1/locations:batch)
 	UploadLocations(w http.ResponseWriter, r *http.Request, params UploadLocationsParams)
+	// ListMailMessages 내가 전달한 메일
+	// (GET /api/v1/mail/messages)
+	ListMailMessages(w http.ResponseWriter, r *http.Request, params ListMailMessagesParams)
 	// GetMe 내 프로필·연동·파트너 조회
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -9897,6 +10390,9 @@ type ServerInterface interface {
 	// GetReceiptScan 인식 상태
 	// (GET /api/v1/receipt-scans/{id})
 	GetReceiptScan(w http.ResponseWriter, r *http.Request, id Id)
+	// ConfirmBooking 예약 초안을 일정 카드에 반영
+	// (POST /api/v1/receipt-scans/{id}/booking:confirm)
+	ConfirmBooking(w http.ResponseWriter, r *http.Request, id Id, params ConfirmBookingParams)
 	// RetryReceiptScan 다시 인식
 	// (POST /api/v1/receipt-scans/{id}/retry)
 	RetryReceiptScan(w http.ResponseWriter, r *http.Request, id Id, params RetryReceiptScanParams)
@@ -11240,6 +11736,48 @@ func (siw *ServerInterfaceWrapper) GetExport(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetHouseholdBenchmarks operation middleware
+func (siw *ServerInterfaceWrapper) GetHouseholdBenchmarks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "source" -------------
+	var source BenchmarkSource
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetHouseholdBenchmarksParams
+
+	// ------------- Required query parameter "month" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "month", r.URL.Query(), &params.Month, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "month"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "month", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHouseholdBenchmarks(w, r, source, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetHouseholdOverview operation middleware
 func (siw *ServerInterfaceWrapper) GetHouseholdOverview(w http.ResponseWriter, r *http.Request) {
 
@@ -11345,6 +11883,32 @@ func (siw *ServerInterfaceWrapper) PatchHouseholdSettings(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PatchHouseholdSettings(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWeeklySummary operation middleware
+func (siw *ServerInterfaceWrapper) GetWeeklySummary(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "date" -------------
+	var date openapi_types.Date
+
+	err = runtime.BindStyledParameterWithOptions("simple", "date", r.PathValue("date"), &date, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "date", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWeeklySummary(w, r, date)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12219,6 +12783,32 @@ func (siw *ServerInterfaceWrapper) CreateCaptures(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetCapture operation middleware
+func (siw *ServerInterfaceWrapper) GetCapture(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCapture(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ResolveCapture operation middleware
 func (siw *ServerInterfaceWrapper) ResolveCapture(w http.ResponseWriter, r *http.Request) {
 
@@ -12473,6 +13063,19 @@ func (siw *ServerInterfaceWrapper) ListSavingsGoals(w http.ResponseWriter, r *ht
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListSavingsGoalsParams
+
+	// ------------- Optional query parameter "include_closed" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_closed", r.URL.Query(), &params.IncludeClosed, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_closed"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_closed", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "cursor" -------------
 
@@ -12898,6 +13501,19 @@ func (siw *ServerInterfaceWrapper) ListRecurringRules(w http.ResponseWriter, r *
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListRecurringRulesParams
 
+	// ------------- Optional query parameter "include_closed" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_closed", r.URL.Query(), &params.IncludeClosed, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_closed"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_closed", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "cursor" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -13017,6 +13633,97 @@ func (siw *ServerInterfaceWrapper) PatchRecurringRule(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PatchRecurringRule(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResolveRecurringOccurrence operation middleware
+func (siw *ServerInterfaceWrapper) ResolveRecurringOccurrence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ResolveRecurringOccurrenceParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResolveRecurringOccurrence(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DismissRecurringSuggestion operation middleware
+func (siw *ServerInterfaceWrapper) DismissRecurringSuggestion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DismissRecurringSuggestionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DismissRecurringSuggestion(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13693,6 +14400,19 @@ func (siw *ServerInterfaceWrapper) ListTransactions(w http.ResponseWriter, r *ht
 		return
 	}
 
+	// ------------- Optional query parameter "has_warranty" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "has_warranty", r.URL.Query(), &params.HasWarranty, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "has_warranty"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "has_warranty", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "cursor" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -13938,6 +14658,102 @@ func (siw *ServerInterfaceWrapper) BatchTransactions(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListTransitStations operation middleware
+func (siw *ServerInterfaceWrapper) ListTransitStations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTransitStationsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTransitStations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutTransitStation operation middleware
+func (siw *ServerInterfaceWrapper) PutTransitStation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "code" -------------
+	var code string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "code", r.PathValue("code"), &code, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutTransitStationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutTransitStation(w, r, code, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UploadLocations operation middleware
 func (siw *ServerInterfaceWrapper) UploadLocations(w http.ResponseWriter, r *http.Request) {
 
@@ -13970,6 +14786,52 @@ func (siw *ServerInterfaceWrapper) UploadLocations(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UploadLocations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMailMessages operation middleware
+func (siw *ServerInterfaceWrapper) ListMailMessages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMailMessagesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMailMessages(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15621,6 +16483,56 @@ func (siw *ServerInterfaceWrapper) GetReceiptScan(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetReceiptScan(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmBooking operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmBooking(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ConfirmBookingParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmBooking(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18820,6 +19732,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/household/settings", wrapper.PatchHouseholdSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/household/overview", wrapper.GetHouseholdOverview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/household/reports/{month}", wrapper.GetMonthlyReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/household/weeks/{date}", wrapper.GetWeeklySummary)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/household/benchmarks/{source}", wrapper.GetHouseholdBenchmarks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ledger/accounts", wrapper.ListAccounts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/ledger/accounts", wrapper.CreateAccount)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/ledger/accounts/{id}", wrapper.PatchAccount)
@@ -18845,7 +19759,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ledger/recurring", wrapper.ListRecurringRules)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/ledger/recurring", wrapper.CreateRecurringRule)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/ledger/recurring/{id}", wrapper.PatchRecurringRule)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/ledger/recurring/{id}/occurrences", wrapper.ResolveRecurringOccurrence)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ledger/recurring:suggestions", wrapper.ListRecurringSuggestions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/ledger/recurring:dismiss", wrapper.DismissRecurringSuggestion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ledger/statements", wrapper.ListCardStatements)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/ledger/statements/{id}", wrapper.PatchCardStatement)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ledger/settlement", wrapper.PreviewSettlement)
@@ -18858,8 +19774,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ledger/fx", wrapper.GetFxRates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ledger/captures", wrapper.ListCaptures)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/ledger/captures", wrapper.CreateCaptures)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ledger/captures/{id}", wrapper.GetCapture)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/ledger/captures/{id}/resolve", wrapper.ResolveCapture)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ledger/capture-rules", wrapper.ListCaptureRules)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ledger/transit-stations", wrapper.ListTransitStations)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/ledger/transit-stations/{code}", wrapper.PutTransitStation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ledger/import-profiles", wrapper.ListImportProfiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/ledger/imports:preview", wrapper.PreviewImport)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/ledger/imports", wrapper.CommitImport)
@@ -18868,6 +19787,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/receipt-scans/{id}", wrapper.GetReceiptScan)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/receipt-scans/{id}/submit", wrapper.SubmitReceiptScan)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/receipt-scans/{id}/retry", wrapper.RetryReceiptScan)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/receipt-scans/{id}/booking:confirm", wrapper.ConfirmBooking)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/mail/messages", wrapper.ListMailMessages)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/receipts", wrapper.ListReceipts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/receipts/{id}", wrapper.GetReceipt)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/receipts/{id}", wrapper.PatchReceipt)
@@ -18954,6 +19875,8 @@ type ForbiddenJSONResponse Error
 type InternalJSONResponse Error
 
 type NotFoundJSONResponse Error
+
+type PayloadTooLargeJSONResponse Error
 
 type ProviderUnavailableJSONResponse Error
 
@@ -21415,6 +22338,101 @@ func (response GetExport500JSONResponse) VisitGetExportResponse(w http.ResponseW
 	return err
 }
 
+type GetHouseholdBenchmarksRequestObject struct {
+	Source BenchmarkSource `json:"source"`
+	Params GetHouseholdBenchmarksParams
+}
+
+type GetHouseholdBenchmarksResponseObject interface {
+	VisitGetHouseholdBenchmarksResponse(w http.ResponseWriter) error
+}
+
+type GetHouseholdBenchmarks200JSONResponse BenchmarkSet
+
+func (response GetHouseholdBenchmarks200JSONResponse) VisitGetHouseholdBenchmarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdBenchmarks400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response GetHouseholdBenchmarks400JSONResponse) VisitGetHouseholdBenchmarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdBenchmarks401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetHouseholdBenchmarks401JSONResponse) VisitGetHouseholdBenchmarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdBenchmarks403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetHouseholdBenchmarks403JSONResponse) VisitGetHouseholdBenchmarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdBenchmarks500JSONResponse struct{ InternalJSONResponse }
+
+func (response GetHouseholdBenchmarks500JSONResponse) VisitGetHouseholdBenchmarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdBenchmarks503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response GetHouseholdBenchmarks503JSONResponse) VisitGetHouseholdBenchmarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetHouseholdOverviewRequestObject struct {
 	Params GetHouseholdOverviewParams
 }
@@ -21730,6 +22748,84 @@ func (response PatchHouseholdSettings409JSONResponse) VisitPatchHouseholdSetting
 type PatchHouseholdSettings500JSONResponse struct{ InternalJSONResponse }
 
 func (response PatchHouseholdSettings500JSONResponse) VisitPatchHouseholdSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWeeklySummaryRequestObject struct {
+	Date openapi_types.Date `json:"date"`
+}
+
+type GetWeeklySummaryResponseObject interface {
+	VisitGetWeeklySummaryResponse(w http.ResponseWriter) error
+}
+
+type GetWeeklySummary200JSONResponse WeeklySummary
+
+func (response GetWeeklySummary200JSONResponse) VisitGetWeeklySummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWeeklySummary400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response GetWeeklySummary400JSONResponse) VisitGetWeeklySummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWeeklySummary401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetWeeklySummary401JSONResponse) VisitGetWeeklySummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWeeklySummary403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetWeeklySummary403JSONResponse) VisitGetWeeklySummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWeeklySummary500JSONResponse struct{ InternalJSONResponse }
+
+func (response GetWeeklySummary500JSONResponse) VisitGetWeeklySummaryResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -23415,6 +24511,114 @@ func (response CreateCaptures500JSONResponse) VisitCreateCapturesResponse(w http
 	return err
 }
 
+type CreateCaptures503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response CreateCaptures503JSONResponse) VisitCreateCapturesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaptureRequestObject struct {
+	Id Id `json:"id"`
+}
+
+type GetCaptureResponseObject interface {
+	VisitGetCaptureResponse(w http.ResponseWriter) error
+}
+
+type GetCapture200JSONResponse Capture
+
+func (response GetCapture200JSONResponse) VisitGetCaptureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapture400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response GetCapture400JSONResponse) VisitGetCaptureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapture401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetCapture401JSONResponse) VisitGetCaptureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapture403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetCapture403JSONResponse) VisitGetCaptureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapture404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetCapture404JSONResponse) VisitGetCaptureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapture500JSONResponse struct{ InternalJSONResponse }
+
+func (response GetCapture500JSONResponse) VisitGetCaptureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResolveCaptureRequestObject struct {
 	Id     Id `json:"id"`
 	Params ResolveCaptureParams
@@ -24382,6 +25586,20 @@ func (response CommitImport404JSONResponse) VisitCommitImportResponse(w http.Res
 	return err
 }
 
+type CommitImport409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CommitImport409JSONResponse) VisitCommitImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CommitImport500JSONResponse struct{ InternalJSONResponse }
 
 func (response CommitImport500JSONResponse) VisitCommitImportResponse(w http.ResponseWriter) error {
@@ -24392,6 +25610,22 @@ func (response CommitImport500JSONResponse) VisitCommitImportResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CommitImport503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response CommitImport503JSONResponse) VisitCommitImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -24461,6 +25695,20 @@ func (response PreviewImport403JSONResponse) VisitPreviewImportResponse(w http.R
 	return err
 }
 
+type PreviewImport413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response PreviewImport413JSONResponse) VisitPreviewImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PreviewImport500JSONResponse struct{ InternalJSONResponse }
 
 func (response PreviewImport500JSONResponse) VisitPreviewImportResponse(w http.ResponseWriter) error {
@@ -24471,6 +25719,22 @@ func (response PreviewImport500JSONResponse) VisitPreviewImportResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewImport503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response PreviewImport503JSONResponse) VisitPreviewImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -24915,6 +26179,201 @@ func (response PatchRecurringRule409JSONResponse) VisitPatchRecurringRuleRespons
 type PatchRecurringRule500JSONResponse struct{ InternalJSONResponse }
 
 func (response PatchRecurringRule500JSONResponse) VisitPatchRecurringRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveRecurringOccurrenceRequestObject struct {
+	Id     Id `json:"id"`
+	Params ResolveRecurringOccurrenceParams
+	Body   *ResolveRecurringOccurrenceJSONRequestBody
+}
+
+type ResolveRecurringOccurrenceResponseObject interface {
+	VisitResolveRecurringOccurrenceResponse(w http.ResponseWriter) error
+}
+
+type ResolveRecurringOccurrence200JSONResponse RecurringOccurrence
+
+func (response ResolveRecurringOccurrence200JSONResponse) VisitResolveRecurringOccurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveRecurringOccurrence400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ResolveRecurringOccurrence400JSONResponse) VisitResolveRecurringOccurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveRecurringOccurrence401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ResolveRecurringOccurrence401JSONResponse) VisitResolveRecurringOccurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveRecurringOccurrence403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ResolveRecurringOccurrence403JSONResponse) VisitResolveRecurringOccurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveRecurringOccurrence404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ResolveRecurringOccurrence404JSONResponse) VisitResolveRecurringOccurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveRecurringOccurrence409JSONResponse struct{ VersionConflictJSONResponse }
+
+func (response ResolveRecurringOccurrence409JSONResponse) VisitResolveRecurringOccurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolveRecurringOccurrence500JSONResponse struct{ InternalJSONResponse }
+
+func (response ResolveRecurringOccurrence500JSONResponse) VisitResolveRecurringOccurrenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissRecurringSuggestionRequestObject struct {
+	Params DismissRecurringSuggestionParams
+	Body   *DismissRecurringSuggestionJSONRequestBody
+}
+
+type DismissRecurringSuggestionResponseObject interface {
+	VisitDismissRecurringSuggestionResponse(w http.ResponseWriter) error
+}
+
+type DismissRecurringSuggestion204Response struct {
+}
+
+func (response DismissRecurringSuggestion204Response) VisitDismissRecurringSuggestionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DismissRecurringSuggestion400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response DismissRecurringSuggestion400JSONResponse) VisitDismissRecurringSuggestionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissRecurringSuggestion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DismissRecurringSuggestion401JSONResponse) VisitDismissRecurringSuggestionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissRecurringSuggestion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DismissRecurringSuggestion403JSONResponse) VisitDismissRecurringSuggestionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissRecurringSuggestion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DismissRecurringSuggestion404JSONResponse) VisitDismissRecurringSuggestionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissRecurringSuggestion500JSONResponse struct{ InternalJSONResponse }
+
+func (response DismissRecurringSuggestion500JSONResponse) VisitDismissRecurringSuggestionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -26363,6 +27822,164 @@ func (response BatchTransactions500JSONResponse) VisitBatchTransactionsResponse(
 	return err
 }
 
+type ListTransitStationsRequestObject struct {
+	Params ListTransitStationsParams
+}
+
+type ListTransitStationsResponseObject interface {
+	VisitListTransitStationsResponse(w http.ResponseWriter) error
+}
+
+type ListTransitStations200JSONResponse TransitStationPage
+
+func (response ListTransitStations200JSONResponse) VisitListTransitStationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTransitStations400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ListTransitStations400JSONResponse) VisitListTransitStationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTransitStations401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListTransitStations401JSONResponse) VisitListTransitStationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTransitStations403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListTransitStations403JSONResponse) VisitListTransitStationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTransitStations500JSONResponse struct{ InternalJSONResponse }
+
+func (response ListTransitStations500JSONResponse) VisitListTransitStationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTransitStationRequestObject struct {
+	Code   string `json:"code"`
+	Params PutTransitStationParams
+	Body   *PutTransitStationJSONRequestBody
+}
+
+type PutTransitStationResponseObject interface {
+	VisitPutTransitStationResponse(w http.ResponseWriter) error
+}
+
+type PutTransitStation200JSONResponse TransitStation
+
+func (response PutTransitStation200JSONResponse) VisitPutTransitStationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTransitStation400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PutTransitStation400JSONResponse) VisitPutTransitStationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTransitStation401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PutTransitStation401JSONResponse) VisitPutTransitStationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTransitStation403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutTransitStation403JSONResponse) VisitPutTransitStationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTransitStation500JSONResponse struct{ InternalJSONResponse }
+
+func (response PutTransitStation500JSONResponse) VisitPutTransitStationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UploadLocationsRequestObject struct {
 	Params UploadLocationsParams
 	Body   *UploadLocationsJSONRequestBody
@@ -26425,6 +28042,84 @@ func (response UploadLocations403JSONResponse) VisitUploadLocationsResponse(w ht
 type UploadLocations500JSONResponse struct{ InternalJSONResponse }
 
 func (response UploadLocations500JSONResponse) VisitUploadLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMailMessagesRequestObject struct {
+	Params ListMailMessagesParams
+}
+
+type ListMailMessagesResponseObject interface {
+	VisitListMailMessagesResponse(w http.ResponseWriter) error
+}
+
+type ListMailMessages200JSONResponse MailMessagePage
+
+func (response ListMailMessages200JSONResponse) VisitListMailMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMailMessages400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ListMailMessages400JSONResponse) VisitListMailMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMailMessages401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListMailMessages401JSONResponse) VisitListMailMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMailMessages403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListMailMessages403JSONResponse) VisitListMailMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMailMessages500JSONResponse struct{ InternalJSONResponse }
+
+func (response ListMailMessages500JSONResponse) VisitListMailMessagesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -28940,6 +30635,114 @@ func (response GetReceiptScan404JSONResponse) VisitGetReceiptScanResponse(w http
 type GetReceiptScan500JSONResponse struct{ InternalJSONResponse }
 
 func (response GetReceiptScan500JSONResponse) VisitGetReceiptScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmBookingRequestObject struct {
+	Id     Id `json:"id"`
+	Params ConfirmBookingParams
+	Body   *ConfirmBookingJSONRequestBody
+}
+
+type ConfirmBookingResponseObject interface {
+	VisitConfirmBookingResponse(w http.ResponseWriter) error
+}
+
+type ConfirmBooking200JSONResponse BookingConfirmResult
+
+func (response ConfirmBooking200JSONResponse) VisitConfirmBookingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmBooking400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ConfirmBooking400JSONResponse) VisitConfirmBookingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmBooking401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ConfirmBooking401JSONResponse) VisitConfirmBookingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmBooking403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ConfirmBooking403JSONResponse) VisitConfirmBookingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmBooking404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ConfirmBooking404JSONResponse) VisitConfirmBookingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmBooking409JSONResponse struct{ VersionConflictJSONResponse }
+
+func (response ConfirmBooking409JSONResponse) VisitConfirmBookingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmBooking500JSONResponse struct{ InternalJSONResponse }
+
+func (response ConfirmBooking500JSONResponse) VisitConfirmBookingResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -35168,6 +36971,9 @@ type StrictServerInterface interface {
 	// GetExport 내보내기 상태
 	// (GET /api/v1/exports/{id})
 	GetExport(ctx context.Context, request GetExportRequestObject) (GetExportResponseObject, error)
+	// GetHouseholdBenchmarks 2인 가구 평균
+	// (GET /api/v1/household/benchmarks/{source})
+	GetHouseholdBenchmarks(ctx context.Context, request GetHouseholdBenchmarksRequestObject) (GetHouseholdBenchmarksResponseObject, error)
 	// GetHouseholdOverview 순자산·저축률·12개월 추이·공공 통계 비교
 	// (GET /api/v1/household/overview)
 	GetHouseholdOverview(ctx context.Context, request GetHouseholdOverviewRequestObject) (GetHouseholdOverviewResponseObject, error)
@@ -35180,6 +36986,9 @@ type StrictServerInterface interface {
 	// PatchHouseholdSettings 가구 설정 변경
 	// (PATCH /api/v1/household/settings)
 	PatchHouseholdSettings(ctx context.Context, request PatchHouseholdSettingsRequestObject) (PatchHouseholdSettingsResponseObject, error)
+	// GetWeeklySummary 주간 요약
+	// (GET /api/v1/household/weeks/{date})
+	GetWeeklySummary(ctx context.Context, request GetWeeklySummaryRequestObject) (GetWeeklySummaryResponseObject, error)
 	// DisconnectGoogleCalendar Google 캘린더 연동 해제
 	// (DELETE /api/v1/integrations/google-calendar)
 	DisconnectGoogleCalendar(ctx context.Context, request DisconnectGoogleCalendarRequestObject) (DisconnectGoogleCalendarResponseObject, error)
@@ -35234,6 +37043,9 @@ type StrictServerInterface interface {
 	// CreateCaptures 알림·교통카드 이력 올리기
 	// (POST /api/v1/ledger/captures)
 	CreateCaptures(ctx context.Context, request CreateCapturesRequestObject) (CreateCapturesResponseObject, error)
+	// GetCapture 수집된 결제와 연결 후보
+	// (GET /api/v1/ledger/captures/{id})
+	GetCapture(ctx context.Context, request GetCaptureRequestObject) (GetCaptureResponseObject, error)
 	// ResolveCapture 거래로 받기·연결·무시
 	// (POST /api/v1/ledger/captures/{id}/resolve)
 	ResolveCapture(ctx context.Context, request ResolveCaptureRequestObject) (ResolveCaptureResponseObject, error)
@@ -35285,6 +37097,12 @@ type StrictServerInterface interface {
 	// PatchRecurringRule 정기 지출 수정·종료
 	// (PATCH /api/v1/ledger/recurring/{id})
 	PatchRecurringRule(ctx context.Context, request PatchRecurringRuleRequestObject) (PatchRecurringRuleResponseObject, error)
+	// ResolveRecurringOccurrence 정기 지출의 한 회차를 확인하거나 건너뛰기
+	// (POST /api/v1/ledger/recurring/{id}/occurrences)
+	ResolveRecurringOccurrence(ctx context.Context, request ResolveRecurringOccurrenceRequestObject) (ResolveRecurringOccurrenceResponseObject, error)
+	// DismissRecurringSuggestion 정기 지출 후보에서 가게 빼기
+	// (POST /api/v1/ledger/recurring:dismiss)
+	DismissRecurringSuggestion(ctx context.Context, request DismissRecurringSuggestionRequestObject) (DismissRecurringSuggestionResponseObject, error)
 	// ListRecurringSuggestions 거래에서 찾은 정기 지출 후보
 	// (GET /api/v1/ledger/recurring:suggestions)
 	ListRecurringSuggestions(ctx context.Context, request ListRecurringSuggestionsRequestObject) (ListRecurringSuggestionsResponseObject, error)
@@ -35336,9 +37154,18 @@ type StrictServerInterface interface {
 	// BatchTransactions 여러 거래를 한 번에 처리
 	// (POST /api/v1/ledger/transactions:batch)
 	BatchTransactions(ctx context.Context, request BatchTransactionsRequestObject) (BatchTransactionsResponseObject, error)
+	// ListTransitStations 이름을 붙인 역
+	// (GET /api/v1/ledger/transit-stations)
+	ListTransitStations(ctx context.Context, request ListTransitStationsRequestObject) (ListTransitStationsResponseObject, error)
+	// PutTransitStation 역 이름 붙이기
+	// (PUT /api/v1/ledger/transit-stations/{code})
+	PutTransitStation(ctx context.Context, request PutTransitStationRequestObject) (PutTransitStationResponseObject, error)
 	// UploadLocations 위치 신호 올리기
 	// (POST /api/v1/locations:batch)
 	UploadLocations(ctx context.Context, request UploadLocationsRequestObject) (UploadLocationsResponseObject, error)
+	// ListMailMessages 내가 전달한 메일
+	// (GET /api/v1/mail/messages)
+	ListMailMessages(ctx context.Context, request ListMailMessagesRequestObject) (ListMailMessagesResponseObject, error)
 	// GetMe 내 프로필·연동·파트너 조회
 	// (GET /api/v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -35432,6 +37259,9 @@ type StrictServerInterface interface {
 	// GetReceiptScan 인식 상태
 	// (GET /api/v1/receipt-scans/{id})
 	GetReceiptScan(ctx context.Context, request GetReceiptScanRequestObject) (GetReceiptScanResponseObject, error)
+	// ConfirmBooking 예약 초안을 일정 카드에 반영
+	// (POST /api/v1/receipt-scans/{id}/booking:confirm)
+	ConfirmBooking(ctx context.Context, request ConfirmBookingRequestObject) (ConfirmBookingResponseObject, error)
 	// RetryReceiptScan 다시 인식
 	// (POST /api/v1/receipt-scans/{id}/retry)
 	RetryReceiptScan(ctx context.Context, request RetryReceiptScanRequestObject) (RetryReceiptScanResponseObject, error)
@@ -36499,6 +38329,33 @@ func (sh *strictHandler) GetExport(w http.ResponseWriter, r *http.Request, id Id
 	}
 }
 
+// GetHouseholdBenchmarks operation middleware
+func (sh *strictHandler) GetHouseholdBenchmarks(w http.ResponseWriter, r *http.Request, source BenchmarkSource, params GetHouseholdBenchmarksParams) {
+	var request GetHouseholdBenchmarksRequestObject
+
+	request.Source = source
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetHouseholdBenchmarks(ctx, request.(GetHouseholdBenchmarksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHouseholdBenchmarks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHouseholdBenchmarksResponseObject); ok {
+		if err := validResponse.VisitGetHouseholdBenchmarksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetHouseholdOverview operation middleware
 func (sh *strictHandler) GetHouseholdOverview(w http.ResponseWriter, r *http.Request, params GetHouseholdOverviewParams) {
 	var request GetHouseholdOverviewRequestObject
@@ -36601,6 +38458,32 @@ func (sh *strictHandler) PatchHouseholdSettings(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PatchHouseholdSettingsResponseObject); ok {
 		if err := validResponse.VisitPatchHouseholdSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWeeklySummary operation middleware
+func (sh *strictHandler) GetWeeklySummary(w http.ResponseWriter, r *http.Request, date openapi_types.Date) {
+	var request GetWeeklySummaryRequestObject
+
+	request.Date = date
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWeeklySummary(ctx, request.(GetWeeklySummaryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWeeklySummary")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWeeklySummaryResponseObject); ok {
+		if err := validResponse.VisitGetWeeklySummaryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -37119,6 +39002,32 @@ func (sh *strictHandler) CreateCaptures(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateCapturesResponseObject); ok {
 		if err := validResponse.VisitCreateCapturesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCapture operation middleware
+func (sh *strictHandler) GetCapture(w http.ResponseWriter, r *http.Request, id Id) {
+	var request GetCaptureRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCapture(ctx, request.(GetCaptureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCapture")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCaptureResponseObject); ok {
+		if err := validResponse.VisitGetCaptureResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -37651,6 +39560,73 @@ func (sh *strictHandler) PatchRecurringRule(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ResolveRecurringOccurrence operation middleware
+func (sh *strictHandler) ResolveRecurringOccurrence(w http.ResponseWriter, r *http.Request, id Id, params ResolveRecurringOccurrenceParams) {
+	var request ResolveRecurringOccurrenceRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body ResolveRecurringOccurrenceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResolveRecurringOccurrence(ctx, request.(ResolveRecurringOccurrenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResolveRecurringOccurrence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResolveRecurringOccurrenceResponseObject); ok {
+		if err := validResponse.VisitResolveRecurringOccurrenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DismissRecurringSuggestion operation middleware
+func (sh *strictHandler) DismissRecurringSuggestion(w http.ResponseWriter, r *http.Request, params DismissRecurringSuggestionParams) {
+	var request DismissRecurringSuggestionRequestObject
+
+	request.Params = params
+
+	var body DismissRecurringSuggestionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DismissRecurringSuggestion(ctx, request.(DismissRecurringSuggestionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DismissRecurringSuggestion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DismissRecurringSuggestionResponseObject); ok {
+		if err := validResponse.VisitDismissRecurringSuggestionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRecurringSuggestions operation middleware
 func (sh *strictHandler) ListRecurringSuggestions(w http.ResponseWriter, r *http.Request) {
 	var request ListRecurringSuggestionsRequestObject
@@ -38145,6 +40121,66 @@ func (sh *strictHandler) BatchTransactions(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ListTransitStations operation middleware
+func (sh *strictHandler) ListTransitStations(w http.ResponseWriter, r *http.Request, params ListTransitStationsParams) {
+	var request ListTransitStationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTransitStations(ctx, request.(ListTransitStationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTransitStations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTransitStationsResponseObject); ok {
+		if err := validResponse.VisitListTransitStationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutTransitStation operation middleware
+func (sh *strictHandler) PutTransitStation(w http.ResponseWriter, r *http.Request, code string, params PutTransitStationParams) {
+	var request PutTransitStationRequestObject
+
+	request.Code = code
+	request.Params = params
+
+	var body PutTransitStationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutTransitStation(ctx, request.(PutTransitStationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutTransitStation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutTransitStationResponseObject); ok {
+		if err := validResponse.VisitPutTransitStationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UploadLocations operation middleware
 func (sh *strictHandler) UploadLocations(w http.ResponseWriter, r *http.Request, params UploadLocationsParams) {
 	var request UploadLocationsRequestObject
@@ -38171,6 +40207,32 @@ func (sh *strictHandler) UploadLocations(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UploadLocationsResponseObject); ok {
 		if err := validResponse.VisitUploadLocationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMailMessages operation middleware
+func (sh *strictHandler) ListMailMessages(w http.ResponseWriter, r *http.Request, params ListMailMessagesParams) {
+	var request ListMailMessagesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMailMessages(ctx, request.(ListMailMessagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMailMessages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMailMessagesResponseObject); ok {
+		if err := validResponse.VisitListMailMessagesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -39041,6 +41103,40 @@ func (sh *strictHandler) GetReceiptScan(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetReceiptScanResponseObject); ok {
 		if err := validResponse.VisitGetReceiptScanResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmBooking operation middleware
+func (sh *strictHandler) ConfirmBooking(w http.ResponseWriter, r *http.Request, id Id, params ConfirmBookingParams) {
+	var request ConfirmBookingRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body ConfirmBookingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ConfirmBooking(ctx, request.(ConfirmBookingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmBooking")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmBookingResponseObject); ok {
+		if err := validResponse.VisitConfirmBookingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

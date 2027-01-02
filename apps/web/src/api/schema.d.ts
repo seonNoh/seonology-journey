@@ -839,6 +839,43 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/household/weeks/{date}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 주간 요약 */
+    get: operations['getWeeklySummary']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/household/benchmarks/{source}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 2인 가구 평균
+     * @description 통계마다 따로 답한다. 그 통계의 키가 없으면 503이고, 아직 받은 값이 없으면 빈 목록이다
+     */
+    get: operations['getHouseholdBenchmarks']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/ledger/accounts': {
     parameters: {
       query?: never
@@ -1120,6 +1157,23 @@ export interface paths {
     patch: operations['patchRecurringRule']
     trace?: never
   }
+  '/api/v1/ledger/recurring/{id}/occurrences': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 정기 지출의 한 회차를 확인하거나 건너뛰기 */
+    post: operations['resolveRecurringOccurrence']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/ledger/recurring:suggestions': {
     parameters: {
       query?: never
@@ -1137,6 +1191,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/ledger/recurring:dismiss': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 정기 지출 후보에서 가게 빼기 */
+    post: operations['dismissRecurringSuggestion']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/ledger/statements': {
     parameters: {
       query?: never
@@ -1144,7 +1215,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** 카드 대금 */
+    /**
+     * 카드 대금
+     * @description 출금이 끝난 카드 대금도 함께 보낸다
+     */
     get: operations['listCardStatements']
     put?: never
     post?: never
@@ -1282,11 +1356,31 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** 수집된 결제 */
+    /**
+     * 수집된 결제
+     * @description state를 보내지 않으면 처리한 결제까지 모두 보낸다. candidates는 비어 있고 상세에서만 채운다
+     */
     get: operations['listCaptures']
     put?: never
     /** 알림·교통카드 이력 올리기 */
     post: operations['createCaptures']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/captures/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 수집된 결제와 연결 후보 */
+    get: operations['getCapture']
+    put?: never
+    post?: never
     delete?: never
     options?: never
     head?: never
@@ -1320,6 +1414,40 @@ export interface paths {
     /** 결제 알림 해석 규칙 */
     get: operations['listCaptureRules']
     put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/transit-stations': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 이름을 붙인 역 */
+    get: operations['listTransitStations']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/ledger/transit-stations/{code}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** 역 이름 붙이기 */
+    put: operations['putTransitStation']
     post?: never
     delete?: never
     options?: never
@@ -1370,7 +1498,10 @@ export interface paths {
     }
     get?: never
     put?: never
-    /** CSV 가져오기 확정 */
+    /**
+     * CSV 가져오기 확정
+     * @description 수집 기록만 저장하고 거래는 작업이 이어서 만든다. succeeded는 저장한 수집 기록의 번호이다. 다른 내용으로 이미 확정했거나 원본의 보관 기간이 지났으면 409이다
+     */
     post: operations['commitImport']
     delete?: never
     options?: never
@@ -1441,6 +1572,46 @@ export interface paths {
     put?: never
     /** 다시 인식 */
     post: operations['retryReceiptScan']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/receipt-scans/{id}/booking:confirm': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 예약 초안을 일정 카드에 반영
+     * @description 카드를 바꾸고 초안을 끝내는 일을 한 번에 처리한다. 초안이나 카드의 버전이 다르면 409이다
+     */
+    post: operations['confirmBooking']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/mail/messages': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 내가 전달한 메일
+     * @description 본인이 전달한 메일만 보낸다. 본문과 수신 주소는 보내지 않는다
+     */
+    get: operations['listMailMessages']
+    put?: never
+    post?: never
     delete?: never
     options?: never
     head?: never
@@ -3594,6 +3765,7 @@ export interface components {
     }
     Notification: {
       id: components['schemas']['ID']
+      /** @description budget_threshold, budget_forecast, recurring_due, card_statement_due, warranty_expiring, trip_daily_spend, review_captures, auto_confirmed, weekly_summary, monthly_report, weekend, visit_review */
       kind: string
       params: {
         [key: string]: string
@@ -3922,6 +4094,7 @@ export interface components {
       note?: string | null
       /** Format: date */
       warranty_until?: string | null
+      installment?: components['schemas']['Installment'] | null
       entries: components['schemas']['LedgerEntry'][]
       splits: components['schemas']['LedgerSplit'][]
       shares: components['schemas']['LedgerShare'][]
@@ -3936,6 +4109,15 @@ export interface components {
       updated_at: string
       /** Format: date-time */
       deleted_at?: string | null
+    }
+    /** @description 할부. count는 2~60회, fee_minor는 모든 회차의 수수료 합계(카드 통화), first_due는 첫 출금일이다 */
+    Installment: {
+      /** Format: int32 */
+      count: number
+      /** Format: int64 */
+      fee_minor?: number
+      /** Format: date */
+      first_due: string
     }
     TransactionPage: {
       items: components['schemas']['Transaction'][]
@@ -3978,6 +4160,7 @@ export interface components {
       note?: string | null
       /** Format: date */
       warranty_until?: string | null
+      installment?: components['schemas']['Installment'] | null
       account_id?: components['schemas']['ID']
       category_id?: components['schemas']['ID']
       entries?: components['schemas']['LedgerEntryInput'][]
@@ -4011,6 +4194,7 @@ export interface components {
       note?: string | null
       /** Format: date */
       warranty_until?: string | null
+      installment?: components['schemas']['Installment'] | null
       account_id?: components['schemas']['ID']
       category_id?: components['schemas']['ID']
       entries?: components['schemas']['LedgerEntryInput'][]
@@ -4263,6 +4447,25 @@ export interface components {
       items: components['schemas']['RecurringSuggestion'][]
       nextCursor: string | null
     }
+    RecurringDismissRequest: {
+      merchant_id: components['schemas']['ID']
+    }
+    /** @description version은 정기 지출의 버전이다. amount와 paid_on은 confirm에서만 쓰고, 보내지 않으면 예정 금액과 예정일을 쓴다 */
+    RecurringOccurrenceRequest: {
+      version: components['schemas']['Version']
+      /** @enum {string} */
+      action: 'confirm' | 'skip'
+      /** Format: date */
+      due_on: string
+      amount?: components['schemas']['Money']
+      /** Format: date */
+      paid_on?: string
+    }
+    /** @description transaction은 그 회차의 거래이고 건너뛰었으면 null이다 */
+    RecurringOccurrence: {
+      rule: components['schemas']['RecurringRule']
+      transaction: components['schemas']['Transaction'] | null
+    }
     CardStatement: {
       id: components['schemas']['ID']
       account_id: components['schemas']['ID']
@@ -4404,7 +4607,10 @@ export interface components {
     /** @enum {string} */
     CaptureSource: 'notification' | 'email' | 'csv' | 'nfc'
     /** @enum {string} */
+    CaptureKind: 'payment' | 'refund' | 'charge' | 'transfer' | 'cancel' | 'correction'
+    /** @enum {string} */
     CaptureState: 'new' | 'waiting' | 'matched' | 'accepted' | 'dismissed'
+    /** @description 본인에게만 보낸다. 원문과 카드 번호는 어느 응답에도 없다. 연결 후보는 상세에서만 채운다 */
     Capture: {
       id: components['schemas']['ID']
       source: components['schemas']['CaptureSource']
@@ -4412,6 +4618,15 @@ export interface components {
       account_id?: components['schemas']['ID'] | null
       /** Format: date-time */
       occurred_at?: string | null
+      kind: components['schemas']['CaptureKind']
+      /**
+       * Format: date
+       * @description 시각을 모르는 결제의 현지 날짜
+       */
+      occurred_on?: string | null
+      card_last4?: string | null
+      from_station?: components['schemas']['TransitStation'] | null
+      to_station?: components['schemas']['TransitStation'] | null
       amount?: components['schemas']['Money'] | null
       merchant_text?: string | null
       state: components['schemas']['CaptureState']
@@ -4434,20 +4649,62 @@ export interface components {
       booked_on: string
       total: components['schemas']['Money']
     }
-    /** @description masked_text는 카드번호와 이름을 가린 알림 한 줄. 규칙으로 읽지 못했을 때만 보낸다 */
+    /** @description masked_text는 카드번호와 이름을 가린 알림 한 줄. 규칙으로 읽지 못했을 때만 보낸다. masked_text나 transit이 있는데 서버에 암호화 키가 없으면 전체가 503이다 */
     CaptureInput: {
       id: components['schemas']['ID']
       source: components['schemas']['CaptureSource']
+      /** @description 기기가 만든 SHA-256의 소문자 16진수. 서버는 소유자와 수집 경로를 더해 다시 계산한다 */
       dedup_key: string
       account_id?: components['schemas']['ID'] | null
       /** Format: date-time */
       occurred_at?: string
+      /** Format: date */
+      occurred_on?: string
+      occurred_tz?: string
+      card_last4?: string
+      transit?: components['schemas']['TransitUse']
       amount?: components['schemas']['Money']
       merchant_text?: string | null
-      /** @enum {string} */
-      kind?: 'payment' | 'refund' | 'charge' | 'transfer'
+      kind?: components['schemas']['CaptureKind']
       masked_text?: string | null
       parsed?: components['schemas']['JsonObject']
+    }
+    TransitStationCode: {
+      /** Format: int32 */
+      region: number
+      /** Format: int32 */
+      line: number
+      /** Format: int32 */
+      station: number
+    }
+    /** @description 교통카드에 남은 기록 한 줄. card_id(IDm)는 중복을 확인하는 값을 계산한 뒤 버리고 저장하지 않는다 */
+    TransitUse: {
+      card_id: string
+      /** Format: int32 */
+      serial: number
+      /** Format: int64 */
+      balance_minor: number
+      /** Format: int32 */
+      process: number
+      from?: components['schemas']['TransitStationCode'] | null
+      to?: components['schemas']['TransitStationCode'] | null
+    }
+    /** @description 이름을 붙이지 않은 역은 name이 null이다 */
+    TransitStation: {
+      /** Format: int32 */
+      region: number
+      /** Format: int32 */
+      line: number
+      /** Format: int32 */
+      station: number
+      name?: string | null
+    }
+    TransitStationPage: {
+      items: components['schemas']['TransitStation'][]
+      nextCursor: string | null
+    }
+    TransitStationRequest: {
+      name: string
     }
     CaptureBatchRequest: {
       captures: components['schemas']['CaptureInput'][]
@@ -4493,7 +4750,7 @@ export interface components {
       /** Format: int32 */
       line: number
       /** @enum {string} */
-      status: 'new' | 'matched' | 'duplicate' | 'error'
+      status: 'new' | 'matched' | 'duplicate' | 'skipped' | 'error'
       /** Format: date */
       occurred_on?: string | null
       merchant_text?: string | null
@@ -4501,6 +4758,7 @@ export interface components {
       transaction_id?: components['schemas']['ID'] | null
       message?: string | null
     }
+    /** @description 파일의 형식을 찾지 못하면 profile_id가 null이고 rows가 비어 있다. 열을 지정해 profile과 함께 다시 보낸다 */
     ImportPreview: {
       import_id: components['schemas']['ID']
       profile_id?: components['schemas']['ID'] | null
@@ -4515,13 +4773,21 @@ export interface components {
       duplicate_count: number
       /** Format: int32 */
       error_count: number
+      /** Format: int32 */
+      skipped_count: number
+      /** @description 파일의 앞 10줄을 칸으로 나눈 값 */
+      sample: string[][]
     }
+    /** @description 파일은 5MiB와 5,000줄까지이다 */
     ImportPreviewRequest: {
       /** Format: binary */
       file: string
       account_id: components['schemas']['ID']
       profile_id?: components['schemas']['ID']
+      /** @description 열을 지정한 형식(JSON 글자). ImportProfile.spec과 같은 구조이고 profile_id와 함께 보내지 않는다 */
+      profile?: string
     }
+    /** @description save_profile은 name과 spec을 가진 객체이며 지정한 형식을 저장한다 */
     ImportCommitRequest: {
       import_id: components['schemas']['ID']
       exclude_lines?: number[]
@@ -4602,11 +4868,83 @@ export interface components {
       doc_type?: string | null
       device_draft?: components['schemas']['JsonObject']
       failure_code?: string | null
-      booking?: components['schemas']['VoucherDraft'] | null
+      booking?: components['schemas']['BookingDraft'] | null
       receipt_ids: components['schemas']['ID'][]
       version: components['schemas']['Version']
       /** Format: date-time */
       created_at: string
+    }
+    /** @description 예약 초안. update와 cancel은 target_card_id의 카드를 바꾸거나 지우고 previous에 그 카드의 지금 값이 있다. 첨부가 없는 메일은 media_id가 null이다 */
+    BookingDraft: {
+      /** @enum {string} */
+      category: 'transit' | 'lodging' | 'dining' | 'schedule'
+      title: string
+      booking_ref?: string | null
+      /** Format: date-time */
+      start_at?: string | null
+      /** Format: date-time */
+      end_at?: string | null
+      place_name?: string | null
+      place_name_local?: string | null
+      /** Format: double */
+      cost_amount?: number | null
+      cost_currency?: string | null
+      details?: components['schemas']['CardDetails']
+      media_id?: components['schemas']['ID'] | null
+      /** @enum {string} */
+      action: 'create' | 'update' | 'cancel'
+      /** @enum {string} */
+      state: 'open' | 'accepted' | 'dismissed'
+      target_card_id?: components['schemas']['ID'] | null
+      target_card_version?: components['schemas']['Version'] | null
+      previous?: components['schemas']['BookingValues'] | null
+      suggested_trip_id?: components['schemas']['ID'] | null
+    }
+    BookingValues: {
+      title: string
+      booking_ref?: string | null
+      /** Format: date-time */
+      start_at?: string | null
+      /** Format: date-time */
+      end_at?: string | null
+      place_name?: string | null
+      place_name_local?: string | null
+      /** Format: double */
+      cost_amount?: number | null
+      cost_currency?: string | null
+    }
+    /** @description version은 스캔의 버전이다. create에는 trip_id, update와 cancel에는 card_id와 card_version이 필요하다. 고친 카드의 값은 create나 update에 넣고, 없으면 초안의 값을 쓴다. dismiss는 카드를 바꾸지 않고 초안만 끝낸다 */
+    BookingConfirmRequest: {
+      version: components['schemas']['Version']
+      /** @enum {string} */
+      action: 'create' | 'update' | 'cancel' | 'dismiss'
+      trip_id?: components['schemas']['ID']
+      card_id?: components['schemas']['ID']
+      card_version?: components['schemas']['Version']
+      create?: components['schemas']['PlanCardCreateRequest']
+      update?: components['schemas']['PlanCardPatchRequest']
+    }
+    /** @description card는 만들거나 고친 카드이고 cancel과 dismiss이면 null이다 */
+    BookingConfirmResult: {
+      scan: components['schemas']['ReceiptScan']
+      card: components['schemas']['PlanCard'] | null
+    }
+    /** @description subject는 원문의 보관 기간이 지나면 null이다 */
+    MailMessage: {
+      id: components['schemas']['ID']
+      /** Format: date-time */
+      received_at: string
+      subject?: string | null
+      kind?: ('payment' | 'booking' | 'receipt' | 'other') | null
+      /** @enum {string} */
+      state: 'queued' | 'done' | 'failed'
+      failure_code?: string | null
+      scan_ids: components['schemas']['ID'][]
+      capture_ids: components['schemas']['ID'][]
+    }
+    MailMessagePage: {
+      items: components['schemas']['MailMessage'][]
+      nextCursor: string | null
     }
     /** @enum {string} */
     ReceiptReviewState:
@@ -4899,12 +5237,49 @@ export interface components {
       currency: components['schemas']['CurrencyCode']
     }
     Benchmark: {
-      /** @enum {string} */
-      source: 'estat' | 'kosis'
+      source: components['schemas']['BenchmarkSource']
       period: string
+      /** @description two_person은 2인 가구, two_or_more_<연령대>는 가구주가 그 연령대인 2인 이상 가구(예 two_or_more_30) */
       household: string
       items: components['schemas']['BenchmarkItem'][]
       credit: string
+    }
+    /** @enum {string} */
+    BenchmarkSource: 'estat' | 'kosis'
+    BenchmarkSet: {
+      source: components['schemas']['BenchmarkSource']
+      benchmarks: components['schemas']['Benchmark'][]
+    }
+    /** @description 월말 잔액의 구성. 현금성 잔액 + 예정 수입 − 남은 정기 지출 − 월말 전 카드 출금 − 예상 변동 지출 */
+    MonthEndCash: {
+      /** Format: int64 */
+      cash_minor_jpy: number
+      /** Format: int64 */
+      income_minor_jpy: number
+      /** Format: int64 */
+      recurring_minor_jpy: number
+      /** Format: int64 */
+      card_minor_jpy: number
+      /** Format: int64 */
+      variable_minor_jpy: number
+    }
+    /** @description categories는 많이 쓴 순서이고 previous_minor_jpy는 지난주 같은 분류의 지출이다. upcoming은 다음 주의 출금 예정이다 */
+    WeeklySummary: {
+      /** Format: date */
+      from: string
+      /** Format: date */
+      to: string
+      /** Format: int64 */
+      expense_minor_jpy: number
+      /** Format: int64 */
+      previous_minor_jpy: number
+      categories: components['schemas']['CategoryAmount'][]
+      days: components['schemas']['DayAmount'][]
+      upcoming: components['schemas']['UpcomingPayment'][]
+      /** Format: int32 */
+      review_count: number
+      /** Format: int32 */
+      hidden_count: number
     }
     HouseholdOverview: {
       month: string
@@ -4924,11 +5299,23 @@ export interface components {
       fixed_ratio?: number | null
       /** Format: double */
       engel_ratio?: number | null
+      /**
+       * Format: double
+       * @description 외식을 뺀 엥겔 계수
+       */
+      engel_home_ratio?: number | null
       card_due: components['schemas']['UpcomingPayment'][]
       /** Format: int64 */
       month_end_cash_minor_jpy: number
+      /**
+       * Format: int64
+       * @description 여행이 가계에 준 영향. 비교할 지난달 자료나 그 달의 여행이 없으면 null
+       */
+      travel_effect_minor_jpy?: number | null
+      month_end: components['schemas']['MonthEndCash']
       trend: components['schemas']['MonthPoint'][]
       goals: components['schemas']['SavingsGoal'][]
+      /** @description 항상 비어 있다. /household/benchmarks/{source}로 읽는다 */
       benchmarks: components['schemas']['Benchmark'][]
       /** Format: int32 */
       hidden_accounts: number
@@ -6263,6 +6650,15 @@ export interface components {
     }
     /** @description 요청 한도 초과 */
     RateLimited: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['Error']
+      }
+    }
+    /** @description 올릴 수 있는 크기나 줄 수를 넘음 */
+    PayloadTooLarge: {
       headers: {
         [name: string]: unknown
       }
@@ -8169,6 +8565,63 @@ export interface operations {
       500: components['responses']['Internal']
     }
   }
+  getWeeklySummary: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 그 주에 들어 있는 날짜. 한 주는 월요일부터 일요일까지이다 */
+        date: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WeeklySummary']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  getHouseholdBenchmarks: {
+    parameters: {
+      query: {
+        /** @description YYYY-MM */
+        month: string
+      }
+      header?: never
+      path: {
+        source: components['schemas']['BenchmarkSource']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BenchmarkSet']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+      503: components['responses']['ProviderUnavailable']
+    }
+  }
   listAccounts: {
     parameters: {
       query?: {
@@ -8597,6 +9050,8 @@ export interface operations {
         q?: string
         min_minor_jpy?: number
         deleted?: boolean
+        /** @description 참이면 보증 기간이 남은 거래만 만료일이 가까운 순서로 보낸다 */
+        has_warranty?: boolean
         /** @description 직전 목록 응답의 nextCursor 값 */
         cursor?: components['parameters']['Cursor']
         /** @description 한 페이지에 요청할 항목 수 */
@@ -8866,6 +9321,8 @@ export interface operations {
   listRecurringRules: {
     parameters: {
       query?: {
+        /** @description 참이면 끝난 항목도 보낸다 */
+        include_closed?: boolean
         /** @description 직전 목록 응답의 nextCursor 값 */
         cursor?: components['parameters']['Cursor']
         /** @description 한 페이지에 요청할 항목 수 */
@@ -8958,6 +9415,41 @@ export interface operations {
       500: components['responses']['Internal']
     }
   }
+  resolveRecurringOccurrence: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecurringOccurrenceRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RecurringOccurrence']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
   listRecurringSuggestions: {
     parameters: {
       query?: never
@@ -8978,6 +9470,36 @@ export interface operations {
       }
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  dismissRecurringSuggestion: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecurringDismissRequest']
+      }
+    }
+    responses: {
+      /** @description 처리 완료 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
       500: components['responses']['Internal']
     }
   }
@@ -9138,6 +9660,8 @@ export interface operations {
   listSavingsGoals: {
     parameters: {
       query?: {
+        /** @description 참이면 끝난 항목도 보낸다 */
+        include_closed?: boolean
         /** @description 직전 목록 응답의 nextCursor 값 */
         cursor?: components['parameters']['Cursor']
         /** @description 한 페이지에 요청할 항목 수 */
@@ -9351,6 +9875,34 @@ export interface operations {
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['Internal']
+      503: components['responses']['ProviderUnavailable']
+    }
+  }
+  getCapture: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Capture']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['Internal']
     }
   }
   resolveCapture: {
@@ -9417,6 +9969,69 @@ export interface operations {
       500: components['responses']['Internal']
     }
   }
+  listTransitStations: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TransitStationPage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
+  putTransitStation: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        /** @description 지역-노선-역 번호. 예 0-37-3 */
+        code: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TransitStationRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TransitStation']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
+    }
+  }
   listImportProfiles: {
     parameters: {
       query?: {
@@ -9474,7 +10089,9 @@ export interface operations {
       400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
+      413: components['responses']['PayloadTooLarge']
       500: components['responses']['Internal']
+      503: components['responses']['ProviderUnavailable']
     }
   }
   commitImport: {
@@ -9506,7 +10123,9 @@ export interface operations {
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
       500: components['responses']['Internal']
+      503: components['responses']['ProviderUnavailable']
     }
   }
   createReceiptScan: {
@@ -9652,6 +10271,70 @@ export interface operations {
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
+      500: components['responses']['Internal']
+    }
+  }
+  confirmBooking: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description 같은 요청을 다시 보낼 때 쓰는 UUIDv7. 14일 동안 첫 응답을 돌려준다 */
+        'Idempotency-Key'?: components['parameters']['IdempotencyKey']
+      }
+      path: {
+        id: components['parameters']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BookingConfirmRequest']
+      }
+    }
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BookingConfirmResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['VersionConflict']
+      500: components['responses']['Internal']
+    }
+  }
+  listMailMessages: {
+    parameters: {
+      query?: {
+        /** @description 직전 목록 응답의 nextCursor 값 */
+        cursor?: components['parameters']['Cursor']
+        /** @description 한 페이지에 요청할 항목 수 */
+        limit?: components['parameters']['Limit']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MailMessagePage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
       500: components['responses']['Internal']
     }
   }

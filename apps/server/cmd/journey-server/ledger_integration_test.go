@@ -856,7 +856,7 @@ func checkBookingScan(t *testing.T, f *bookFixture) {
 	if scan.State != "done" || value(scan.DocType) != "booking" || scan.Booking.IsNull() || value(scan.Booking).Title != "시험 호텔" {
 		t.Fatalf("예약표 스캔 %s, 실패 코드 %q", scan.State, value(scan.FailureCode))
 	}
-	if n := f.count(t, "media_items WHERE id=$1 AND trip_id=$2 AND media_type='voucher'", value(scan.Booking).MediaId.String(), trip.Trip.ID); n != 1 {
+	if n := f.count(t, "media_items WHERE id=$1 AND trip_id=$2 AND media_type='voucher'", value(value(scan.Booking).MediaId).String(), trip.Trip.ID); n != 1 {
 		t.Errorf("예약표 원본 %d건", n)
 	}
 	f.model.taken(t)
@@ -922,7 +922,7 @@ func TestLedgerCutover(t *testing.T) {
 			before[name] = &fstest.MapFile{Data: data}
 		}
 	}
-	if len(before) != 13 || len(files) != 17 {
+	if len(before) != 13 || len(files) != 18 {
 		t.Fatalf("마이그레이션 %d개, 전환 전 %d개", len(files), len(before))
 	}
 	store, err := postgres.Open(ctx, dsn, before)

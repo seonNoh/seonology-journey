@@ -4,12 +4,15 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/mail"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/places"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/mailimport"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/secret"
 	mediafile "git.seonology.com/seonology/seonology-journey/apps/server/internal/domain/media"
 )
 
@@ -42,6 +45,13 @@ type config struct {
 	ShareBaseURL string
 	// APIBaseURL은 이 서버의 공개 주소이며 /로 끝나지 않는다. 로그인 없이 받는 zip의 주소를 만든다.
 	APIBaseURL string
+	// LedgerSecret은 결제 알림, 명세서, 메일의 원문을 암호화한다. 키가 없으면 그 기능만 503으로 답한다.
+	LedgerSecret *secret.Box
+	// Mail은 값이 모두 있을 때만 켜진다.
+	Mail mailimport.Config
+	// EStatAppID와 KosisAPIKey는 가계 통계를 받는 키이다. 비어 있으면 그 나라의 비교를 뺀다.
+	EStatAppID  string
+	KosisAPIKey string
 }
 
 func loadConfig() (config, error) {
@@ -65,6 +75,8 @@ func loadConfig() (config, error) {
 		BoundariesURL: env("JOURNEY_BOUNDARIES_URL", "https://journey.seonology.com/areas/"),
 		ShareBaseURL:  env("JOURNEY_SHARE_BASE_URL", "https://journey.seonology.com/s/"),
 		APIBaseURL:    strings.TrimRight(env("JOURNEY_API_BASE_URL", "https://journey-api.seonology.com"), "/"),
+		EStatAppID:    os.Getenv("JOURNEY_ESTAT_APP_ID"),
+		KosisAPIKey:   os.Getenv("JOURNEY_KOSIS_API_KEY"),
 	}
 	for pattern := range setOf(env("JOURNEY_WS_ORIGIN_PATTERNS", "journey.seonology.com")) {
 		cfg.WSOriginPatterns = append(cfg.WSOriginPatterns, pattern)
@@ -119,6 +131,62 @@ func loadConfig() (config, error) {
 		if err != nil || len(cfg.CalendarStateKey) < 32 {
 			return config{}, errors.New("JOURNEY_CALENDAR_STATE_KEY")
 		}
+	}
+	if cfg.LedgerSecret, err = ledgerSecret(); err != nil {
+		return config{}, err
+	}
+	if cfg.Mail, err = mailConfig(); err != nil {
+		return config{}, err
+	}
+	return cfg, nil
+}
+
+// ledgerSecret의 오류에는 변수 이름만 넣는다.
+func ledgerSecret() (*secret.Box, error) {
+	const name, previousName = "JOURNEY_LEDGER_ENC_KEY", "JOURNEY_LEDGER_ENC_KEY_PREVIOUS"
+	keys := map[string][]byte{}
+	for _, name := range []string{name, previousName} {
+		raw := os.Getenv(name)
+		if raw == "" {
+			continue
+		}
+		key, err := secret.ParseKey(raw)
+		if err != nil {
+			return nil, errors.New(name)
+		}
+		keys[name] = key
+	}
+	box, err := secret.New(keys[name], keys[previousName])
+	if err != nil {
+		return nil, errors.New(name)
+	}
+	return box, nil
+}
+
+// mailConfig는 적은 값의 형식만 확인한다. 일부만 적었으면 메일을 읽지 않고 시작한다.
+func mailConfig() (mailimport.Config, error) {
+	cfg := mailimport.Config{
+		SessionURL: os.Getenv("JOURNEY_MAIL_JMAP_URL"), Username: os.Getenv("JOURNEY_MAIL_USERNAME"),
+		Password: os.Getenv("JOURNEY_MAIL_PASSWORD"), AuthservID: strings.ToLower(strings.TrimSpace(os.Getenv("JOURNEY_MAIL_AUTHSERV_ID"))),
+		Senders: map[string]string{},
+	}
+	if cfg.SessionURL != "" {
+		if value, err := url.Parse(cfg.SessionURL); err != nil || value.Host == "" || (value.Scheme != "http" && value.Scheme != "https") || value.User != nil ||
+			value.Fragment != "" {
+			return mailimport.Config{}, errors.New("JOURNEY_MAIL_JMAP_URL")
+		}
+	}
+	if strings.ContainsAny(cfg.AuthservID, " ;\t") {
+		return mailimport.Config{}, errors.New("JOURNEY_MAIL_AUTHSERV_ID")
+	}
+	for pair := range setOf(os.Getenv("JOURNEY_MAIL_ALLOWED_SENDERS")) {
+		address, user, found := strings.Cut(pair, "=")
+		address, user = strings.ToLower(strings.TrimSpace(address)), strings.TrimSpace(user)
+		parsed, err := mail.ParseAddress(address)
+		if !found || user == "" || err != nil || parsed.Address != address || cfg.Senders[address] != "" {
+			return mailimport.Config{}, errors.New("JOURNEY_MAIL_ALLOWED_SENDERS")
+		}
+		cfg.Senders[address] = user
 	}
 	return cfg, nil
 }

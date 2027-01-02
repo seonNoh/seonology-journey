@@ -42,7 +42,7 @@ func TestRepositoryIntegration(t *testing.T) {
 	var owner bool
 	must(t, conn.QueryRow(ctx, "SELECT count(*) FROM journey_schema_migrations").Scan(&count))
 	must(t, conn.QueryRow(ctx, "SELECT rolsuper FROM pg_roles WHERE rolname=current_user").Scan(&owner))
-	if count != 17 || owner {
+	if count != 18 || owner {
 		t.Fatalf("migration count %d, superuser %t", count, owner)
 	}
 	r := stores[0]
@@ -245,6 +245,7 @@ func TestRepositoryIntegration(t *testing.T) {
 	must(t, mediaRepo.Delete(ctx, media.ID))
 	must(t, cards.Delete(ctx, card.ID))
 	must(t, trips.Delete(ctx, loadedTrip.ID))
+	checkStage6Stores(t, ctx, conn, stores)
 }
 
 func checkOutbox(t *testing.T, ctx context.Context, stores []*postgres.Store, identity func() domain.ID, stamp time.Time) {

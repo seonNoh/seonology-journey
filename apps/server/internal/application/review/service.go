@@ -1,4 +1,4 @@
-// Package review는 사람이 확인할 영수증, 거래, 방문, 일정의 장소, 실패한 작업을 한 목록으로 모은다.
+// Package review는 사람이 확인할 영수증, 예약, 결제, 거래, 방문, 일정의 장소, 실패한 작업을 한 목록으로 모은다.
 //
 // 확정, 수정, 제외는 항목마다 있는 요청이 맡고 이 패키지는 조회만 한다.
 package review
@@ -16,7 +16,6 @@ import (
 
 const imageURLTTL = time.Hour
 
-// 예약과 결제 수집은 항목을 만드는 기능이 생길 때까지 0건이다.
 var kinds = []receipts.ReviewKind{receipts.ReviewReceipt, receipts.ReviewReceiptFailed, receipts.ReviewBooking,
 	receipts.ReviewCapture, receipts.ReviewTransaction, receipts.ReviewVisit, receipts.ReviewCardPlace}
 

@@ -130,14 +130,20 @@ var historySQL = `WITH daily AS (
 const hiddenSQL = `SELECT count(*) FROM ledger_transactions t WHERE t.visible_to IS NOT NULL AND t.visible_to <> $1
 	AND t.status <> 'voided' AND t.deleted_at IS NULL AND ` + inMonth
 
-// reviewSQL은 확인할 영수증, 실패한 인식, 확인할 거래의 수이다. 거래에 붙은 영수증이 확인 대상이면 한 번만 센다. 조건은 /review와 같다.
+// reviewSQL은 확인할 영수증, 실패한 인식, 확인할 결제와 거래의 수이다. 한 거래에 붙은 항목은 한 번만 센다. 조건은 /review와 같다.
+// 가계부의 건수이므로 예약, 방문, 일정의 장소는 세지 않는다.
 var reviewSQL = `SELECT
 	(SELECT count(*) FROM receipts r WHERE r.review_state IN ('needs_review', 'total_only') AND r.deleted_at IS NULL AND ` + kit.VisibleClause("r", 1) + `)
 	+ (SELECT count(*) FROM receipt_scans s WHERE (s.state = 'failed' OR s.state IN ('queued', 'reading') AND s.updated_at < now() - interval '10 minutes')
 		AND s.deleted_at IS NULL AND ` + kit.VisibleClause("s", 1) + `)
+	+ (SELECT count(*) FROM ledger_captures c WHERE c.state = 'waiting' AND c.review_at IS NOT NULL AND ` + kit.VisibleClause("c", 1) + `
+		AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.transaction_id = c.transaction_id AND r.deleted_at IS NULL
+			AND r.review_state IN ('needs_review', 'total_only') AND ` + kit.VisibleClause("r", 1) + `))
 	+ (SELECT count(*) FROM ledger_transactions t WHERE t.review_state = 'needs_review' AND ` + counted("t", 1) + `
 		AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.transaction_id = t.id AND r.deleted_at IS NULL
-			AND r.review_state IN ('needs_review', 'total_only') AND ` + kit.VisibleClause("r", 1) + `))`
+			AND r.review_state IN ('needs_review', 'total_only') AND ` + kit.VisibleClause("r", 1) + `)
+		AND NOT EXISTS (SELECT 1 FROM ledger_captures c WHERE c.transaction_id = t.id AND c.state = 'waiting' AND c.review_at IS NOT NULL
+			AND ` + kit.VisibleClause("c", 1) + `))`
 
 // booked는 비용을 확정한 예약이다. cost_state를 정하지 않은 기존 카드는 확정했거나 예약 번호가 있으면 예약으로 본다.
 const booked = `k.deleted_at IS NULL AND k.cost_amount > 0 AND k.status NOT IN ('candidate', 'skipped')

@@ -116,6 +116,8 @@ var retentions = []struct{ table, expired string }{
 	{"notifications", "read_at<$1::timestamptz-interval '90 days'"},
 	{"recommendations", "computed_at<$1::timestamptz-interval '90 days'"},
 	{"area_weather", "on_date<($1::timestamptz-interval '400 days')::date"},
+	{"budget_forecasts", "on_date<($1::timestamptz-interval '60 days')::date"},
+	{"ledger_imports", "state='previewed' AND raw_expires_at<$1"}, // 확정하지 않은 명세서
 }
 
 // PurgeRows는 보관 기간이 지난 행을 지우고 표마다 지운 수를 반환한다. 한 표가 실패해도 나머지를 계속한다.
@@ -150,12 +152,17 @@ func (r System) PurgeRows(ctx context.Context, at time.Time) (map[string]int64, 
 	if err != nil {
 		failed = append(failed, fmt.Errorf("ledger_transactions: %w", err))
 	}
-	// 결제 알림과 메일의 원문만 비우고 읽은 결과는 남긴다. 기한은 거래를 확정할 때 정해진다.
-	tag, err := r.db(ctx).Exec(ctx, `UPDATE ledger_captures SET raw_enc=NULL,raw_key_id=NULL
-		WHERE raw_enc IS NOT NULL AND raw_expires_at<$1`, at)
-	removed["ledger_captures.raw_enc"] = tag.RowsAffected()
-	if err != nil {
-		failed = append(failed, fmt.Errorf("ledger_captures: %w", databaseError(err)))
+	// 결제 알림, 명세서, 메일의 원문만 비우고 읽은 결과는 남긴다. 결제와 메일의 기한은 거래를 확정할 때 정해진다.
+	for _, raw := range []struct{ table, columns string }{
+		{"ledger_captures", "raw_enc=NULL,raw_key_id=NULL"},
+		{"ledger_imports", "raw_enc=NULL,raw_key_id=NULL,updated_at=now()"},
+		{"mail_messages", "raw_enc=NULL,raw_key_id=NULL,subject_enc=NULL,updated_at=now()"},
+	} {
+		tag, err := r.db(ctx).Exec(ctx, "UPDATE "+raw.table+" SET "+raw.columns+" WHERE raw_enc IS NOT NULL AND raw_expires_at<$1", at)
+		removed[raw.table+".raw_enc"] = tag.RowsAffected()
+		if err != nil {
+			failed = append(failed, fmt.Errorf("%s: %w", raw.table, databaseError(err)))
+		}
 	}
 	return removed, errors.Join(failed...)
 }

@@ -19,14 +19,27 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/http/gen"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/discover"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/household"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/mailimport"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/media"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/share"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 )
+
+// importPreviewPath는 명세서 파일을 multipart로 받는 경로이다.
+const importPreviewPath = "/api/v1/ledger/imports:preview"
+
+// importLimit은 명세서 파일 5MiB에 multipart의 머리글을 더한 크기이다.
+const importLimit = ledger.MaxImportBytes + 64<<10
+
+// multipartPath는 본문이 JSON이 아니어서 본문 검사와 저장 키의 해시에서 빼는 경로이다.
+func multipartPath(path string) bool {
+	return path == importPreviewPath || strings.HasSuffix(path, "/vouchers:parse")
+}
 
 type API struct {
 	unimplemented
@@ -43,7 +56,14 @@ type API struct {
 	Albums   media.AlbumUseCases
 	Tracks   media.TrackUseCases
 	Shares   share.UseCases
-	Ready    func(context.Context) error
+	// 6단계
+	Plans     ledger.PlanUseCases
+	Captures  ledger.CaptureUseCases
+	Imports   ledger.ImportUseCases
+	Household household.UseCases
+	Mail      mailimport.UseCases
+	Bookings  receipts.BookingUseCases
+	Ready     func(context.Context) error
 	// ReadyLog는 /readyz의 실패 이유를 남긴다. nil이면 slog.Default()를 사용한다.
 	ReadyLog *slog.Logger
 }
@@ -57,7 +77,7 @@ func (a *API) Handler() http.Handler {
 	})
 	handler := gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{ErrorHandlerFunc: badRequest})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/v1/") && !strings.HasSuffix(r.URL.Path, "/vouchers:parse") &&
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") && !multipartPath(r.URL.Path) &&
 			(r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch) {
 			if err := validateJSONBody(r); err != nil {
 				WriteError(w, r, err)
@@ -79,7 +99,7 @@ type saveKey struct{}
 // openapi.yaml에 이 헤더가 없는 기존 저장 요청에 쓰며, 있는 요청은 saveRequest가 처리한다.
 func withSaveKey(r *http.Request) (*http.Request, error) {
 	header := r.Header.Get("Idempotency-Key")
-	if header == "" || !strings.HasPrefix(r.URL.Path, "/api/v1/") || strings.HasSuffix(r.URL.Path, "/vouchers:parse") {
+	if header == "" || !strings.HasPrefix(r.URL.Path, "/api/v1/") || multipartPath(r.URL.Path) {
 		return r, nil
 	}
 	switch r.Method {
@@ -201,7 +221,7 @@ func errorResponse(err error) (int, string, string) {
 		return 409, "CONFLICT", "처리 중이거나 이미 다른 내용으로 등록된 요청입니다."
 	case errors.Is(err, domain.ErrCursorExpired):
 		return 410, "CURSOR_EXPIRED", "보관 기간이 지났습니다. 전체를 다시 받아야 합니다."
-	case errors.Is(err, errBodyLimit):
+	case errors.Is(err, errBodyLimit), errors.Is(err, ledger.ErrTooLarge):
 		return 413, "VALIDATION_FAILED", "요청 본문이 너무 큽니다."
 	case errors.Is(err, domain.ErrIdempotencyMismatch):
 		return 400, "IDEMPOTENCY_MISMATCH", "같은 멱등 키로 다른 내용을 보냈습니다."
@@ -307,8 +327,10 @@ func (m Middleware) Wrap(next http.Handler) http.Handler {
 			return
 		}
 		limit := m.JSONLimit
-		voucher := strings.HasSuffix(r.URL.Path, "/vouchers:parse")
-		if voucher {
+		switch {
+		case r.URL.Path == importPreviewPath:
+			limit = importLimit
+		case multipartPath(r.URL.Path):
 			limit = m.MultipartLimit
 		}
 		if r.ContentLength > limit {

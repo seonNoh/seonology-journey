@@ -18,7 +18,9 @@ var _ app.ReviewRepo = Repository{}
 
 // openSQL은 확인할 항목 전체이다. $1은 조회하는 사람, $2는 내가 확인할 항목만 볼지이다.
 //
-//   - 거래에 붙은 영수증이 확인함에 있으면 거래는 따로 보여 주지 않는다. 그 영수증을 볼 수 있을 때만 해당한다.
+//   - 한 거래에 붙은 항목은 영수증, 결제, 거래 순서로 하나만 보여 준다. 앞의 항목을 볼 수 있을 때만 해당한다.
+//   - 서버가 아직 거래와의 연결을 기다리는 결제는 review_at이 비어 있으므로 나오지 않는다.
+//   - 예약은 메일이나 사진에서 읽은 카드 초안이다. id와 version은 스캔의 값이다.
 //   - 실패한 작업은 여행의 실패 목록에 나오지 않는 것만 넣는다. 등록한 사람이 있으면 그 사람에게만,
 //     없으면 서버 전체의 작업이므로 두 사람에게 보여 준다. 오류는 코드만 저장되어 있다.
 //   - 인식 작업이 실패해도 스캔이 남아 있으면 다시 읽을 수 있는 스캔 쪽만 보여 준다.
@@ -44,12 +46,26 @@ var openSQL = `WITH open AS (
 			WHERE j.job_type IN ('media.extract_exif', 'media.process', 'media.verify', 'media.analyze', 'media.group', 'share.copy') AND to_jsonb(m.id) = j.payload AND m.trip_id IS NOT NULL)
 		AND NOT EXISTS (SELECT 1 FROM receipt_scans s WHERE j.job_type = 'receipt.parse' AND s.id::text = j.payload->>'scan_id')
 	UNION ALL
+	SELECT 'booking', s.id, coalesce(s.raw_result->'booking'->>'title', ''), s.raw_result->'booking'->>'place_name', NULL, NULL,
+		(s.raw_result->'booking'->>'start_at')::timestamptz, s.id, NULL, NULL, s.owner_sub, s.version, s.created_at
+	FROM receipt_scans s
+	WHERE s.booking_state = 'open' AND s.deleted_at IS NULL AND ` + pgkit.VisibleClause("s", 1) + `
+	UNION ALL
+	SELECT 'capture', c.id, coalesce(c.merchant_text, ''), NULL, c.amount_minor, c.currency,
+		coalesce(c.occurred_at, c.occurred_on::timestamp AT TIME ZONE c.occurred_tz), NULL, NULL, NULL, c.owner_sub, c.version, c.created_at
+	FROM ledger_captures c
+	WHERE c.state = 'waiting' AND c.review_at IS NOT NULL AND ` + pgkit.VisibleClause("c", 1) + `
+		AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.transaction_id = c.transaction_id AND r.deleted_at IS NULL
+			AND r.review_state IN ('needs_review', 'total_only') AND ` + pgkit.VisibleClause("r", 1) + `)
+	UNION ALL
 	SELECT 'transaction', t.id, coalesce(m.name, t.merchant_text, t.note, ''), m.name_ko, t.total_minor, t.currency, t.occurred_at,
 		NULL, NULL, t.reviewer_sub, coalesce(t.reviewer_sub, t.created_by), t.version, t.created_at
 	FROM ledger_transactions t LEFT JOIN merchants m ON m.id = t.merchant_id
 	WHERE t.review_state = 'needs_review' AND t.status <> 'voided' AND t.deleted_at IS NULL AND ` + pgkit.VisibleClause("t", 1) + `
 		AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.transaction_id = t.id AND r.deleted_at IS NULL
 			AND r.review_state IN ('needs_review', 'total_only') AND ` + pgkit.VisibleClause("r", 1) + `)
+		AND NOT EXISTS (SELECT 1 FROM ledger_captures c WHERE c.transaction_id = t.id AND c.state = 'waiting' AND c.review_at IS NOT NULL
+			AND ` + pgkit.VisibleClause("c", 1) + `)
 	UNION ALL
 	SELECT 'visit', v.id, v.place_name, NULL, NULL, NULL, v.arrived_at, NULL, NULL, NULL, v.created_by, v.version, v.created_at
 	FROM place_visits v WHERE v.state = 'suggested' AND v.deleted_at IS NULL
@@ -93,8 +109,8 @@ func (r Repository) ReviewItems(ctx context.Context, userSub string, query app.R
 	if cursor != nil {
 		pageArgs[3], pageArgs[4] = cursor.Time(), cursor.ID
 	}
-	counts := map[app.ReviewKind]int{app.ReviewReceipt: 0, app.ReviewReceiptFailed: 0, app.ReviewTransaction: 0,
-		app.ReviewVisit: 0, app.ReviewCardPlace: 0}
+	counts := map[app.ReviewKind]int{app.ReviewReceipt: 0, app.ReviewReceiptFailed: 0, app.ReviewBooking: 0,
+		app.ReviewCapture: 0, app.ReviewTransaction: 0, app.ReviewVisit: 0, app.ReviewCardPlace: 0}
 	var items []app.ReviewItem
 	batch := &pgx.Batch{}
 	batch.Queue(countSQL, userSub, query.Mine).Query(func(rows pgx.Rows) error {

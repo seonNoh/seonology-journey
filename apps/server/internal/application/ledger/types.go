@@ -390,7 +390,9 @@ type Transaction struct {
 	OneOff         bool
 	RefundOf       *domain.ID
 	RecurringID    *domain.ID
-	StatementID    *domain.ID
+	RecurringOn    *domain.Date // 정기 지출의 예정일. 거래 날짜를 고쳐도 바뀌지 않는다
+	StatementID    *domain.ID   // 이 거래로 낸 카드 대금
+	Installment    *Installment
 	Tags           []string
 	Note           *string
 	WarrantyUntil  *domain.Date
@@ -484,6 +486,10 @@ type TransactionInput struct {
 	Visibility     *Visibility // nil이면 shared. balance_only나 private 계정으로 냈으면 private
 	OneOff         *bool
 	RefundOf       *domain.ID
+	RecurringID    *domain.ID   // 서버만 정한다. HTTP로 받지 않는다
+	RecurringOn    *domain.Date // RecurringID와 함께 쓴다. 같은 규칙과 예정일은 한 번만 저장된다
+	StatementID    *domain.ID   // 서버만 정한다. HTTP로 받지 않는다
+	Installment    *Installment
 	Tags           []string
 	Note           *string
 	WarrantyUntil  *domain.Date
@@ -518,6 +524,10 @@ type TransactionPatch struct {
 	Visibility     *Visibility
 	OneOff         *bool
 	RefundOf       ports.PatchField[domain.ID]
+	RecurringID    ports.PatchField[domain.ID]
+	RecurringOn    ports.PatchField[domain.Date]
+	StatementID    ports.PatchField[domain.ID]
+	Installment    ports.PatchField[Installment]
 	Tags           *[]string
 	Note           ports.PatchField[string]
 	WarrantyUntil  ports.PatchField[domain.Date]
@@ -545,6 +555,7 @@ type TransactionQuery struct {
 	Q           string
 	MinJPY      *int64
 	Deleted     bool // 참이면 휴지통에 있는 거래만
+	HasWarranty bool // 참이면 보증 기간이 남은 거래만 만료일이 가까운 순서로
 }
 
 type TransactionPage struct {

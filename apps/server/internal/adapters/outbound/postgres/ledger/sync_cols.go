@@ -122,7 +122,9 @@ var transactionColumns = `r.id,r.type,r.status,r.review_state,r.reviewer_sub,r.o
 	(SELECT m.name_ko FROM merchants m WHERE m.id=r.merchant_id),
 	r.trip_id,r.day_id,r.card_id,r.place_id,r.visit_id,r.scope,r.beneficiary_sub,r.visibility,r.one_off,
 	(SELECT o.id FROM ledger_transactions o WHERE o.id=r.refund_of AND ` + kit.VisibleClause("o", viewerParam) + `),
-	r.recurring_id,r.statement_id,r.tags,r.note,r.warranty_until::text,
+	r.recurring_id,r.recurring_on::text,r.statement_id,
+	(SELECT jsonb_build_object('count',q.count,'fee',q.fee_minor,'due',q.first_due) FROM installment_plans q WHERE q.purchase_transaction_id=r.id),
+	r.tags,r.note,r.warranty_until::text,
 	(SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'account',e.account_id,'minor',e.amount_minor,
 		'original',e.original_minor,'original_currency',e.original_currency,'jpy',e.base_minor_jpy,
 		'rate',trim_scale(e.fx_rate)::text,'date',e.fx_date,'source',e.fx_source,'state',e.amount_state) ORDER BY e.id),'[]'::jsonb)
@@ -170,17 +172,32 @@ type shareJSON struct {
 	Settlement *domain.ID `json:"settlement"`
 }
 
+type installmentJSON struct {
+	Count int         `json:"count"`
+	Fee   int64       `json:"fee"`
+	Due   domain.Date `json:"due"`
+}
+
 func ScanTransaction(row pgx.Row) (app.Transaction, error) {
 	var v app.Transaction
-	var entries, splits, shares []byte
+	var installment, entries, splits, shares []byte
 	if err := row.Scan(&v.ID, &v.Type, &v.Status, &v.ReviewState, &v.ReviewerSub, &v.OccurredAt, &v.OccurredTZ, &v.BookedOn,
 		&v.Total.Minor, &v.Total.Currency, &v.BaseJPY, &v.MerchantID, &v.MerchantName, &v.MerchantNameKo,
 		&v.TripID, &v.DayID, &v.CardID, &v.PlaceID, &v.VisitID, &v.Scope, &v.BeneficiarySub, &v.Visibility, &v.OneOff,
-		&v.RefundOf, &v.RecurringID, &v.StatementID, &v.Tags, &v.Note, &v.WarrantyUntil, &entries, &splits, &shares,
+		&v.RefundOf, &v.RecurringID, &v.RecurringOn, &v.StatementID, &installment, &v.Tags, &v.Note, &v.WarrantyUntil, &entries, &splits, &shares,
 		&v.ReceiptIDs, &v.MediaIDs, &v.CaptureIDs, &v.CreatedBy, &v.Version, &v.CreatedAt, &v.UpdatedAt, &v.DeletedAt); err != nil {
 		return v, kit.DatabaseError(err)
 	}
 	var err error
+	if installment != nil {
+		var plan *installmentJSON
+		if err := json.Unmarshal(installment, &plan); err != nil {
+			return v, err
+		}
+		if plan != nil {
+			v.Installment = &app.Installment{Count: plan.Count, FeeMinor: plan.Fee, FirstDue: plan.Due}
+		}
+	}
 	if v.Entries, err = decodeRows(entries, func(e entryJSON) app.TransactionEntry {
 		entry := app.TransactionEntry{ID: e.ID, AccountID: e.Account, AmountMinor: e.Minor, BaseJPY: e.JPY, FXRate: e.Rate, FXDate: e.Date,
 			FXSource: e.Source, AmountState: e.State}

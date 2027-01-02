@@ -70,6 +70,9 @@ func (c *conditions) filter(query app.TransactionQuery, viewer int) {
 	if query.MinJPY != nil {
 		c.add("r.base_minor_jpy>=?", *query.MinJPY)
 	}
+	if query.HasWarranty {
+		c.parts = append(c.parts, "r.warranty_until>=(now() AT TIME ZONE 'Asia/Tokyo')::date", "r.status<>'voided'")
+	}
 	if query.Q == "" {
 		return
 	}
@@ -115,11 +118,15 @@ func hiddenCountSQL(userSub string, query app.TransactionQuery) (string, []any) 
 func listSQL(userSub string, query app.TransactionQuery, limit int, cursor *kit.DateCursor) (string, []any) {
 	c := conditions{args: []any{limit + 1, userSub}}
 	c.filter(query, viewerParam)
+	after, order := "(r.booked_on,r.id)<", "r.booked_on DESC,r.id DESC"
+	if query.HasWarranty {
+		after, order = "(r.warranty_until,r.id)>", "r.warranty_until,r.id"
+	}
 	if cursor != nil {
 		c.args = append(c.args, string(cursor.On), cursor.ID)
-		c.parts = append(c.parts, fmt.Sprintf("(r.booked_on,r.id)<($%d::text::date,$%d)", len(c.args)-1, len(c.args)))
+		c.parts = append(c.parts, fmt.Sprintf("%s($%d::text::date,$%d)", after, len(c.args)-1, len(c.args)))
 	}
-	return "SELECT " + transactionColumns + " FROM ledger_transactions r" + c.where() + " ORDER BY r.booked_on DESC,r.id DESC LIMIT $1", c.args
+	return "SELECT " + transactionColumns + " FROM ledger_transactions r" + c.where() + " ORDER BY " + order + " LIMIT $1", c.args
 }
 
 // Transactions는 목록, 합계, 제외 건수를 한 번에 보낸다.
@@ -151,7 +158,12 @@ func (r Repository) Transactions(ctx context.Context, userSub string, query app.
 	if err != nil {
 		return app.TransactionPage{}, err
 	}
-	cut, err := kit.MakeCursorPage(items, limit, func(v app.Transaction) kit.DateCursor { return kit.DateCursor{On: v.BookedOn, ID: v.ID} })
+	cut, err := kit.MakeCursorPage(items, limit, func(v app.Transaction) kit.DateCursor {
+		if query.HasWarranty && v.WarrantyUntil != nil {
+			return kit.DateCursor{On: *v.WarrantyUntil, ID: v.ID}
+		}
+		return kit.DateCursor{On: v.BookedOn, ID: v.ID}
+	})
 	page.Items, page.NextCursor = cut.Items, cut.NextCursor
 	return page, err
 }
@@ -254,12 +266,13 @@ func (r Repository) saveHeader(ctx context.Context, db kit.Queryer, userSub stri
 	}
 	args := []any{v.ID, userSub, v.Type, v.Status, v.ReviewState, v.ReviewerSub, v.OccurredAt, v.OccurredTZ, string(v.BookedOn),
 		v.Total.Minor, v.Total.Currency, v.BaseJPY, v.MerchantID, v.MerchantName, v.TripID, v.DayID, v.CardID, v.PlaceID, v.VisitID,
-		v.Scope, v.BeneficiarySub, v.Visibility, v.OneOff, v.RefundOf, tags, v.Note, (*string)(v.WarrantyUntil)}
+		v.Scope, v.BeneficiarySub, v.Visibility, v.OneOff, v.RefundOf, tags, v.Note, (*string)(v.WarrantyUntil),
+		v.RecurringID, (*string)(v.RecurringOn), v.StatementID}
 	if expected == 0 {
 		_, err := db.Exec(ctx, `INSERT INTO ledger_transactions (id,created_by,type,status,review_state,reviewer_sub,occurred_at,occurred_tz,booked_on,
 			total_minor,currency,base_minor_jpy,merchant_id,merchant_text,trip_id,day_id,card_id,place_id,visit_id,scope,beneficiary_sub,visibility,
-			one_off,refund_of,tags,note,warranty_until)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::text::date,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27::text::date)`, args...)
+			one_off,refund_of,tags,note,warranty_until,recurring_id,recurring_on,statement_id)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::text::date,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27::text::date,$28,$29::text::date,$30)`, args...)
 		return kit.DatabaseError(err)
 	}
 	// 가게가 그대로이면 처음 입력한 이름을, 원래 거래를 볼 수 없으면 환불의 연결을 유지한다.
@@ -272,8 +285,9 @@ func (r Repository) saveHeader(ctx context.Context, db kit.Queryer, userSub stri
 		trip_id=$15,day_id=$16,card_id=$17,place_id=$18,visit_id=$19,scope=$20,beneficiary_sub=$21,visibility=$22,one_off=$23,
 		refund_of=CASE WHEN $24::uuid IS NULL AND $3='refund' AND EXISTS (SELECT 1 FROM ledger_transactions o
 			WHERE o.id=r.refund_of AND NOT `+kit.VisibleClause("o", viewerParam)+`) THEN r.refund_of ELSE $24::uuid END,
-		tags=$25,note=$26,warranty_until=$27::text::date,version=version+1,updated_at=now()
-		WHERE r.id=$1 AND r.version=$28 AND r.deleted_at IS NULL AND `+kit.VisibleClause("r", viewerParam)+` RETURNING r.version`,
+		tags=$25,note=$26,warranty_until=$27::text::date,recurring_id=$28,recurring_on=$29::text::date,statement_id=$30,
+		version=version+1,updated_at=now()
+		WHERE r.id=$1 AND r.version=$31 AND r.deleted_at IS NULL AND `+kit.VisibleClause("r", viewerParam)+` RETURNING r.version`,
 		"SELECT version FROM ledger_transactions WHERE id=$1 AND deleted_at IS NULL", append(args, expected)...)
 	return err
 }

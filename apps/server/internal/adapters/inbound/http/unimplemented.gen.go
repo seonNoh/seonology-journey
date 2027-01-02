@@ -126,6 +126,10 @@ func (unimplemented) GetExport(context.Context, gen.GetExportRequestObject) (gen
 	return nil, errNotImplemented
 }
 
+func (unimplemented) GetHouseholdBenchmarks(context.Context, gen.GetHouseholdBenchmarksRequestObject) (gen.GetHouseholdBenchmarksResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 func (unimplemented) GetHouseholdOverview(context.Context, gen.GetHouseholdOverviewRequestObject) (gen.GetHouseholdOverviewResponseObject, error) {
 	return nil, errNotImplemented
 }
@@ -139,6 +143,10 @@ func (unimplemented) GetHouseholdSettings(context.Context, gen.GetHouseholdSetti
 }
 
 func (unimplemented) PatchHouseholdSettings(context.Context, gen.PatchHouseholdSettingsRequestObject) (gen.PatchHouseholdSettingsResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+func (unimplemented) GetWeeklySummary(context.Context, gen.GetWeeklySummaryRequestObject) (gen.GetWeeklySummaryResponseObject, error) {
 	return nil, errNotImplemented
 }
 
@@ -214,6 +222,10 @@ func (unimplemented) CreateCaptures(context.Context, gen.CreateCapturesRequestOb
 	return nil, errNotImplemented
 }
 
+func (unimplemented) GetCapture(context.Context, gen.GetCaptureRequestObject) (gen.GetCaptureResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 func (unimplemented) ResolveCapture(context.Context, gen.ResolveCaptureRequestObject) (gen.ResolveCaptureResponseObject, error) {
 	return nil, errNotImplemented
 }
@@ -279,6 +291,14 @@ func (unimplemented) CreateRecurringRule(context.Context, gen.CreateRecurringRul
 }
 
 func (unimplemented) PatchRecurringRule(context.Context, gen.PatchRecurringRuleRequestObject) (gen.PatchRecurringRuleResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+func (unimplemented) ResolveRecurringOccurrence(context.Context, gen.ResolveRecurringOccurrenceRequestObject) (gen.ResolveRecurringOccurrenceResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+func (unimplemented) DismissRecurringSuggestion(context.Context, gen.DismissRecurringSuggestionRequestObject) (gen.DismissRecurringSuggestionResponseObject, error) {
 	return nil, errNotImplemented
 }
 
@@ -350,7 +370,19 @@ func (unimplemented) BatchTransactions(context.Context, gen.BatchTransactionsReq
 	return nil, errNotImplemented
 }
 
+func (unimplemented) ListTransitStations(context.Context, gen.ListTransitStationsRequestObject) (gen.ListTransitStationsResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+func (unimplemented) PutTransitStation(context.Context, gen.PutTransitStationRequestObject) (gen.PutTransitStationResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 func (unimplemented) UploadLocations(context.Context, gen.UploadLocationsRequestObject) (gen.UploadLocationsResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+func (unimplemented) ListMailMessages(context.Context, gen.ListMailMessagesRequestObject) (gen.ListMailMessagesResponseObject, error) {
 	return nil, errNotImplemented
 }
 
@@ -475,6 +507,10 @@ func (unimplemented) DeleteReceiptScan(context.Context, gen.DeleteReceiptScanReq
 }
 
 func (unimplemented) GetReceiptScan(context.Context, gen.GetReceiptScanRequestObject) (gen.GetReceiptScanResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+func (unimplemented) ConfirmBooking(context.Context, gen.ConfirmBookingRequestObject) (gen.ConfirmBookingResponseObject, error) {
 	return nil, errNotImplemented
 }
 
