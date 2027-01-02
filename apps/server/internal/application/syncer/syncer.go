@@ -48,13 +48,19 @@ const (
 	PrivateZone       Entity = "private_zone"
 	Album             Entity = "album"
 	Track             Entity = "track"
+	RecurringRule     Entity = "recurring_rule"
+	CardStatement     Entity = "card_statement"
+	Capture           Entity = "capture"
+	CaptureRule       Entity = "capture_rule"
+	SavingsGoal       Entity = "savings_goal"
 )
 
 // entities는 읽기 함수가 있는 항목 종류이며 처음 받기의 순서이다.
 // 처음 받기의 커서가 이 목록의 번호를 담으므로 새 종류는 끝에만 추가한다.
 var entities = []Entity{Trip, TripDay, PlanCard, Checklist, ChecklistTemplate, Media, UserSettings, Notification,
 	HouseholdSettings, Account, Category, Merchant, CategoryRule, Budget, Transaction, ReceiptScan, Receipt,
-	Place, PlaceProfile, Visit, VisitDish, WishPlace, PrivateZone, Album, Track}
+	Place, PlaceProfile, Visit, VisitDish, WishPlace, PrivateZone, Album, Track,
+	RecurringRule, CardStatement, Capture, CaptureRule, SavingsGoal}
 
 // Entities는 읽기 함수가 있는 항목 종류를 처음 받기의 순서대로 반환한다.
 func Entities() []Entity { return slices.Clone(entities) }
@@ -86,7 +92,9 @@ type Key struct {
 //	transaction ledger.Transaction, receipt_scan receipts.Scan, receipt receipts.Receipt,
 //	place places.SavedPlace, place_profile places.Profile, visit places.Visit(SpentJPY는 항상 nil),
 //	visit_dish places.Dish, wish_place places.Wish, private_zone places.Zone,
-//	album media.Album, track media.Track
+//	album media.Album, track media.Track,
+//	recurring_rule ledger.RecurringRule, card_statement ledger.CardStatement, capture ledger.Capture(Candidates는 항상 nil),
+//	capture_rule ledger.CaptureRule, savings_goal ledger.SavingsGoal
 type Item struct {
 	Version int
 	Data    any

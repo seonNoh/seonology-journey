@@ -33,6 +33,14 @@ func scanWith[T any](scan func(pgx.Row) (T, error), identify func(T) (id string,
 	}
 }
 
+// goalSource의 적립 목표는 두 사람이 함께 보므로 표에 visible_to가 없다. 연결한 계정을 볼 수 있는지 확인하는 열에 조회하는 사람이
+// 필요해서, 모두에게 보이는 빈 visible_to를 붙여 공개 범위가 있는 표와 같은 방법으로 읽는다.
+var goalSource = func() source {
+	s := ledgerSource(pgledger.GoalSync, func(v ledger.SavingsGoal) (string, int) { return v.ID.String(), v.Version })
+	s.from = "(SELECT g.*,NULL::text AS visible_to FROM savings_goals g) r"
+	return s
+}()
+
 // budgetColumns의 마지막 두 열은 이월을 계산할 최근 12개월의 같은 예산과 지출이다. 이월하지 않는 예산이면 NULL이다.
 // 지출로 세는 조건은 예산 목록(postgres/ledger/budgets.go)과 같고, $2는 조회하는 사람이다.
 var budgetColumns = prefixed("id,kind,month::text,trip_id,category_id,owner_sub,amount_minor,currency,rollover,version") + `,

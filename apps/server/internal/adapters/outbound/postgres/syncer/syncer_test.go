@@ -48,6 +48,11 @@ func TestReadersFilterRows(t *testing.T) {
 		app.PrivateZone:       {kit.VisibleClause("r", 2)},
 		app.Album:             {"t.deleted_at IS NULL", "LEFT JOIN trips"},
 		app.Track:             {"p.deleted_at IS NULL", "JOIN trips p"},
+		app.RecurringRule:     {kit.VisibleClause("r", 2)},
+		app.CardStatement:     {kit.VisibleClause("r", 2)},
+		app.Capture:           {kit.VisibleClause("r", 2)},
+		app.CaptureRule:       nil,
+		app.SavingsGoal:       {kit.VisibleClause("r", 2), "NULL::text AS visible_to FROM savings_goals"},
 	}
 	for entity, source := range maps.All(sources) {
 		if _, ok := conditions[entity]; !ok {

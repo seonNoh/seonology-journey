@@ -106,6 +106,11 @@ var sources = map[app.Entity]source{
 		columns: pgmedia.TrackColumns,
 		scan:    scanTrack,
 	},
+	app.RecurringRule: ledgerSource(pgledger.RecurringSync, func(v ledger.RecurringRule) (string, int) { return v.ID.String(), v.Version }),
+	app.CardStatement: ledgerSource(pgledger.StatementSync, func(v ledger.CardStatement) (string, int) { return v.ID.String(), v.Version }),
+	app.Capture:       ledgerSource(pgledger.CaptureSync, func(v ledger.Capture) (string, int) { return v.ID.String(), v.Version }),
+	app.CaptureRule:   ledgerSource(pgledger.CaptureRuleSync, func(v ledger.CaptureRule) (string, int) { return v.ID.String(), v.Version }),
+	app.SavingsGoal:   goalSource,
 }
 
 func scanTrip(row pgx.Row) (string, app.Item, error) {

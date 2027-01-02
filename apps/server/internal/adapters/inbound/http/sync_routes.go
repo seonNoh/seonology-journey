@@ -129,6 +129,16 @@ func syncData(value any) (gen.JsonObject, error) {
 		model = albumModel(value)
 	case media.Track:
 		model = trackModel(value)
+	case ledger.RecurringRule:
+		model = recurringRuleModel(value)
+	case ledger.CardStatement:
+		model = cardStatementModel(value)
+	case ledger.Capture:
+		model = captureModel(value)
+	case ledger.CaptureRule:
+		model = captureRuleModel(value)
+	case ledger.SavingsGoal:
+		model = savingsGoalModel(value)
 	default:
 		return nil, fmt.Errorf("unsupported data %T", value)
 	}

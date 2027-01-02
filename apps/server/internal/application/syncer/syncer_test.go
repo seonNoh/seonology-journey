@@ -303,7 +303,7 @@ func TestChangesUseCurrentRow(t *testing.T) {
 	shared, hidden, removed := Key{Trip, id(1)}, Key{Notification, id(2)}, Key{PlanCard, id(3)}
 	store.save(shared, "")
 	store.save(shared, "")
-	store.save(Key{"recurring_rule", id(9)}, "") // 읽기 함수가 없는 종류
+	store.save(Key{"comment", id(9)}, "") // 읽기 함수가 없는 종류
 	store.save(removed, "")
 	store.remove(removed)
 	store.save(hidden, "")
@@ -337,8 +337,8 @@ func TestChangesUseCurrentRow(t *testing.T) {
 
 func TestCursorUsesRawRows(t *testing.T) {
 	store := newMemory()
-	store.save(Key{"recurring_rule", id(1)}, "")
-	store.save(Key{"capture", id(2)}, "")
+	store.save(Key{"comment", id(1)}, "")
+	store.save(Key{"comment", id(2)}, "")
 	store.save(Key{Trip, id(1)}, "")
 	store.save(Key{Trip, id(1)}, "")
 	store.save(Key{Trip, id(3)}, "")
@@ -370,7 +370,7 @@ func TestInvalidRequests(t *testing.T) {
 		"unknown mode":     encode(`{"mode":"other","seq":1}`),
 		"negative":         encode(`{"mode":"seq","seq":-1}`),
 		"mixed":            encode(`{"mode":"seq","seq":1,"lastID":"a"}`),
-		"entity too large": encode(`{"mode":"init","seq":1,"entityIdx":25,"lastID":"` + id(1) + `"}`),
+		"entity too large": encode(`{"mode":"init","seq":1,"entityIdx":30,"lastID":"` + id(1) + `"}`),
 		"entity negative":  encode(`{"mode":"init","seq":1,"entityIdx":-1,"lastID":"` + id(1) + `"}`),
 		"no last id":       encode(`{"mode":"init","seq":1,"entityIdx":1}`),
 		"bad last id":      encode(`{"mode":"init","seq":1,"entityIdx":1,"lastID":"1' OR 1=1"}`),
@@ -567,9 +567,51 @@ func TestPlaceEntities(t *testing.T) {
 func TestEntityOrder(t *testing.T) {
 	want := []Entity{"trip", "trip_day", "plan_card", "checklist", "checklist_template", "media", "user_settings", "notification",
 		"household_settings", "account", "category", "merchant", "category_rule", "budget", "transaction", "receipt_scan", "receipt",
-		"place", "place_profile", "visit", "visit_dish", "wish_place", "private_zone", "album", "track"}
+		"place", "place_profile", "visit", "visit_dish", "wish_place", "private_zone", "album", "track",
+		"recurring_rule", "card_statement", "capture", "capture_rule", "savings_goal"}
 	if !slices.Equal(Entities(), want) {
 		t.Fatalf("entities %v, want %v", Entities(), want)
+	}
+	if len(want) != 30 {
+		t.Fatalf("%d entities", len(want))
+	}
+}
+
+// 결제는 수집한 사람에게만 가고, 상대에게는 삭제로도 알리지 않는다. 25종의 커서는 그대로 이어서 쓴다.
+func TestStage6Entities(t *testing.T) {
+	store := newMemory()
+	store.save(Key{Track, id(1)}, "")
+	store.save(Key{SavingsGoal, id(1)}, "")
+	store.save(Key{CaptureRule, id(1)}, "")
+	store.save(Key{Capture, id(1)}, me)
+	store.save(Key{Capture, id(2)}, partner)
+	store.save(Key{CardStatement, id(1)}, "")
+	store.save(Key{RecurringRule, id(1)}, partner)
+	store.save(Key{RecurringRule, id(2)}, "")
+	service := &Service{Repository: store}
+	want := []Key{{RecurringRule, id(2)}, {CardStatement, id(1)}, {Capture, id(1)}, {CaptureRule, id(1)}, {SavingsGoal, id(1)}}
+	track := slices.Index(Entities(), Track)
+	if track != 24 {
+		t.Fatalf("track index %d", track)
+	}
+	for limit := 1; limit <= 6; limit++ {
+		var got []Key
+		cursor := position{Mode: modeInitial, Seq: store.head.Last, EntityIndex: track, LastID: id(1)}.encode()
+		for more := true; more; {
+			page := list(t, service, cursor, "", limit)
+			for _, change := range page.Changes {
+				got = append(got, change.Key)
+			}
+			cursor, more = page.NextCursor, page.HasMore
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("limit %d: %v, want %v", limit, got, want)
+		}
+	}
+	for _, change := range list(t, service, position{Mode: modeSeq}.encode(), "", 100).Changes {
+		if change.Key == (Key{Capture, id(2)}) || change.Key == (Key{RecurringRule, id(1)}) {
+			t.Errorf("상대의 항목 %v %s", change.Key, change.Op)
+		}
 	}
 }
 
