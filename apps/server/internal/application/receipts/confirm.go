@@ -728,11 +728,24 @@ func (s *Service) updateTransaction(ctx context.Context, userSub string, current
 		}
 		patch.OccurredAt, patch.OccurredTZ = &occurredAt, &zone
 	}
+	draft := false
+	if !own && s.Matches != nil {
+		var err error
+		if draft, err = captureDraft(ctx, s.Matches, target, current.ID); err != nil {
+			return err
+		}
+	}
+	if draft {
+		fillDraft(&patch, current, target)
+	}
 	if own || target.MerchantID == nil && target.MerchantName == nil {
 		patch.MerchantName = ports.PatchField[string]{Set: current.MerchantName != nil, Value: current.MerchantName}
 		patch.MerchantID = ports.PatchField[domain.ID]{Set: current.MerchantID != nil, Value: current.MerchantID}
 	}
 	category := in.CategoryID
+	if category == nil && draft {
+		category = current.Suggested.CategoryID // 결제만으로 정한 분류보다 영수증이 정확하다
+	}
 	if category == nil && len(target.Splits) > 0 && !in.SplitByItem {
 		category = &target.Splits[0].CategoryID
 	}

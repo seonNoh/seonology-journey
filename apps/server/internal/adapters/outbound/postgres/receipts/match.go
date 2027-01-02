@@ -9,6 +9,7 @@ import (
 
 	pgkit "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/kit"
 	app "git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 )
 
 // MatchStore는 중복 판정과 거래 연결에 쓰는 조회이다. 모든 SQL의 $1은 조회하는 사람이다.
@@ -112,6 +113,15 @@ func (s MatchStore) MatchTargets(ctx context.Context, userSub string, query app.
 		return value, err
 	})
 	return found, pgkit.DatabaseError(err)
+}
+
+// CaptureDraft는 결제로 만든 거래인지 확인한다. 그런 거래의 ID는 마지막 바이트만 결제와 다르다(ledger.MadeFromCapture).
+// 상대의 결제도 확인하지만 참인지만 알려 주고 내용은 읽지 않는다.
+func (s MatchStore) CaptureDraft(ctx context.Context, transactionID domain.ID) (bool, error) {
+	var draft bool
+	err := s.DB(ctx).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ledger_captures c WHERE c.transaction_id = $1
+		AND substring(uuid_send(c.id) FROM 1 FOR 15) = substring(uuid_send(c.transaction_id) FROM 1 FOR 15))`, transactionID).Scan(&draft)
+	return draft, pgkit.DatabaseError(err)
 }
 
 func optional(value string) *string {
