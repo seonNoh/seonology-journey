@@ -531,3 +531,16 @@ func TestPrivateRecurringDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestPatchToPrivateAccount(t *testing.T) {
+	w := newPlanWorld(t)
+	rule := w.rule(w.ruleInput("FREQ=MONTHLY"))
+	got, err := w.plans.PatchRecurring(t.Context(), userA, rule.ID, RecurringRulePatch{Version: 1, AccountID: &w.secret})
+	if err != nil || got.Scope != ScopePersonal {
+		t.Fatalf("개인 계정으로 바꾼 규칙 %s %v", got.Scope, err)
+	}
+	// 공동 지출을 개인 계정으로 내는 경우는 직접 고른다.
+	if got, err = w.plans.PatchRecurring(t.Context(), userA, rule.ID, RecurringRulePatch{Version: 2, Scope: pointer(ScopeShared)}); err != nil || got.Scope != ScopeShared {
+		t.Fatalf("직접 고른 공동 지출 %s %v", got.Scope, err)
+	}
+}

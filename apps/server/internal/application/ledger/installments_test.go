@@ -178,10 +178,16 @@ func TestInstallmentKeepsPaidCharges(t *testing.T) {
 
 // 상대의 비공개 카드로 낸 공동 거래는 날짜만 고칠 수 있고 할부의 조건은 바꿀 수 없다.
 func TestInstallmentOnHiddenCard(t *testing.T) {
+	for name, card := range map[string]func(*planWorld) domain.ID{"비공개": func(w *planWorld) domain.ID { return w.secret }, "잔액 공개": func(w *planWorld) domain.ID { return w.partial }} {
+		t.Run(name, func(t *testing.T) { testHiddenCard(t, card) })
+	}
+}
+
+func testHiddenCard(t *testing.T, card func(*planWorld) domain.ID) {
 	w, _ := installmentWorld(t)
 	terms := Installment{Count: 3, FeeMinor: 300, FirstDue: "2026-06-27"}
 	in := w.input(TypeExpense, 10000)
-	in.AccountID, in.Scope, in.Installment = &w.secret, pointer(ScopeShared), &terms
+	in.AccountID, in.Scope, in.Installment = pointer(card(w)), pointer(ScopeShared), &terms
 	tx := w.create(userA, in)
 	for name, patch := range map[string]ports.PatchField[Installment]{
 		"횟수":  change(Installment{Count: 6, FeeMinor: 300, FirstDue: "2026-06-27"}),

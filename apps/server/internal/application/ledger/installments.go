@@ -61,8 +61,9 @@ func (p *Plans) SaveInstallment(ctx context.Context, userSub string, saved Trans
 	}
 	if in == nil {
 		if plan != nil {
-			if _, err := p.Ledger.account(ctx, userSub, plan.AccountID); errors.Is(err, domain.ErrNotFound) {
-				return nil, domain.ErrForbidden // 상대의 비공개 카드로 낸 할부이다.
+			account, err := p.Ledger.account(ctx, userSub, plan.AccountID)
+			if errors.Is(err, domain.ErrNotFound) || err == nil && !account.ownedBy(userSub) {
+				return nil, domain.ErrForbidden // 상대의 비공개나 잔액 공개 카드로 낸 할부이다.
 			} else if err != nil {
 				return nil, err
 			}
@@ -79,11 +80,12 @@ func (p *Plans) SaveInstallment(ctx context.Context, userSub string, saved Trans
 		return nil, err
 	}
 	account, ok := accounts[entry.AccountID]
-	// 상대의 비공개 카드로 낸 공동 거래는 카드를 볼 수 없어도 날짜를 고칠 수 있다.
-	if ok && account.Kind != AccountCreditCard || !ok && (plan == nil || plan.AccountID != entry.AccountID) {
+	owned := ok && account.ownedBy(userSub)
+	// 상대의 비공개나 잔액 공개 카드로 낸 공동 거래는 날짜만 고칠 수 있다.
+	if ok && account.Kind != AccountCreditCard || !owned && (plan == nil || plan.AccountID != entry.AccountID) {
 		return nil, invalid("할부를 낸 카드")
 	}
-	if !ok && *in != (Installment{Count: plan.Count, FeeMinor: plan.FeeMinor, FirstDue: plan.FirstDue}) {
+	if !owned && *in != (Installment{Count: plan.Count, FeeMinor: plan.FeeMinor, FirstDue: plan.FirstDue}) {
 		return nil, domain.ErrForbidden
 	}
 	if plan == nil {

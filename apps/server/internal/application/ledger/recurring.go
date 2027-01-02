@@ -186,13 +186,9 @@ func (p *Plans) CreateRecurring(ctx context.Context, userSub string, in Recurrin
 	}
 	var saved RecurringRule
 	err = p.Ledger.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		if in.Scope == nil { // 개인 계정의 거래가 공동 거래로 상대에게 보이지 않게 한다.
-			accounts, err := p.Ledger.Accounts.AccountsByID(ctx, userSub, []domain.ID{rule.AccountID})
-			if err != nil {
+		if in.Scope == nil {
+			if err := p.planPersonal(ctx, userSub, &rule); err != nil {
 				return err
-			}
-			if account, ok := accounts[rule.AccountID]; ok && account.Visibility != VisibilityShared {
-				rule.Scope = ScopePersonal
 			}
 		}
 		if err := p.checkRecurring(ctx, userSub, &rule, true); err != nil {
@@ -231,6 +227,15 @@ func (p *Plans) CreateRecurring(ctx context.Context, userSub string, in Recurrin
 		return err
 	})
 	return saved, err
+}
+
+// planPersonal은 분담 구분을 보내지 않은 개인 계정의 규칙을 개인 지출로 둔다. 거래가 공동 거래로 상대에게 보이지 않게 한다.
+func (p *Plans) planPersonal(ctx context.Context, userSub string, rule *RecurringRule) error {
+	accounts, err := p.Ledger.Accounts.AccountsByID(ctx, userSub, []domain.ID{rule.AccountID})
+	if account, ok := accounts[rule.AccountID]; ok && account.Visibility != VisibilityShared {
+		rule.Scope = ScopePersonal
+	}
+	return err
 }
 
 // planFirst는 묶은 거래마다 예정일을 정하고 규칙의 다음 예정일을 넣는다. 지난 회차는 새로 만들지 않는다.
@@ -386,6 +391,11 @@ func (p *Plans) PatchRecurring(ctx context.Context, userSub string, id domain.ID
 		setValue(&rule.Scope, in.Scope)
 		setValue(&rule.AutoPost, in.AutoPost)
 		setPatch(&rule.EndedOn, in.EndedOn)
+		if in.Scope == nil && rule.AccountID != old.AccountID {
+			if err := p.planPersonal(ctx, userSub, &rule); err != nil {
+				return err
+			}
+		}
 		if in.Name != nil || in.AccountID != nil || in.ToAccountID.Set || in.CategoryID.Set || in.Amount != nil || in.ToleranceBps != nil ||
 			in.HolidayShift != nil || in.Scope != nil {
 			if err := p.checkRecurring(ctx, userSub, &rule, in.ToAccountID.Set || in.AccountID != nil && rule.ToAccountID != nil); err != nil {
