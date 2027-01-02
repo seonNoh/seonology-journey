@@ -45,6 +45,7 @@ func (m MonthEnd) Total() int64 {
 	return m.CashJPY + m.IncomeJPY - m.RecurringJPY - m.CardJPY - m.VariableJPY
 }
 
+// AccountGroup의 금액은 빚이면 갚을 돈이 양수이다.
 type AccountGroup struct {
 	Kind        ledger.AccountKind
 	AmountJPY   int64
@@ -68,12 +69,16 @@ type Report struct {
 	Proposals  []Proposal
 }
 
-// Highlight는 화면이 문장을 만들 코드와 값이다.
+// Highlight는 화면이 문장을 만들 코드와 값이다. 금액은 엔 정수이고 비율은 소수 네 자리이다.
+//   - savings_rate: current, previous. 지난달의 비율이 없으면 previous가 없다
+//   - net_worth: current, change
+//   - category_up, category_down: category_id, current, previous, last_year. 작년 자료가 없으면 last_year가 없다
 type Highlight struct {
 	Code   string
 	Params map[string]string
 }
 
+// Proposal의 Reason은 median_above(최근 3개월의 중앙값이 예산보다 큼)나 median_below이다.
 type Proposal struct {
 	CategoryID  domain.ID
 	CurrentJPY  int64
@@ -105,7 +110,7 @@ const (
 type Average struct {
 	Source       Source
 	TableID      string // 통계표의 번호
-	Period       string
+	Period       string // e-Stat은 2026-10, KOSIS는 2026-Q3
 	Household    string // two_person, two_or_more_<연령대>
 	Code         string
 	AverageMinor int64

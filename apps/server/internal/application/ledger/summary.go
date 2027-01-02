@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"context"
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
@@ -25,6 +26,59 @@ func NewMonthRange(month string, startDay int, today domain.Date) (MonthRange, e
 		PreviousFrom: addMonths(from, -1), PreviousTo: addDays(from, -1),
 		HistoryFrom: addMonths(from, -3), Today: today,
 	}, nil
+}
+
+// PlannedService는 월 요약에 남은 정기 지출과 출금 예정을 넣은 UseCases이다. 나머지 기능은 *Service와 같다.
+// 정기 지출을 맡은 *Plans가 *Service를 쓰므로 *Service는 Plans를 직접 가질 수 없다.
+type PlannedService struct {
+	*Service
+	Plans UpcomingReader
+}
+
+var _ UseCases = PlannedService{}
+
+func (s PlannedService) GetSummary(ctx context.Context, userSub, month string) (LedgerSummary, error) {
+	service := *s.Service
+	planned := &plannedFigures{SummaryRepo: service.Summaries, plans: s.Plans}
+	service.Summaries = planned
+	summary, err := service.GetSummary(ctx, userSub, month)
+	summary.Upcoming = planned.payments
+	return summary, err
+}
+
+// plannedFigures는 요청 하나에서만 쓴다.
+type plannedFigures struct {
+	SummaryRepo
+	plans    UpcomingReader
+	payments []UpcomingPayment
+}
+
+// MonthFigures는 아직 나가지 않은 정기 지출을 결제 전 예약금에 더한다. 지난달이면 더 나갈 돈이 없다.
+// 이미 만든 pending 거래는 지출 합계에 들어 있고, 카드 대금과 할부 회차는 산 날의 지출이므로 더하지 않는다.
+func (r *plannedFigures) MonthFigures(ctx context.Context, userSub string, period MonthRange) (MonthFigures, error) {
+	figures, err := r.SummaryRepo.MonthFigures(ctx, userSub, period)
+	if err != nil || period.Today > period.To {
+		return figures, err
+	}
+	items, err := r.plans.Upcoming(ctx, userSub, max(period.From, period.Today), period.To)
+	if err != nil {
+		return MonthFigures{}, err
+	}
+	reserved := yen(figures.ReservedJPY)
+	for _, item := range items {
+		if item.Type == TypeIncome {
+			continue
+		}
+		r.payments = append(r.payments, item.UpcomingPayment)
+		if item.Kind != "recurring" || item.Type != TypeExpense || item.TransactionID != nil {
+			continue
+		}
+		if reserved, err = reserved.Add(yen(item.BaseJPY)); err != nil {
+			return MonthFigures{}, moneyError(err)
+		}
+	}
+	figures.ReservedJPY = reserved.Minor
+	return figures, nil
 }
 
 // summarizeMonth는 월 요약을 계산한다. 식은 docs/04.md의 「예산」이다.

@@ -25,6 +25,13 @@ func spending(alias string, param int) string {
 	return alias + ".type IN ('expense', 'refund') AND " + counted(alias, param)
 }
 
+// 가계 현황의 저장소가 같은 조건으로 더하도록 공개한다.
+var (
+	Counted  = counted
+	Spending = spending
+	RateSQL  = rateSQL
+)
+
 // collectInto는 묶음의 결과를 target에 모은다.
 func collectInto[T any](batch *pgx.Batch, target *[]T, scan pgx.RowToFunc[T], sql string, args ...any) {
 	batch.Queue(sql, args...).Query(func(rows pgx.Rows) error {
@@ -101,8 +108,11 @@ var monthTotalsSQL = `SELECT coalesce(-sum(s.base_minor_jpy) FILTER (WHERE t.typ
 	FROM ledger_transactions t JOIN ledger_splits s ON s.transaction_id = t.id JOIN ledger_categories c ON c.id = s.category_id
 	WHERE t.type IN ('expense', 'refund', 'income') AND ` + counted("t", 1) + ` AND ` + inMonth
 
-// everyday는 지출 속도에 넣는 변동 지출이다. 일회성 지출과 여행 지출은 뺀다.
-var everyday = spending("t", 1) + ` AND NOT t.one_off AND t.trip_id IS NULL AND c.cost_type = 'variable'`
+// PacedClause는 지출 속도에 넣는 거래이다. 일회성 지출, 여행 지출, 정기 지출은 뺀다. 정기 지출은 예정액으로 따로 더한다.
+const PacedClause = "NOT t.one_off AND t.trip_id IS NULL AND t.recurring_id IS NULL"
+
+// everyday는 지출 속도에 넣는 변동 지출이다.
+var everyday = spending("t", 1) + ` AND ` + PacedClause + ` AND c.cost_type = 'variable'`
 
 // paceSQL은 거래마다 한 행이다. 평소의 10배가 넘는 거래를 빼려면 거래별 금액이 필요하다. 오늘보다 뒤의 거래는 속도에 넣지 않는다.
 var paceSQL = `SELECT sum(s.base_minor_jpy)::bigint
@@ -245,6 +255,18 @@ func (r Repository) MonthFigures(ctx context.Context, userSub string, period app
 	}
 	figures.ReservedJPY, err = reservedJPY(reserved)
 	return figures, err
+}
+
+// WeekFigures는 7일의 합계를 한 번의 왕복으로 읽는다. PreviousJPY는 바로 앞 7일이고, 분류에 상위 분류의 합계를 넣지 않는다.
+func (r Repository) WeekFigures(ctx context.Context, userSub string, from, to, previousFrom domain.Date) (app.MonthFigures, error) {
+	var figures app.MonthFigures
+	batch := &pgx.Batch{}
+	collectInto(batch, &figures.Categories, scanCategory, categoriesSQL("false", `t.booked_on BETWEEN $4::text::date AND $3::text::date`,
+		`t.booked_on >= $2::text::date`), userSub, string(from), string(to), string(previousFrom))
+	collectInto(batch, &figures.Days, scanDay, daysSQL(inMonth), userSub, string(from), string(to))
+	batch.Queue(hiddenSQL, userSub, string(from), string(to)).QueryRow(func(row pgx.Row) error { return row.Scan(&figures.HiddenCount) })
+	batch.Queue(reviewSQL, userSub).QueryRow(func(row pgx.Row) error { return row.Scan(&figures.ReviewCount) })
+	return figures, r.send(ctx, batch)
 }
 
 // everydayTotal은 평소 하루 변동 지출 중앙값의 10배가 넘는 거래를 빼고 더한다.
