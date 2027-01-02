@@ -171,6 +171,9 @@ func (w *matchWorld) Patch(_ context.Context, _ string, id domain.ID, in ledger.
 	if in.MerchantName.Set {
 		value.MerchantName = in.MerchantName.Value
 	}
+	if in.ReviewState != nil {
+		value.ReviewState = *in.ReviewState
+	}
 	value.Version++
 	w.transactions[id] = value
 	w.patches = append(w.patches, in)
@@ -567,3 +570,68 @@ func TestDuplicateThenConfirm(t *testing.T) {
 }
 
 var _ ports.TxManager = (*matchWorld)(nil)
+
+// 결제로 만든 초안은 영수증의 가게, 시각, 품목으로 바꾸고, 다른 경로로 만든 거래는 비어 있는 가게만 채운다.
+func TestMatchReplacesCaptureDraft(t *testing.T) {
+	capture := matchID(90)
+	draftID := capture
+	draftID[15] ^= 3
+	old, food, living := matchID(70), matchID(71), matchID(72)
+	for name, test := range map[string]struct {
+		id       domain.ID
+		review   ledger.ReviewState
+		captures []domain.ID
+		found    bool
+		replaced bool
+	}{
+		"내 결제의 초안":   {draftID, ledger.ReviewNeeded, []domain.ID{capture}, false, true},
+		"상대 결제의 초안":  {draftID, ledger.ReviewNeeded, nil, true, true},
+		"사람이 확인한 초안": {draftID, ledger.ReviewConfirmed, []domain.ID{capture}, true, false},
+		"직접 입력":      {matchID(50), ledger.ReviewNeeded, []domain.ID{capture}, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newMatchWorld()
+			noticed := time.Date(2026, 12, 20, 3, 2, 0, 0, time.UTC)
+			w.transactions[test.id] = ledger.Transaction{ID: test.id, Type: ledger.TypeExpense, Status: ledger.StatusPosted, ReviewState: test.review,
+				OccurredAt: noticed, OccurredTZ: "Asia/Tokyo", BookedOn: "2026-12-20", Total: money.Money{Minor: 1200, Currency: "JPY"}, MerchantName: ptr("프레시마트신주쿠"),
+				Visibility: ledger.VisibilityShared, CreatedBy: matchOwner, Version: 1, CaptureIDs: test.captures,
+				Splits: []ledger.TransactionSplit{{CategoryID: old, Amount: money.Money{Minor: 1200, Currency: "JPY"}}}}
+			w.cards[test.id] = "1234"
+			current := w.receipt(1, func(r *Receipt) {
+				r.Payments = []ReceiptPayment{{Last4: ptr("1234")}}
+				r.Items = []ReceiptItem{{ID: matchID(60), NameRaw: "a", AmountMinor: 800, CategoryID: &food}, {ID: matchID(61), NameRaw: "b", AmountMinor: 400, CategoryID: &living}}
+			})
+			matcher := w.matcher()
+			matcher.Targets = draftTargets{w, test.found}
+			if err := matcher.Match(t.Context(), matchOwner, current.ID, current.Version); err != nil {
+				t.Fatal(err)
+			}
+			if len(w.patches) != 1 || !sameValue(w.receipts[current.ID].TransactionID, &test.id) {
+				t.Fatalf("연결하지 않음. 수정 %d번", len(w.patches))
+			}
+			patch := w.patches[0]
+			if !test.replaced {
+				if patch.MerchantName.Set || patch.OccurredAt != nil || patch.Splits != nil || patch.ReviewState != nil {
+					t.Fatal("초안이 아닌 거래의 값을 바꿈")
+				}
+				return
+			}
+			if *patch.MerchantName.Value != "프레시마트" || !patch.OccurredAt.Equal(*current.IssuedAt) || patch.Splits == nil || len(*patch.Splits) != 2 || patch.ReviewState != nil {
+				t.Fatal("영수증의 값으로 바꾸지 않음")
+			}
+			for _, split := range *patch.Splits {
+				if want := map[domain.ID]int64{food: 800, living: 400}[split.CategoryID]; split.AmountMinor != want {
+					t.Errorf("분류 금액 %d, 원하는 값 %d", split.AmountMinor, want)
+				}
+			}
+		})
+	}
+}
+
+// draftTargets는 상대의 결제로 만든 초안을 구분하는 저장소를 대신한다.
+type draftTargets struct {
+	*matchWorld
+	draft bool
+}
+
+func (d draftTargets) CaptureDraft(context.Context, domain.ID) (bool, error) { return d.draft, nil }

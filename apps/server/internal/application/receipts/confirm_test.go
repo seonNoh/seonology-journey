@@ -328,3 +328,40 @@ func TestRejectReceipt(t *testing.T) {
 		}
 	})
 }
+
+// 사람이 영수증을 결제의 초안에 붙이면 영수증의 가게와 시각을 쓴다. 금액은 결제의 값을 유지한다.
+func TestConfirmIntoCaptureDraft(t *testing.T) {
+	for _, draft := range []bool{true, false} {
+		f, current := parsed(t, ledger.VisibilityShared, nil)
+		capture, err := newID()
+		must(t, err)
+		id := capture
+		if draft {
+			id[15] ^= 1
+		} else {
+			id, err = newID()
+			must(t, err)
+		}
+		account, category, needed := categoryID("card"), categoryID("misc"), ledger.ReviewNeeded
+		made := time.Date(2026, 12, 20, 1, 0, 0, 0, time.UTC)
+		tx, err := f.Ledger.Create(t.Context(), owner, ledger.TransactionInput{ID: id, Type: ledger.TypeExpense, OccurredAt: made, OccurredTZ: "Asia/Tokyo",
+			Total: money.Money{Minor: 500, Currency: "JPY"}, MerchantName: pointer("알림의 이름"), AccountID: &account, ReviewState: &needed,
+			Splits:     []ledger.SplitInput{{CategoryID: category, AmountMinor: 500}},
+			Visibility: pointer(ledger.VisibilityShared)})
+		must(t, err)
+		stored := f.db.transactions[tx.ID]
+		stored.CaptureIDs = []domain.ID{capture}
+		f.db.transactions[tx.ID] = stored
+		got := f.confirmed(t, current, ConfirmInput{TransactionID: &tx.ID}).Transaction
+		patch := f.db.patches[len(f.db.patches)-1]
+		if patch.MerchantName.Set != draft || (patch.OccurredAt != nil) != draft || (got.Splits[0].CategoryID != category) != draft {
+			t.Errorf("초안 %v: 가게 %v, 시각 %v, 분류 %v", draft, patch.MerchantName.Set, patch.OccurredAt, got.Splits[0].CategoryID)
+		}
+		if draft && (*patch.MerchantName.Value != *current.MerchantName || !patch.OccurredAt.Equal(*current.IssuedAt)) {
+			t.Error("영수증과 다른 값으로 바꿈")
+		}
+		if got.Total.Minor != 500 || *patch.ReviewState != ledger.ReviewConfirmed {
+			t.Errorf("거래 %d, %s", got.Total.Minor, *patch.ReviewState)
+		}
+	}
+}

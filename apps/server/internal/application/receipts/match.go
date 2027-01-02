@@ -111,15 +111,69 @@ func (m *Matcher) Match(ctx context.Context, userSub string, receiptID domain.ID
 		if next.link == nil {
 			return nil
 		}
-		// 영수증 목록은 거래의 응답에 들어 있으므로 거래의 버전도 올린다. 비어 있는 가게만 영수증의 값으로 채운다.
+		// 영수증 목록은 거래의 응답에 들어 있으므로 거래의 버전도 올린다.
+		// 결제로 만든 초안은 영수증의 값으로 바꾸고, 다른 거래는 비어 있는 가게만 채운다.
 		patch := ledger.TransactionPatch{Version: next.link.Version}
-		if next.link.MerchantID == nil && next.link.MerchantName == nil {
+		draft, err := captureDraft(ctx, m.Targets, *next.link, current.ID)
+		if err != nil {
+			return err
+		}
+		if draft {
+			fillDraft(&patch, current, *next.link)
+			_, sign := transactionType(current.Kind)
+			category := current.Suggested.CategoryID
+			if category == nil && len(next.link.Splits) > 0 {
+				category = &next.link.Splits[0].CategoryID
+			}
+			// 품목의 금액으로 나눌 수 없으면 결제할 때 정한 분류를 그대로 둔다.
+			if divided, err := splits(current.Items, true, category, sign*next.link.Total.Minor); err == nil {
+				patch.Splits = &divided
+			}
+			if next.state == ReviewAutoConfirmed {
+				patch.ReviewState = pointer(ledger.ReviewAuto)
+			}
+		} else if next.link.MerchantID == nil && next.link.MerchantName == nil {
 			patch.MerchantID = ports.PatchField[domain.ID]{Set: current.MerchantID != nil, Value: current.MerchantID}
 			patch.MerchantName = ports.PatchField[string]{Set: current.MerchantName != nil, Value: current.MerchantName}
 		}
 		_, err = m.Ledger.Patch(ctx, userSub, next.link.ID, patch)
 		return err
 	})
+}
+
+// draftFinder는 상대의 결제로 만든 초안도 구분하는 저장소이다. 결제는 수집한 사람만 볼 수 있어 거래의 CaptureIDs만으로는 알 수 없다.
+type draftFinder interface {
+	CaptureDraft(ctx context.Context, transactionID domain.ID) (bool, error)
+}
+
+// captureDraft는 결제로 만들었고 사람이 아직 확인하지 않은 거래인지 확인한다. 다른 영수증이 먼저 붙었으면 그 영수증의 값을 유지한다.
+func captureDraft(ctx context.Context, repo MatchRepo, transaction ledger.Transaction, receiptID domain.ID) (bool, error) {
+	if transaction.ReviewState == ledger.ReviewConfirmed || slices.ContainsFunc(transaction.ReceiptIDs, func(id domain.ID) bool { return id != receiptID }) {
+		return false, nil
+	}
+	if ledger.MadeFromCapture(transaction) {
+		return true, nil
+	}
+	if finder, ok := repo.(draftFinder); ok {
+		return finder.CaptureDraft(ctx, transaction.ID)
+	}
+	return false, nil
+}
+
+// fillDraft는 초안의 가게와 시각을 영수증의 값으로 바꾼다. 영수증에서 읽지 못한 값은 결제의 값을 유지한다.
+func fillDraft(patch *ledger.TransactionPatch, current Receipt, transaction ledger.Transaction) {
+	if current.MerchantName != nil {
+		patch.MerchantName = ports.PatchField[string]{Set: true, Value: current.MerchantName}
+		patch.MerchantID = ports.PatchField[domain.ID]{Set: true, Value: current.MerchantID}
+	}
+	if !current.TimeKnown || current.IssuedAt == nil {
+		return
+	}
+	zone := transaction.OccurredTZ
+	if current.IssuedTZ != nil {
+		zone = *current.IssuedTZ
+	}
+	patch.OccurredAt, patch.OccurredTZ = current.IssuedAt, &zone
 }
 
 // automatic은 작업이 바꿔도 되는 영수증인지 확인한다. 자동 확정한 영수증이면 그때 만든 거래도 반환한다.
