@@ -489,3 +489,45 @@ func TestSnapshotJob(t *testing.T) {
 		t.Fatalf("%s %v", w.repo.snapshot, err)
 	}
 }
+
+// 상대의 비공개 계정으로 보내는 정기 이체의 금액과 계정은 바꿀 수 없다. 이름과 종료일은 고칠 수 있다.
+func TestPatchHiddenTransfer(t *testing.T) {
+	w := newPlanWorld(t)
+	in := w.ruleInput("FREQ=MONTHLY")
+	in.Type, in.CategoryID, in.AccountID, in.ToAccountID = TypeTransfer, nil, w.bank, &w.secret
+	rule := w.rule(in)
+	rule.ToAccountID = nil // B가 조회하면 비어 있다.
+	w.repo.rules[rule.ID] = rule
+	for name, patch := range map[string]RecurringRulePatch{
+		"금액":     {Amount: &money.Money{Minor: 1, Currency: "JPY"}},
+		"보내는 계정": {AccountID: &w.joint},
+		"받는 계정":  {ToAccountID: change(w.joint)},
+		"자동 확정":  {AutoPost: pointer(true)},
+	} {
+		patch.Version = 1
+		if _, err := w.plans.PatchRecurring(t.Context(), userB, rule.ID, patch); !errors.Is(err, domain.ErrForbidden) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := w.plans.PatchRecurring(t.Context(), userB, rule.ID, RecurringRulePatch{Version: 1, Name: pointer("생활비"), EndedOn: change(domain.Date("2026-05-01"))}); err != nil {
+		t.Errorf("이름과 종료일: %v", err)
+	}
+}
+
+// 분담 구분을 보내지 않은 개인 계정의 정기 지출은 상대에게 보이지 않는다.
+func TestPrivateRecurringDefaults(t *testing.T) {
+	w := newPlanWorld(t)
+	for name, account := range map[string]domain.ID{"비공개": w.secret, "잔액 공개": w.partial} {
+		in := w.ruleInput("FREQ=MONTHLY")
+		in.AccountID = account
+		rule := w.rule(in)
+		if err := w.run(RecurringJob); err != nil || rule.Scope != ScopePersonal {
+			t.Fatalf("%s: %s %v", name, rule.Scope, err)
+		}
+		for _, tx := range w.transactions {
+			if *tx.RecurringID == rule.ID && tx.Visibility != VisibilityPrivate {
+				t.Errorf("%s 계정의 거래가 공개됨", name)
+			}
+		}
+	}
+}

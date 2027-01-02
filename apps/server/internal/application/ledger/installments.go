@@ -8,6 +8,7 @@ import (
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	money "git.seonology.com/seonology/seonology-journey/apps/server/internal/domain/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
 
 const codeFee = "fee"
@@ -59,6 +60,13 @@ func (p *Plans) SaveInstallment(ctx context.Context, userSub string, saved Trans
 		return nil, err
 	}
 	if in == nil {
+		if plan != nil {
+			if _, err := p.Ledger.account(ctx, userSub, plan.AccountID); errors.Is(err, domain.ErrNotFound) {
+				return nil, domain.ErrForbidden // 상대의 비공개 카드로 낸 할부이다.
+			} else if err != nil {
+				return nil, err
+			}
+		}
 		return nil, p.instRemove(ctx, userSub, plan)
 	}
 	if saved.Type != TypeExpense || len(saved.Entries) != 1 || saved.Entries[0].AmountMinor >= 0 || !in.FirstDue.Valid() || in.FirstDue < saved.BookedOn ||
@@ -74,6 +82,9 @@ func (p *Plans) SaveInstallment(ctx context.Context, userSub string, saved Trans
 	// 상대의 비공개 카드로 낸 공동 거래는 카드를 볼 수 없어도 날짜를 고칠 수 있다.
 	if ok && account.Kind != AccountCreditCard || !ok && (plan == nil || plan.AccountID != entry.AccountID) {
 		return nil, invalid("할부를 낸 카드")
+	}
+	if !ok && *in != (Installment{Count: plan.Count, FeeMinor: plan.FeeMinor, FirstDue: plan.FirstDue}) {
+		return nil, domain.ErrForbidden
 	}
 	if plan == nil {
 		id, err := newID()
@@ -212,4 +223,31 @@ func (p *Plans) instFee(ctx context.Context, fee InstallmentFee) (TransactionInp
 		}
 	}
 	return input, plan, nil
+}
+
+// InstallmentAudienceChanged는 구매한 거래의 공개 범위를 수수료 거래에도 적용한다. 구매를 비공개로 바꿔도 수수료의 가게와 금액이
+// 상대에게 남지 않게 한다. Service.AudienceChanged에서 부른다.
+func (p *Plans) InstallmentAudienceChanged(ctx context.Context, userSub string, saved Transaction) error {
+	plan, err := p.Repo.InstallmentPlan(ctx, saved.ID)
+	if err != nil || plan == nil {
+		return err
+	}
+	for _, charge := range plan.Charges {
+		if charge.FeeTransactionID == nil {
+			continue
+		}
+		fee, err := p.Ledger.lockTransaction(ctx, userSub, *charge.FeeTransactionID)
+		if errors.Is(err, domain.ErrNotFound) {
+			continue // 사람이 지운 수수료이다.
+		}
+		if err != nil {
+			return err
+		}
+		patch := TransactionPatch{Version: fee.Version, Visibility: &saved.Visibility, Scope: &saved.Scope,
+			BeneficiarySub: ports.PatchField[string]{Set: true, Value: saved.BeneficiarySub}}
+		if _, err := p.Ledger.Patch(ctx, userSub, fee.ID, patch); err != nil {
+			return err
+		}
+	}
+	return nil
 }

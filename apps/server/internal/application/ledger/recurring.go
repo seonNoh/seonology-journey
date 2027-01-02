@@ -186,6 +186,15 @@ func (p *Plans) CreateRecurring(ctx context.Context, userSub string, in Recurrin
 	}
 	var saved RecurringRule
 	err = p.Ledger.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if in.Scope == nil { // 개인 계정의 거래가 공동 거래로 상대에게 보이지 않게 한다.
+			accounts, err := p.Ledger.Accounts.AccountsByID(ctx, userSub, []domain.ID{rule.AccountID})
+			if err != nil {
+				return err
+			}
+			if account, ok := accounts[rule.AccountID]; ok && account.Visibility != VisibilityShared {
+				rule.Scope = ScopePersonal
+			}
+		}
 		if err := p.checkRecurring(ctx, userSub, &rule, true); err != nil {
 			return err
 		}
@@ -360,6 +369,10 @@ func (p *Plans) PatchRecurring(ctx context.Context, userSub string, id domain.ID
 		}
 		if err := kit.CheckVersion(old.Version, in.Version); err != nil {
 			return err
+		}
+		// 받는 계정이 없는 이체는 상대의 비공개 계정으로 보내는 이체이다. 거래와 같이 금액과 계정을 바꿀 수 없다.
+		if old.Type == TypeTransfer && old.ToAccountID == nil && (in.Amount != nil || in.AccountID != nil || in.ToAccountID.Set || in.AutoPost != nil) {
+			return domain.ErrForbidden
 		}
 		rule := old
 		setValue(&rule.Name, in.Name)

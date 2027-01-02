@@ -175,3 +175,48 @@ func TestInstallmentKeepsPaidCharges(t *testing.T) {
 		t.Fatalf("%+v", charges)
 	}
 }
+
+// 상대의 비공개 카드로 낸 공동 거래는 날짜만 고칠 수 있고 할부의 조건은 바꿀 수 없다.
+func TestInstallmentOnHiddenCard(t *testing.T) {
+	w, _ := installmentWorld(t)
+	terms := Installment{Count: 3, FeeMinor: 300, FirstDue: "2026-06-27"}
+	in := w.input(TypeExpense, 10000)
+	in.AccountID, in.Scope, in.Installment = &w.secret, pointer(ScopeShared), &terms
+	tx := w.create(userA, in)
+	for name, patch := range map[string]ports.PatchField[Installment]{
+		"횟수":  change(Installment{Count: 6, FeeMinor: 300, FirstDue: "2026-06-27"}),
+		"수수료": change(Installment{Count: 3, FeeMinor: 9000, FirstDue: "2026-06-27"}),
+		"해제":  {Set: true},
+	} {
+		if _, err := w.patch(userB, w.transactions[tx.ID], TransactionPatch{Installment: patch}); !errors.Is(err, domain.ErrForbidden) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	at := tx.OccurredAt.AddDate(0, 0, 1)
+	if _, err := w.patch(userB, w.transactions[tx.ID], TransactionPatch{OccurredAt: &at}); err != nil {
+		t.Errorf("날짜: %v", err)
+	}
+}
+
+func TestInstallmentAudience(t *testing.T) {
+	w, buy := installmentWorld(t)
+	w.service.AudienceChanged = w.plans.InstallmentAudienceChanged
+	tx := buy(Installment{Count: 3, FeeMinor: 300, FirstDue: "2026-06-27"})
+	w.on("2026-07-27")
+	if err := w.run(StatementsJob); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []Visibility{VisibilityPrivate, VisibilityShared} {
+		if _, err := w.patch(userA, w.transactions[tx.ID], TransactionPatch{Visibility: &want}); err != nil {
+			t.Fatal(err)
+		}
+		if len(w.transactions) != 3 {
+			t.Fatalf("거래 %d건", len(w.transactions))
+		}
+		for _, other := range w.transactions {
+			if other.Visibility != want {
+				t.Errorf("%s로 바꾼 뒤 수수료는 %s", want, other.Visibility)
+			}
+		}
+	}
+}
