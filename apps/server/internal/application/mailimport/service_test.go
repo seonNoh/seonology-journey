@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/secret"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
+	"golang.org/x/net/html"
 )
 
 const (
@@ -469,6 +471,26 @@ func TestHostileContent(t *testing.T) {
 	found := structuredBookings(`<div itemscope itemtype="http://schema.org/LodgingReservation">` + strings.Repeat(scope, 200) + "x" + strings.Repeat("</div>", 201))
 	if len(found) != 0 || time.Since(started) > 5*time.Second {
 		t.Errorf("중첩한 본문: 예약 %d건, %s", len(found), time.Since(started))
+	}
+	var layers strings.Builder
+	for index := range 500 {
+		fmt.Fprintf(&layers, `<div itemprop="p%d">`, index)
+	}
+	document, err := html.Parse(strings.NewReader(`<div itemscope>` + layers.String() + strings.Repeat("가", 1<<20) + strings.Repeat("</div>", 501)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopeNode := document.FirstChild.LastChild.FirstChild
+	properties, total := maxProperties, 0
+	item := microdata(scopeNode, 0, &properties)
+	for _, value := range item {
+		total += len(value.(string))
+	}
+	if len(item) != 501 || total == 0 || total > 500*maxValue || properties != maxProperties-500 {
+		t.Errorf("겹친 속성: %d개, %d바이트, 남은 수 %d", len(item), total, properties)
+	}
+	if properties = 10; len(microdata(scopeNode, 0, &properties)) != 11 {
+		t.Error("속성 수 제한을 지키지 않았습니다")
 	}
 	for _, number := range []json.Number{"1e999999999", "1e-999999999", "-1", "0x10", "1/3", json.Number(strings.Repeat("9", 100000))} {
 		draft, ok := Booking{Category: domain.CategoryDining, Title: "식당", Cost: &number, Currency: pointer("JPY")}.draft()

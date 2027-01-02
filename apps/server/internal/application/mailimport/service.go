@@ -960,8 +960,11 @@ func newCaptures(owner string, message Message, payments []Payment) ([]ledger.Ne
 	return captures, nil
 }
 
-// maxDepth는 schema.org 객체를 따라가는 깊이이다.
-const maxDepth = 8
+const (
+	maxDepth      = 8    // schema.org 객체를 따라가는 깊이
+	maxProperties = 2000 // 본문 하나에서 읽는 microdata 속성 수
+	maxValue      = 4096 // 속성 하나에서 읽는 글자와 요소의 양
+)
 
 // node는 JSON-LD의 객체이다. microdata도 같은 모양으로 바꿔 읽는다.
 type node map[string]any
@@ -976,12 +979,13 @@ func structuredBookings(source string) []Booking {
 		return nil
 	}
 	var roots []any
+	properties := maxProperties
 	var find func(*html.Node)
 	find = func(element *html.Node) {
 		if element.Type == html.ElementNode {
 			if element.Data == "script" {
 				if kind, _ := attribute(element, "type"); strings.EqualFold(strings.TrimSpace(kind), "application/ld+json") {
-					decoder := json.NewDecoder(strings.NewReader(innerText(element)))
+					decoder := json.NewDecoder(strings.NewReader(innerText(element, len(source))))
 					decoder.UseNumber()
 					var value any
 					if decoder.Decode(&value) == nil {
@@ -991,7 +995,7 @@ func structuredBookings(source string) []Booking {
 				return
 			}
 			if _, ok := attribute(element, "itemscope"); ok {
-				roots = append(roots, microdata(element, 0))
+				roots = append(roots, microdata(element, 0, &properties))
 				return
 			}
 		}
@@ -1037,40 +1041,53 @@ func attribute(element *html.Node, name string) (string, bool) {
 	return "", false
 }
 
-func innerText(element *html.Node) string {
-	if element.Type == html.TextNode {
-		return element.Data
-	}
+func innerText(element *html.Node, limit int) string {
 	var content strings.Builder
-	for child := element.FirstChild; child != nil; child = child.NextSibling {
-		content.WriteString(innerText(child))
+	var visit func(*html.Node)
+	visit = func(current *html.Node) {
+		if limit--; limit < 0 {
+			return
+		}
+		if current.Type == html.TextNode {
+			text := current.Data
+			if strings.TrimSpace(text) == "" {
+				text = " "
+			}
+			text = text[:min(len(text), limit+1)]
+			limit -= len(text)
+			content.WriteString(text)
+		}
+		for child := current.FirstChild; child != nil && limit > 0; child = child.NextSibling {
+			visit(child)
+		}
 	}
-	return content.String()
+	visit(element)
+	return strings.ToValidUTF8(content.String(), "")
 }
 
 // microdata는 itemscope 하나를 JSON-LD와 같은 모양의 객체로 바꾼다. 예약에 필요한 깊이보다 깊은 객체는 읽지 않는다.
-func microdata(scope *html.Node, depth int) map[string]any {
+func microdata(scope *html.Node, depth int, left *int) map[string]any {
 	kind, _ := attribute(scope, "itemtype")
 	item := map[string]any{"@type": kind}
 	var visit func(*html.Node)
 	visit = func(element *html.Node) {
-		for child := element.FirstChild; child != nil; child = child.NextSibling {
+		for child := element.FirstChild; child != nil && *left > 0; child = child.NextSibling {
 			if child.Type != html.ElementNode {
 				continue
 			}
 			names, _ := attribute(child, "itemprop")
 			_, nested := attribute(child, "itemscope")
-			if fields := strings.Fields(names); len(fields) > 0 && (!nested || depth < maxDepth) {
+			fields := slices.DeleteFunc(strings.Fields(names), func(name string) bool { _, ok := item[name]; return ok })
+			if len(fields) > 0 && (!nested || depth < maxDepth) {
+				*left--
 				var value any // 이름이 여러 개여도 한 번만 읽는다
 				if nested {
-					value = microdata(child, depth+1)
+					value = microdata(child, depth+1, left)
 				} else {
 					value = propertyValue(child)
 				}
 				for _, name := range fields {
-					if _, ok := item[name]; !ok {
-						item[name] = value
-					}
+					item[name] = value
 				}
 			}
 			if !nested {
@@ -1088,7 +1105,7 @@ func propertyValue(element *html.Node) string {
 			return value
 		}
 	}
-	return innerText(element)
+	return innerText(element, maxValue)
 }
 
 // kind는 형식의 이름이다. "https://schema.org/"는 뗀다.
