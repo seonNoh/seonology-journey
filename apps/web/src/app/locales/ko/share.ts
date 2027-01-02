@@ -1,0 +1,32 @@
+/** 로그인한 화면에서 링크를 만들고 중지하는 문구. 공유 화면(`/s/{토큰}`)의 문구는 src/share/locale.ts에 있다 */
+export const share = {
+  share: {
+    title: '공유 링크',
+    intro: '링크를 받은 사람은 로그인하지 않고 사진을 볼 수 있습니다.',
+    name: '제목',
+    expires: '기간',
+    days: '{{count}}일',
+    plan: '일정 포함',
+    planHint: '숙소 외 일반 카드 제목에 적은 내용은 그대로 공개됩니다.',
+    original: '원본 허용',
+    originalHint: '위치 정보를 뺀 JPEG 사본을 내려받을 수 있습니다.',
+    create: '링크 만들기',
+    creating: '만드는 중',
+    url: '링크 주소',
+    copy: '복사',
+    copied: '링크 주소를 복사했습니다.',
+    copyFailed: '복사하지 못했습니다. 링크 주소를 직접 복사해 주세요.',
+    once: '이 창을 닫으면 링크 주소를 다시 볼 수 없습니다.',
+    noUrl: '링크 주소를 받지 못했습니다. 아래에서 중지하고 다시 만들어 주세요.',
+    active: '사용 중인 링크',
+    none: '사용 중인 링크가 없습니다.',
+    until: '{{at}}까지',
+    views: '조회 {{count}}회',
+    stop: '중지',
+    stopLabel: '중지: {{title}}',
+    stopTitle: '링크를 중지할까요?',
+    stopMessage:
+      '링크가 바로 열리지 않습니다. 이미 연 화면의 사진은 최대 15분 동안 보일 수 있습니다.',
+    stopped: '링크를 중지했습니다.',
+  },
+}

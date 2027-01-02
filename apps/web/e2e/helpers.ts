@@ -8,6 +8,8 @@ import {
   type TestInfo,
 } from '@playwright/test'
 import { timelineLeaks, visitBatchProblems } from './fixtures/timeline'
+import { publicShareProblems } from './mock-server/check'
+import { jwt, uuidv7 } from './mock-server/util'
 
 export const MOCK = `http://localhost:${process.env.E2E_API_PORT ?? 4010}`
 export const APP = `http://localhost:${process.env.E2E_APP_PORT ?? 4173}`
@@ -62,6 +64,8 @@ export interface MockStats {
     validationFailures: string[]
     calendarConnectBodies: Record<string, unknown>[]
     unauthorized: number
+    /** 로그인 없는 경로에 `Authorization`을 보낸 요청의 수 */
+    publicWithAuth: number
     idempotency: { keyed: number; replayed: number; mismatched: number }
   }
   ws: {
@@ -87,13 +91,31 @@ export interface MockStats {
   visitBatches: string[]
   uploads: {
     mediaId: string
-    kind: 'media' | 'poster'
+    /** 원본은 `media`이다 */
+    kind: 'media' | 'poster' | 'playback' | 'preview' | 'motion'
+    /** `/uploads`로 올린 파일에만 있다 */
+    uploadId?: string
     sha256Matches: boolean
     size: number
     mime?: string
     width?: number
     height?: number
   }[]
+  /** `/uploads`의 조각별 수신 횟수. 완료하거나 취소한 뒤에도 남는다 */
+  parts: {
+    uploadId: string
+    mediaId: string
+    role: string
+    number: number
+    received: number
+    rejected: number
+  }[]
+  /** `DELETE /uploads/{id}`를 받은 업로드 번호 */
+  aborted: string[]
+  /** 서버 zip을 내려받은 기록 */
+  downloads: { file_name: string; names: string[]; completed: boolean }[]
+  /** 만들어 둔 예시 그림의 수. 사진 수와 관계없이 몇십 장이어야 한다 */
+  imageCache: number
   pushDevices: Record<string, unknown>[]
   retriedJobs: string[]
   counts: { trips: number; cards: number; media: number }
@@ -240,6 +262,117 @@ export async function expectVisitBatchesClean(request: APIRequestContext): Promi
   expect(visitBatches.flatMap(timelineLeaks)).toEqual([])
   return visitBatches
 }
+
+// ───────── 사진과 동영상(5단계) ─────────
+
+async function control<T>(request: APIRequestContext, path: string, data: object): Promise<T> {
+  const r = await request.post(`${MOCK}/__mock/${path}`, { data })
+  expect(r.ok(), await r.text()).toBeTruthy()
+  return r.json()
+}
+
+/** 화면을 거치지 않고 목 API를 부른다. 앨범이나 공유 링크를 미리 만들 때 쓴다. `path`는 `/api/v1` 뒤의 경로이다 */
+export async function mockApi<T = any>(
+  request: APIRequestContext,
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+  path: string,
+  data?: object,
+  user: 'seon' | 'kkogu' = 'seon',
+): Promise<T> {
+  const token = jwt({ preferred_username: user, exp: Math.floor(Date.now() / 1000) + 600 })
+  const r = await request.fetch(`${MOCK}/api/v1${path}`, {
+    method,
+    data,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      // 실제 웹 앱처럼 보내야 공유 링크가 앱의 주소로 만들어진다
+      Origin: APP,
+      ...(method === 'GET' ? {} : { 'Idempotency-Key': uuidv7() }),
+    },
+  })
+  const text = await r.text()
+  expect(r.ok(), `${method} ${path}: ${text}`).toBeTruthy()
+  return (text ? JSON.parse(text) : undefined) as T
+}
+
+export interface MediaSeed {
+  count: number
+  videos: number
+  first: string
+  last: string
+  /** 사진이 있는 날짜와 장수. 오래된 날짜부터이다 */
+  dates: { date: string; count: number }[]
+}
+
+/** 사진을 여러 장 만든다. 기본은 2024-01-01부터 250일에 5,000장이며 여행이 없다. 같은 옵션이면 결과가 항상 같다 */
+export const seedMedia = (
+  request: APIRequestContext,
+  options: { count?: number; days?: number; start?: string; tripId?: string } = {},
+): Promise<MediaSeed> => control(request, 'media-seed', options)
+
+/** 조각 전송의 실패와 지연. 적지 않은 항목은 그대로 두며 `resetMock`이 처음 값으로 되돌린다 */
+export const mockUploads = (
+  request: APIRequestContext,
+  state: {
+    /** 조각마다 응답을 늦추는 시간 */
+    delayMs?: number
+    /** 완료한 뒤 썸네일이 생길 때까지의 시간 */
+    processMs?: number
+    /** 이 번호의 조각을 `times`번 실패시킨다. `status`가 0이면 연결을 끊는다 */
+    failPart?: { number: number; status?: number; times?: number } | null
+    /** 이 번호의 조각을 받는 순간 앞서 서명한 주소를 모두 403으로 만든다 */
+    expireAtPart?: number | null
+    /** 앞서 서명한 주소를 바로 403으로 만든다 */
+    expire?: true
+    /** 다음 요청 `times`건을 거절한다. 409는 create와 complete에만 있다 */
+    reject?: {
+      op: 'create' | 'get' | 'sign' | 'complete' | 'abort'
+      status: 409 | 429 | 503
+      times?: number
+    } | null
+  },
+): Promise<unknown> => control(request, 'uploads', state)
+
+/** 공유 링크를 만료시킨다. 번호가 없으면 모두 만료시킨다 */
+export const expireShares = (request: APIRequestContext, id?: string): Promise<unknown> =>
+  control(request, 'share-expire', id ? { id } : {})
+
+/** 공유 화면이 이미 받은 사진 주소만 403으로 만든다. 링크는 그대로 유효하다 */
+export const expireShareUrls = (request: APIRequestContext): Promise<unknown> =>
+  control(request, 'share-expire', { urls: true })
+
+/** 공유 화면과 서버 zip이 429를 돌려주기 전까지 받을 요청 수. null이면 제한을 없앤다 */
+export const limitPublic = (
+  request: APIRequestContext,
+  remaining: number | null,
+): Promise<unknown> => control(request, 'share-limit', { remaining })
+
+/** 서버 zip을 나누는 크기를 바꾸거나 이미 만든 주소를 만료시킨다 */
+export const mockDownloads = (
+  request: APIRequestContext,
+  state: { maxBytes?: number; expire?: true },
+): Promise<unknown> => control(request, 'downloads', state)
+
+/** 이미 받은 조각이 다시 오지 않았고 받은 파일의 SHA-256이 모두 맞는지 확인한다 */
+export async function expectNoPartResent(request: APIRequestContext): Promise<MockStats['parts']> {
+  const { parts, uploads } = await mockStats(request)
+  expect(parts.length, '받은 조각의 수').toBeGreaterThan(0)
+  expect(parts.filter((p) => p.received > 1)).toEqual([])
+  expect(uploads.filter((u) => !u.sha256Matches)).toEqual([])
+  return parts
+}
+
+/** 공유 응답의 원문에 허용하지 않은 필드와 `secrets`가 없고, 로그인 토큰을 보내지 않았는지 확인한다 */
+export async function expectShareClean(
+  request: APIRequestContext,
+  text: string,
+  secrets: string[] = [],
+): Promise<void> {
+  expect(publicShareProblems(text, secrets)).toEqual([])
+  expect((await mockStats(request)).api.publicWithAuth).toBe(0)
+}
+
+export { readZip } from './mock-server/check'
 
 /** 시험용 PNG(밝은 하늘색 단색 블록). 크기는 작게 유지한다 */
 export { scenePng, sha256Hex } from './mock-server/png'

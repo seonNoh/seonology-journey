@@ -3,8 +3,10 @@ import { env } from '@/lib/env'
 import { getAccessToken } from './auth'
 import { api, ApiError, unwrap } from './client'
 import { qk, qkAll } from './keys'
+import { albumMediaKeys, applyMediaChanges, mediaRelatedKeys } from './mediaCache'
 import type {
   Checklist,
+  MediaItem,
   PlaceDetail,
   PlanCard,
   SyncChange,
@@ -79,14 +81,16 @@ export function keysForChange(qc: QueryClient, change: SyncChange): QueryKey[] {
       return [trip ? qk.checklists(trip) : qkAll.checklists]
     }
     case 'media':
-      return tripId
-        ? [qk.media, [...qkAll.vouchers, tripId], qk.highlights(tripId)]
-        : [qk.media, qkAll.vouchers, qkAll.highlights]
+      // 목록은 mediaChanges가 바뀐 사진만 고친다
+      return [qk.mediaDetail(id), ...mediaRelatedKeys(tripId)]
+    case 'album':
+      return [qk.albums, ...albumMediaKeys(qc, id)]
     case 'user_settings':
       return [qk.settings]
     case 'transaction':
       // 공동에서 개인으로 바뀐 거래는 상대에게 본문 없는 삭제로 온다. 여행을 찾지 않고 모두 다시 읽는다
-      return [qk.ledger, qkAll.review, qkAll.expenses]
+      // 사진의 상세에는 연결한 거래가 있다
+      return [qk.ledger, qkAll.review, qkAll.expenses, qkAll.mediaDetails]
     case 'receipt':
     case 'receipt_scan':
       // 월 요약에는 확인할 건수가 있다
@@ -140,10 +144,23 @@ export function keysForChange(qc: QueryClient, change: SyncChange): QueryKey[] {
   }
 }
 
+/** 바뀐 사진. 같은 사진이 여러 번 바뀌었으면 마지막 값만 남는다 */
+function mediaChanges(changes: SyncChange[]): Map<string, MediaItem | null> {
+  const media = new Map<string, MediaItem | null>()
+  for (const { entity, id, op, data } of changes) {
+    if (entity !== 'media') continue
+    if (op === 'delete') media.set(id, null)
+    // 본문은 GET /media의 항목과 같은 형식이다
+    else if (data) media.set(id, data as unknown as MediaItem)
+  }
+  return media
+}
+
 export function invalidateForChanges(qc: QueryClient, changes: SyncChange[]): void {
   const keys = new Map<string, QueryKey>()
-  for (const change of changes)
-    for (const key of keysForChange(qc, change)) keys.set(JSON.stringify(key), key)
+  const add = (key: QueryKey) => keys.set(JSON.stringify(key), key)
+  applyMediaChanges(qc, mediaChanges(changes)).forEach(add)
+  for (const change of changes) keysForChange(qc, change).forEach(add)
   for (const queryKey of keys.values()) void qc.invalidateQueries({ queryKey })
 }
 

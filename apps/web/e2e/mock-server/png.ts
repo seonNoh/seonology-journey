@@ -97,6 +97,16 @@ export function receiptPng(width: number, height: number, lines: number): Buffer
   return encodeRgb(width, height, raw)
 }
 
+/** 그림의 내용을 바꾸지 않고 IEND 앞에 tEXt 청크를 넣는다. `text`는 `이름\\0값` 형식이다 */
+export function pngText(png: Buffer, text: string): Buffer {
+  const end = png.length - 12
+  return Buffer.concat([
+    png.subarray(0, end),
+    chunk('tEXt', Buffer.from(text, 'latin1')),
+    png.subarray(end),
+  ])
+}
+
 export const sha256Hex = (b: Buffer | Uint8Array): string =>
   createHash('sha256').update(b).digest('hex')
 

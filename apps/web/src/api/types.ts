@@ -168,6 +168,31 @@ export type AreaRecommendation = S['AreaRecommendation']
 export type WeekendPlan = S['WeekendPlan']
 export type ExcludedArea = S['ExcludedArea']
 
+/* 사진, 앨범, 공유, 내려받기 */
+export type MediaDetail = S['MediaDetail']
+export type MediaVariant = S['MediaVariant']
+export type OriginalState = S['OriginalState']
+export type ProcessingStatus = S['ProcessingStatus']
+export type MediaDateCount = S['MediaDateCount']
+export type MediaBatchRequest = S['MediaBatchRequest']
+export type BatchConflict = S['BatchConflict']
+export type MediaCluster = S['MediaCluster']
+export type CleanupGroup = S['CleanupGroup']
+export type MediaUploadCreateRequest = S['MediaUploadCreateRequest']
+export type MediaUpload = S['MediaUpload']
+export type UploadRole = S['UploadRole']
+export type PartTarget = S['PartTarget']
+export type CompletedPart = S['CompletedPart']
+export type Album = S['Album']
+export type AlbumCreateRequest = S['AlbumCreateRequest']
+export type AlbumPatchRequest = S['AlbumPatchRequest']
+export type AlbumItemsRequest = S['AlbumItemsRequest']
+export type ShareLink = S['ShareLink']
+export type ShareLinkCreateRequest = S['ShareLinkCreateRequest']
+export type DownloadCreateRequest = S['DownloadCreateRequest']
+export type DownloadFile = S['DownloadFile']
+export type DownloadResult = S['DownloadResult']
+
 /** `/ws/v1/sync`가 보내는 신호. OpenAPI에 정의가 없어 서버(`sync_hub.go`)의 형식을 옮겼다 */
 export interface SyncWsMessage {
   type: 'sync.changed'

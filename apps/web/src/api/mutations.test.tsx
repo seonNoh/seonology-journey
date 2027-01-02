@@ -95,7 +95,7 @@ describe('사진', () => {
     expect(get.mock.calls[0][1]).toMatchObject({ params: { query: { tripId: 'T', limit: 100 } } })
   })
 
-  it('실시간 갱신은 쪽이 없는 대표 사진 캐시를 건드리지 않는다', () => {
+  it('실시간 갱신은 쪽으로 나눈 목록과 쪽이 없는 대표 사진을 함께 고친다', () => {
     const covers = [{ id: 'M', ai_status: 'pending' }]
     qc.setQueryData(qk.tripCovers, covers)
     qc.setQueryData(qk.mediaList({}, 48), {
@@ -110,7 +110,9 @@ describe('사진', () => {
       ai_tags: ['바다'],
       burst_group_id: null,
     } as MediaUpdatedData)
-    expect(qc.getQueryData(qk.tripCovers)).toBe(covers)
+    expect(qc.getQueryData(qk.tripCovers)).toMatchObject([
+      { id: 'M', ai_status: 'done', ai_tags: ['바다'] },
+    ])
     expect(qc.getQueryData(qk.mediaList({}, 48))).toMatchObject({
       pages: [{ items: [{ id: 'M', ai_status: 'done', ai_tags: ['바다'] }] }],
     })

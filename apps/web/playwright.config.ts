@@ -3,6 +3,10 @@ import { defineConfig, devices } from '@playwright/test'
 /** 기본 포트를 다른 프로세스가 쓰고 있으면 바꾼다. e2e/helpers.ts도 같은 변수를 읽는다 */
 const API_PORT = process.env.E2E_API_PORT ?? '4010'
 const APP_PORT = process.env.E2E_APP_PORT ?? '4173'
+/** 여러 작업자가 같은 폴더에서 동시에 돌리면 빌드 결과가 겹친다. `dist-e2e/<이름>`으로 나누면 Git에서도 제외된다 */
+const DIST = process.env.E2E_DIST ?? 'dist-e2e'
+// Vite는 출력 폴더가 달라도 같은 설정의 동시 실행을 막는다. 폴더를 나눈 때에만 잠금을 끈다
+const LOCK = process.env.E2E_DIST ? ' --bypass-lock' : ''
 const API = `http://localhost:${API_PORT}`
 const APP = `http://localhost:${APP_PORT}`
 
@@ -74,7 +78,12 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `pnpm exec vite build --outDir dist-e2e --emptyOutDir && pnpm exec vite preview --outDir dist-e2e --port ${APP_PORT}`,
+      // 공유 화면은 본 앱의 빌드가 폴더를 비운 뒤에 더한다
+      command: [
+        `pnpm exec vite build --outDir ${DIST} --emptyOutDir${LOCK}`,
+        `pnpm exec vite build --config vite.share.config.ts --outDir ${DIST}${LOCK}`,
+        `pnpm exec vite preview --outDir ${DIST} --port ${APP_PORT}${LOCK}`,
+      ].join(' && '),
       url: `${APP}/login`,
       reuseExistingServer: false,
       timeout: 180_000,

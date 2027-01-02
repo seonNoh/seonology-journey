@@ -36,18 +36,23 @@ export async function uploadVideo(
   const before = (await mockStats(request)).uploads.length
   await page.getByTestId('upload-input').setInputFiles(file)
   await expect(page.getByTestId('upload-tray')).toContainText('완료', { timeout: 30_000 })
-  const added = (await mockStats(request)).uploads.slice(before)
+  const { uploads, parts } = await mockStats(request)
+  const added = uploads.slice(before)
   const poster = added.find((u) => u.kind === 'poster')
   const media = added.find((u) => u.kind === 'media')
   expect(poster, '포스터가 올라가야 한다').toBeTruthy()
   expect(media, '원본이 올라가야 한다').toBeTruthy()
+  // 포스터를 먼저 보내고, 완료는 원본을 먼저 한다
+  const roles = parts.filter((p) => p.mediaId === media!.mediaId).map((p) => p.role)
+  expect(roles).toEqual(['poster', 'original'])
+  expect(added.map((u) => u.kind)).toEqual(['media', 'poster'])
   return { poster: poster!, media: media! }
 }
 
 export interface NoPosterResult {
   poster: undefined
   media: { size: number; sha256Matches: boolean }
-  /** presign·confirm 요청 본문에 포스터 관련 필드가 있었는지 */
+  /** 포스터의 업로드를 시작했는지 */
   sentPoster: boolean
 }
 
@@ -61,9 +66,9 @@ export async function uploadVideoWithoutPoster(
   await page.goto(`/trips/${id}/gallery`)
   await expect(page.getByTestId('photo-item').first()).toBeVisible()
   const before = (await mockStats(request)).uploads.length
-  const sent: string[] = []
+  let started = 0
   page.on('request', (r) => {
-    if (/media:(presign|confirm)$/.test(r.url())) sent.push(r.postData() ?? '')
+    if (r.method() === 'POST' && r.url().endsWith('/api/v1/uploads')) started++
   })
   await page.getByTestId('upload-input').setInputFiles(file)
   await expect(page.getByTestId('upload-tray')).toContainText('완료', { timeout: 40_000 })
@@ -74,12 +79,8 @@ export async function uploadVideoWithoutPoster(
   ).toBeUndefined()
   const media = added.find((u) => u.kind === 'media')
   expect(media, '원본이 올라가야 한다').toBeTruthy()
-  expect(sent).toHaveLength(2)
-  return {
-    poster: undefined,
-    media: media!,
-    sentPoster: sent.some((b) => b.includes('poster')),
-  }
+  expect(started).toBeGreaterThan(0)
+  return { poster: undefined, media: media!, sentPoster: started > 1 }
 }
 
 /** 방금 올린 동영상(`/files/up-` 썸네일)에 재생 표시가 있고 눌러서 재생되는지 */

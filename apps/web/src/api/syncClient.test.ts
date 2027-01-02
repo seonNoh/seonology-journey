@@ -286,6 +286,8 @@ describe('keysForChange', () => {
   const del = (entity: SyncChange['entity']): SyncChange => ({ entity, id: 'X', op: 'delete' })
   const inTrip = { trip_id: 'T' }
   const TRANSACTIONS = ['ledger', 'transactions']
+  const LEDGER = [['ledger'], ['review'], ['expenses'], ['media', 'one']]
+  const MEDIA = [['media', 'dates'], ['media', 'map'], ['media', 'cleanup'], ['albums']]
   const RECEIPT = [
     ['receipts'],
     ['receipt-scan'],
@@ -307,17 +309,22 @@ describe('keysForChange', () => {
       ],
     ],
     ['checklist', upsert('checklist', inTrip), [['checklists', 'T']]],
-    ['media', upsert('media', inTrip), [['media'], ['vouchers', 'T'], ['highlights', 'T']]],
+    [
+      'media',
+      upsert('media', inTrip),
+      [['media', 'one', 'X'], ...MEDIA, ['vouchers', 'T'], ['highlights', 'T']],
+    ],
     [
       '여행 없는 media',
       upsert('media', { trip_id: null }),
-      [['media'], ['vouchers'], ['highlights']],
+      [['media', 'one', 'X'], ...MEDIA, ['vouchers'], ['highlights']],
     ],
+    ['album', upsert('album'), [['albums']]],
     ['user_settings', upsert('user_settings'), [['settings']]],
     ['notification', upsert('notification'), []],
     ['checklist_template', upsert('checklist_template'), []],
-    ['transaction', upsert('transaction', inTrip), [['ledger'], ['review'], ['expenses']]],
-    ['개인으로 바뀐 거래', del('transaction'), [['ledger'], ['review'], ['expenses']]],
+    ['transaction', upsert('transaction', inTrip), LEDGER],
+    ['개인으로 바뀐 거래', del('transaction'), LEDGER],
     ['receipt', upsert('receipt'), RECEIPT],
     ['receipt_scan 삭제', del('receipt_scan'), RECEIPT],
     [
@@ -391,6 +398,17 @@ describe('keysForChange', () => {
     expect(keysForChange(qc, del('trip_day'))).toEqual([['trip', 'T']])
   })
 
+  it('앨범이 바뀌면 그 앨범의 사진 목록만 다시 읽는다', () => {
+    qc.setQueryData(['media', { albumId: 'X' }, 48], { pages: [], pageParams: [] })
+    qc.setQueryData(['media', 'dates', { albumId: 'X' }], [])
+    qc.setQueryData(['media', { albumId: 'Y' }, 48], { pages: [], pageParams: [] })
+    expect(keysForChange(qc, upsert('album'))).toEqual([
+      ['albums'],
+      ['media', { albumId: 'X' }, 48],
+      ['media', 'dates', { albumId: 'X' }],
+    ])
+  })
+
   it('장소 상세는 그 변경이 담긴 것만 다시 읽는다', () => {
     const detail = (id: string, over: object = {}) =>
       qc.setQueryData(['places', 'one', id], { place: { id }, visits: [], wish: null, ...over })
@@ -414,6 +432,11 @@ describe('keysForChange', () => {
     expect(keysForChange(qc, del('plan_card'))).toEqual([['cards'], ['card-count']])
     expect(keysForChange(qc, del('checklist'))).toEqual([['checklists']])
     expect(keysForChange(qc, del('trip_day'))).toEqual([['trip']])
-    expect(keysForChange(qc, del('media'))).toEqual([['media'], ['vouchers'], ['highlights']])
+    expect(keysForChange(qc, del('media'))).toEqual([
+      ['media', 'one', 'X'],
+      ...MEDIA,
+      ['vouchers'],
+      ['highlights'],
+    ])
   })
 })

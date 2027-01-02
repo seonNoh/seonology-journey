@@ -7,10 +7,11 @@ import { Card } from '@/components/Card'
 import { ListRow } from '@/components/ListRow'
 import { useToast } from '@/components/Toast'
 import { Button } from '@/components/ui'
+import { MediaBin } from '@/features/media/trash/MediaBin'
 import { useErrorReporter } from '@/hooks/useErrorReporter'
 import { formatDateDots, formatPeriod, todayIn } from '@/lib/format'
 
-/** 이 브라우저에서 삭제한 여행을 되살린다. 서버에는 휴지통 목록이 없다 */
+/** 휴지통. 여행은 서버에 목록이 없어 이 브라우저에서 삭제한 것만, 사진은 모두 보인다 */
 export function TrashSection() {
   const { t } = useTranslation()
   const { notify } = useToast()
@@ -52,6 +53,7 @@ export function TrashSection() {
       <h2 id="sec-trash-title" className="text-title">
         {t('settings.trash')}
       </h2>
+      <h3 className="text-body font-semibold">{t('cleanup.bin.trips')}</h3>
       <p className="text-sub text-muted">{t('settings.trashHint')}</p>
       {deleted.length === 0 ? (
         <p className="text-body text-muted" data-testid="trash-empty">
@@ -91,6 +93,7 @@ export function TrashSection() {
           </ul>
         </Card>
       )}
+      <MediaBin />
     </section>
   )
 }

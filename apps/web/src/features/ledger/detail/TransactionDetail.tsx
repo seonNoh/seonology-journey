@@ -7,6 +7,7 @@ import { Icon } from '@/components/Icon'
 import { useMoneyText } from '@/components/TransactionRow'
 import { useToast } from '@/components/Toast'
 import { Badge, Button, ErrorNotice, Skeleton } from '@/components/ui'
+import { LinkedPhotos } from '@/features/media/link/LinkedPhotos'
 import { errorText, useErrorReporter } from '@/hooks/useErrorReporter'
 import { formatLongDate, formatTime } from '@/lib/format'
 import { jpy } from '@/lib/money'
@@ -377,6 +378,7 @@ export function TransactionDetail({ id, names }: { id: string; names: LedgerName
             ))}
           </div>
         ) : null}
+        <LinkedPhotos mediaIds={tx.media_ids} />
       </div>
 
       {deleted ? null : (

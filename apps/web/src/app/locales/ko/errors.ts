@@ -1,6 +1,7 @@
 export const errors = {
   error: {
     VERSION_CONFLICT: '다른 기기에서 먼저 수정되었습니다.',
+    CONFLICT: '같은 작업을 이미 처리하고 있거나 내용이 다릅니다. 잠시 뒤 다시 시도해 주세요.',
     UNAUTHORIZED: '로그인이 만료되었습니다. 다시 로그인해 주세요.',
     FORBIDDEN: '권한이 없습니다.',
     NOT_FOUND: '찾을 수 없습니다.',

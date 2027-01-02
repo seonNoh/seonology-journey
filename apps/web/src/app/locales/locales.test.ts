@@ -5,6 +5,7 @@ import { ja } from './ja'
 import { ko } from './ko'
 import { first } from './ko/first'
 import { LABELS } from '@/components/labels'
+import * as shared from '@/share/locale'
 import { PLACE_CATEGORIES } from '@/features/places/placeMeta'
 
 function flatten(o: Record<string, unknown>, prefix = ''): string[] {
@@ -25,6 +26,10 @@ function walk(dir: string): string[] {
         : []
   })
 }
+
+/** 공유 화면은 본 앱의 문구 대신 share/locale.ts를 쓴다 */
+const isSharePage = (file: string) =>
+  /\/(share\/\w+|pages\/SharePage)\.tsx?$/.test(file) && !file.includes('/features/')
 
 const SRC = resolve(import.meta.dirname, '../..')
 const get = (o: Record<string, unknown>, key: string) =>
@@ -66,6 +71,8 @@ describe('locales', () => {
     expect([...seen].some((f) => f.endsWith('TodayPage.tsx'))).toBe(true)
     for (const later of [
       'SettingsPage.tsx',
+      'MediaRoutes.tsx',
+      'UploadManager.tsx',
       'UploadTripSheet.tsx',
       'upload.ts',
       'moreIcons.ts',
@@ -73,6 +80,10 @@ describe('locales', () => {
       'syncClient.ts',
       'places.ts',
       'discover.ts',
+      'uploads.ts',
+      'albums.ts',
+      'shares.ts',
+      'downloads.ts',
     ])
       expect(
         [...seen].filter((f) => f.endsWith(`/${later}`)),
@@ -88,6 +99,18 @@ describe('locales', () => {
     expect(missing).toEqual([])
   })
 
+  it('공유 화면의 문구도 두 언어의 키와 보간 변수가 같고, 일본어 문구에 한글이 없다', () => {
+    const vars = (s: string) => [...s.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).sort()
+    expect(flatten(shared.ja).sort()).toEqual(flatten(shared.ko).sort())
+    for (const k of flatten(shared.ko)) {
+      const [inKo, inJa] = [String(get(shared.ko, k)), String(get(shared.ja, k))]
+      expect(inKo, k).toMatch(/\S/)
+      expect(inJa, k).toMatch(/\S/)
+      expect(inJa, k).not.toMatch(/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/)
+      expect(vars(inJa), k).toEqual(vars(inKo))
+    }
+  })
+
   it('영역 파일끼리 같은 묶음을 정의하지 않는다', () => {
     for (const lang of ['ko', 'ja']) {
       const dir = join(import.meta.dirname, lang)
@@ -101,8 +124,20 @@ describe('locales', () => {
     }
   })
 
-  it('장소 영역의 문구는 첫 화면에 넣지 않는다', () => {
-    for (const group of ['places', 'discover', 'areas', 'timeline', 'zones']) {
+  it('장소와 사진 영역의 문구는 첫 화면에 넣지 않는다', () => {
+    for (const group of [
+      'places',
+      'discover',
+      'areas',
+      'timeline',
+      'zones',
+      'gallery',
+      'uploadQueue',
+      'albums',
+      'cleanup',
+      'share',
+      'download',
+    ]) {
       expect(Object.keys(ko), group).toContain(group)
       expect(Object.keys(first), group).not.toContain(group)
     }
@@ -125,7 +160,8 @@ describe('locales', () => {
       const text = readFileSync(file, 'utf8')
       // 부품의 기본 문구를 쓰는 label('…')도 함께 본다
       for (const m of text.matchAll(/\b(?:t|label)\(\s*'([a-zA-Z0-9_.]+)'/g))
-        if (get(ko, m[1]!) === undefined) missing.push(`${file.replace(SRC, '')}: ${m[1]}`)
+        if (get(isSharePage(file) ? shared.ko : ko, m[1]!) === undefined)
+          missing.push(`${file.replace(SRC, '')}: ${m[1]}`)
     }
     expect(missing).toEqual([])
   })
@@ -136,6 +172,7 @@ describe('locales', () => {
       'category.short': ['schedule', 'transit', 'lodging', 'dining', 'visit_candidate', 'etc'],
       'trip.status': ['planning', 'ongoing', 'completed'],
       country: ['KR', 'JP', 'OTHER'],
+      'cleanup.kind': ['burst', 'duplicate', 'blurry', 'large_video'],
       'card.enum.status': ['candidate', 'planned', 'confirmed', 'completed', 'skipped'],
       'card.enum.mode': [
         'rail',
@@ -160,17 +197,31 @@ describe('locales', () => {
       'gallery.axis': ['day', 'place', 'theme', 'best'],
       'gallery.theme': ['all', 'food', 'scenery', 'portrait', 'lodging'],
       'guide.geo': ['denied', 'unavailable', 'unsupported'],
-      'upload.state': [
+      'uploadQueue.state': [
         'queued',
         'hash',
         'poster',
         'presign',
         'put',
         'confirm',
+        'paused',
         'done',
         'duplicate',
         'error',
       ],
+      'uploadQueue.reason': [
+        'network',
+        'storage',
+        'type',
+        'photoSize',
+        'videoSize',
+        'empty',
+        'unreadable',
+      ],
+      'download.failure': ['network', 'space', 'absent', 'expired', 'failed'],
+      'gallery.originalState': ['pending', 'stored', 'skipped'],
+      'gallery.processingState': ['pending', 'ready', 'failed'],
+      'gallery.type': ['photo', 'video'],
       'error.conflict': [
         'card',
         'trip',
@@ -193,6 +244,7 @@ describe('locales', () => {
       'trip.tabs': ['label', 'plan', 'ledger', 'checklist', 'photos'],
       error: [
         'VERSION_CONFLICT',
+        'CONFLICT',
         'UNAUTHORIZED',
         'FORBIDDEN',
         'NOT_FOUND',

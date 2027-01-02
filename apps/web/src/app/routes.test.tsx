@@ -31,6 +31,10 @@ vi.mock('@/pages/PlanPage', () => ({ PlanPage: stub('plan') }))
 vi.mock('@/pages/TripLedgerPage', () => ({ TripLedgerPage: stub('trip-ledger') }))
 vi.mock('@/pages/TripChecklistPage', () => ({ TripChecklistPage: stub('trip-checklist') }))
 vi.mock('@/pages/GalleryPage', () => ({ GalleryPage: stub('gallery') }))
+vi.mock('@/pages/CleanupPage', () => ({ CleanupPage: stub('cleanup') }))
+vi.mock('@/pages/MediaPage', () => ({ MediaPage: stub('media') }))
+vi.mock('@/pages/AlbumsPage', () => ({ AlbumsPage: stub('albums') }))
+vi.mock('@/pages/AlbumPage', () => ({ AlbumPage: stub('album') }))
 vi.mock('@/pages/GuidePage', () => ({
   GuidePage: () => {
     throw new Error('chunk')
@@ -93,8 +97,13 @@ describe('웹 주소', () => {
     ['/trips/t1/ledger', 'trip-ledger'],
     ['/trips/t1/checklist', 'trip-checklist'],
     ['/trips/t1/gallery', 'gallery'],
+    ['/trips/t1/gallery/cleanup', 'cleanup'],
     ['/calendar?month=2026-12', 'calendar'],
     ['/gallery?type=video&q=a', 'gallery'],
+    ['/gallery/cleanup', 'cleanup'],
+    ['/media/m1', 'media'],
+    ['/albums', 'albums'],
+    ['/albums/a1', 'album'],
     ['/settings?trip=t1#sec-jobs', 'settings'],
     ['/settings/calendar/callback?code=a&state=b', 'callback'],
     ['/ledger?month=2027-01&category=c&trip=t&payer=seon', 'ledger'],
@@ -127,8 +136,10 @@ describe('웹 주소', () => {
     '/discover/nearby',
     '/search?q=a',
     '/recaps/2026',
-    '/media/m1',
-    '/albums/a1',
+    '/gallery/shares',
+    '/media',
+    '/media/m1/edit',
+    '/albums/a1/edit',
     '/s/token',
     '/trips/t1/recap',
   ])('뒤 단계의 주소 %s는 없는 주소이다', async (path) => {

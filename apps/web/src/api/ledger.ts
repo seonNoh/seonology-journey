@@ -45,7 +45,7 @@ const refresh = (qc: QueryClient, keys: readonly QueryKey[]) =>
   Promise.all(keys.map((queryKey) => qc.invalidateQueries({ queryKey })))
 
 /**
- * 거래가 바뀌면 요약, 예산, 정산, 계정 잔액, 여행 지출, 확인함이 함께 바뀐다.
+ * 거래가 바뀌면 요약, 예산, 정산, 계정 잔액, 여행 지출, 확인함, 사진에 붙은 지출이 함께 바뀐다.
  * 지운 거래의 상세를 다시 읽으면 404이므로 `removed`는 표시만 해 두고 다음에 열 때 읽는다.
  */
 export function refreshTransactions(qc: QueryClient, removed: readonly string[] = []) {
@@ -57,7 +57,7 @@ export function refreshTransactions(qc: QueryClient, removed: readonly string[] 
       predicate: ({ queryKey }) =>
         !(queryKey[1] === 'transaction' && removed.includes(String(queryKey[2]))),
     }),
-    refresh(qc, [qkAll.review, qkAll.expenses]),
+    refresh(qc, [qkAll.review, qkAll.expenses, qkAll.mediaDetails]),
   ])
 }
 

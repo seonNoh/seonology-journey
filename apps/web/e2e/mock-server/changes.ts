@@ -1,3 +1,4 @@
+import { albumOut } from './albums'
 import { budgetOut } from './budgets'
 import {
   accountOut,
@@ -21,6 +22,7 @@ export type Entity =
   | 'plan_card'
   | 'checklist'
   | 'media'
+  | 'album'
   | 'user_settings'
   | 'household_settings'
   | LedgerKind
@@ -103,6 +105,10 @@ function current(entity: Entity, id: string, user: string): Rec | undefined {
       const m = store.media.get(id)
       return m && withOrigin(m.item, store.origin)
     }
+    case 'album': {
+      const a = store.albums.get(id)
+      return a && albumOut(a)
+    }
     case 'user_settings':
       return id === subOf(user) ? settingsOf(user) : undefined
     case 'household_settings':
@@ -162,6 +168,7 @@ export function listChanges(
     ...[...store.cards.keys()].map((id) => ({ entity: 'plan_card' as const, id })),
     ...[...store.checklists.keys()].map((id) => ({ entity: 'checklist' as const, id })),
     ...[...store.media.keys()].map((id) => ({ entity: 'media' as const, id })),
+    ...[...store.albums.keys()].map((id) => ({ entity: 'album' as const, id })),
     { entity: 'user_settings', id: subOf(user) },
     { entity: 'household_settings', id: '1' },
     // 처음 받는 기기에는 상대의 개인 자료가 있다는 사실도 보내지 않는다

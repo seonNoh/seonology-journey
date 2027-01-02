@@ -436,11 +436,15 @@ const SIMPLE = [
 ] as const
 
 function setSimple(t: Rec, b: Rec, user: string): void {
+  // 휴지통에 있는 사진은 응답에 없어 목록에서 빠진 채로 온다. 되살리면 다시 보이도록 연결을 남긴다
+  const trashed = (t.media_ids as string[]).filter((id) => store.mediaTrash.has(id))
   for (const k of SIMPLE) if (b[k] !== undefined) t[k] = b[k]
+  if (b.media_ids) t.media_ids = [...new Set([...b.media_ids, ...trashed])]
   if (t.refund_of && t.type !== 'refund') throw bad('refund_of는 환불에만 씁니다.')
   if (b.refund_of) refer('transaction', b.refund_of, user)
   if (t.card_id && !store.cards.has(t.card_id)) throw bad('카드가 없습니다.')
-  if (t.media_ids.some((id: string) => !store.media.has(id))) throw bad('사진이 없습니다.')
+  if (t.media_ids.some((id: string) => !store.media.has(id) && !store.mediaTrash.has(id)))
+    throw bad('사진이 없습니다.')
 }
 
 /** 여행을 바꾸면 일차도 그 여행의 같은 날짜로 맞춘다 */

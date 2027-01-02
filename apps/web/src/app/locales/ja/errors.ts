@@ -3,6 +3,7 @@ import type * as ko from '../ko/errors'
 export const errors: typeof ko.errors = {
   error: {
     VERSION_CONFLICT: '他の端末で先に更新されました。',
+    CONFLICT: '同じ操作を処理中か、内容が異なります。しばらくしてからもう一度お試しください。',
     UNAUTHORIZED: 'ログインの有効期限が切れました。もう一度ログインしてください。',
     FORBIDDEN: '権限がありません。',
     NOT_FOUND: '見つかりません。',

@@ -4,7 +4,7 @@ import { Sheet } from '@/components/Sheet'
 import { Button, Field, Select } from '@/components/ui'
 import { formatPeriod } from '@/lib/format'
 
-/** 여행 밖에서 올릴 때 여행을 고르는 시트. 첫 화면을 줄이려고 UploadProvider가 열 때 받는다 */
+/** 여행 밖에서 올릴 때 여행을 고르는 시트. `UploadManager`와 함께 나중에 받는다 */
 export default function UploadTripSheet({
   open,
   onClose,

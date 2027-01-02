@@ -10,7 +10,14 @@ const map = {
   setCenter: vi.fn(),
   setZoom: vi.fn(),
   getZoom: () => 12,
+  getBounds: () => ({ toJSON: () => bounds }),
+  addListener: (_name: string, listener: () => void) => {
+    idle = listener
+    return { remove: () => (idle = undefined) }
+  },
 }
+let bounds = { west: 139, south: 35, east: 140, north: 36 }
+let idle: (() => void) | undefined
 
 vi.mock('@vis.gl/react-google-maps', () => {
   const Pass = ({ children }: { children?: ReactNode }) => <>{children}</>
@@ -98,4 +105,64 @@ it('마커가 늦게 와도 옮기고, 좌표가 없는 카드이면 전체를 �
   expect(map.panTo).toHaveBeenCalledWith({ lat: 35, lng: 139 })
   rerender(view([a, b], 'none'))
   expect(map.fitBounds).toHaveBeenCalledTimes(1)
+})
+
+it('범위를 알리는 지도는 처음 한 번만 맞추고, 마커가 바뀌어도 화면을 그대로 둔다', () => {
+  const seen: unknown[] = []
+  const live = (markers: MapMarker[]) => (
+    <GoogleMapView
+      markers={markers}
+      keepView
+      onViewChange={(v) => seen.push(v)}
+      ariaLabel="지도"
+      fallbackText=""
+    />
+  )
+  const { rerender, unmount } = render(live([]))
+  // 마커가 오기 전의 기본 위치는 알리지 않는다
+  idle?.()
+  expect(seen).toEqual([])
+  rerender(live([a, b]))
+  expect(map.fitBounds).toHaveBeenCalledTimes(1)
+  idle?.()
+  expect(seen).toEqual([{ west: 139, south: 35, east: 140, north: 36, zoom: 12 }])
+  rerender(live([a]))
+  rerender(live([]))
+  expect(map.fitBounds).toHaveBeenCalledTimes(1)
+  expect(map.setCenter).not.toHaveBeenCalledWith({ lat: 35, lng: 139 })
+  // 날짜 변경선을 넘으면 경도 전체를 알린다
+  bounds = { west: 170, south: -10, east: -170, north: 10 }
+  idle?.()
+  expect(seen[1]).toEqual({ west: -180, south: -10, east: 180, north: 10, zoom: 12 })
+  unmount()
+  expect(idle).toBeUndefined()
+})
+
+it('target이 바뀔 때만 그 위치와 배율로 옮긴다', () => {
+  const target = { lat: 35, lng: 139, zoom: 15 }
+  const aimed = (markers: MapMarker[]) => (
+    <GoogleMapView markers={markers} target={target} keepView ariaLabel="지도" fallbackText="" />
+  )
+  const { rerender } = render(aimed([a]))
+  rerender(aimed([b]))
+  expect(map.setZoom).toHaveBeenCalledTimes(1)
+  expect(map.setZoom).toHaveBeenCalledWith(15)
+  expect(map.panTo).toHaveBeenCalledWith({ lat: 35, lng: 139 })
+})
+
+it('사진 핀은 사진과 개수를 보이고 이름으로 누를 수 있다', () => {
+  const onMarkerClick = vi.fn()
+  const pin: MapMarker = { ...a, label: '사진 3장', imageUrl: '/a.webp', count: 3 }
+  const { getByRole } = render(
+    <GoogleMapView
+      markers={[pin]}
+      onMarkerClick={onMarkerClick}
+      ariaLabel="지도"
+      fallbackText=""
+    />,
+  )
+  const button = getByRole('button', { name: '사진 3장' })
+  expect(button.querySelector('img')).toHaveAttribute('src', '/a.webp')
+  expect(button).toHaveTextContent('3')
+  expect(button.style.width).toBe('48px')
 })

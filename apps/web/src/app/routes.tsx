@@ -19,7 +19,6 @@ const TripLedgerPage = lazyPage(() =>
 const TripChecklistPage = lazyPage(() =>
   import('@/pages/TripChecklistPage').then((m) => m.TripChecklistPage),
 )
-const GalleryPage = lazyPage(() => import('@/pages/GalleryPage').then((m) => m.GalleryPage))
 const GuidePage = lazyPage(() => import('@/pages/GuidePage').then((m) => m.GuidePage))
 const CalendarPage = lazyPage(() => import('@/pages/CalendarPage').then((m) => m.CalendarPage))
 const SettingsPage = lazyPage(() => import('@/pages/SettingsPage').then((m) => m.SettingsPage))
@@ -45,6 +44,8 @@ const LedgerPricesPage = lazyPage(() =>
 )
 const ReviewPage = lazyPage(() => import('@/pages/ReviewPage').then((m) => m.ReviewPage))
 const ReceiptPage = lazyPage(() => import('@/pages/ReceiptPage').then((m) => m.ReceiptPage))
+// 사진, 한 장 보기, 앨범, 정리할 사진의 화면도 장소처럼 주소까지 한 파일로 묶는다
+const MediaRoutes = lazyPage(() => import('./MediaRoutes').then((m) => m.MediaRoutes))
 // 장소와 추천의 화면 다섯 개는 주소까지 한 파일로 묶어 첫 화면의 크기를 줄인다
 const PlaceRoutes = lazyPage(() => import('./PlaceRoutes').then((m) => m.PlaceRoutes))
 const LoginPage = lazyPage(() => import('@/pages/LoginPage').then((m) => m.LoginPage))
@@ -78,11 +79,13 @@ export function AppRoutes() {
             <Route index element={page(PlanPage)} />
             <Route path="ledger" element={page(TripLedgerPage)} />
             <Route path="checklist" element={page(TripChecklistPage)} />
-            <Route path="gallery" element={page(GalleryPage)} />
+            <Route path="gallery/*" element={page(MediaRoutes)} />
             <Route path="guide" element={page(GuidePage)} />
           </Route>
           <Route path="calendar" element={page(CalendarPage)} />
-          <Route path="gallery" element={page(GalleryPage)} />
+          <Route path="gallery/*" element={page(MediaRoutes)} />
+          <Route path="media/*" element={page(MediaRoutes)} />
+          <Route path="albums/*" element={page(MediaRoutes)} />
           <Route path="ledger" element={page(LedgerPage)} />
           <Route path="ledger/new" element={page(LedgerNewPage)} />
           <Route path="ledger/budgets" element={page(LedgerBudgetsPage)} />

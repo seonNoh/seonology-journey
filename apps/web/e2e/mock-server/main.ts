@@ -1,18 +1,30 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
 import { apiStats, handleApi, resetApi, VAPID_PUBLIC_KEY } from './api'
 import { expireCursors, recordChange, resetChanges } from './changes'
 import { imageSize } from './image'
+import { anyMedia, originalFile } from './media'
+import { cachedPng, imageCacheSize, parseSeedName, seedImage } from './media-files'
+import { seedMedia } from './media-seed'
 import { control, handleOidc, oidcStats, resetOidc } from './oidc'
 import { discoverControl, resetDiscover, setDiscover } from './places'
-import { PALETTES, receiptPng, scenePng, sha256Hex } from './png'
+import { receiptPng, sha256Hex } from './png'
 import { recognition, resetRecognition } from './receipts'
 import { Spec } from './spec'
-import { seed, store } from './store'
+import { resetShares, expireShares, shareControl } from './shares'
+import { seed, store, type FileKind, type MediaRecord } from './store'
 import { CORS, nowIso, readBody, send } from './util'
+import {
+  handlePart,
+  isPartPath,
+  PART_CORS,
+  resetUploads,
+  setUploads,
+  uploadControl,
+} from './uploads'
 import { attachWebSocket, cardChanged, closeAllSockets, resetWs, wsControl, wsStats } from './ws'
+import { attachment, downloadName, expireArchives, resetZip, zipControl } from './zip'
 
 /**
  * Journey API 목 서버. `packages/api-schema/openapi.yaml`로 요청·응답을 검증하고,
@@ -29,28 +41,21 @@ export const spec = new Spec(SPEC_PATH)
 store.origin = ORIGIN
 seed()
 
-const pngCache = new Map<string, Buffer>()
-function seedImage(name: string, size: string | null): Buffer | null {
-  const m = /^seed-.+-(\d+)-(\d+)x(\d+)\.png$/.exec(name)
-  if (!m) return null
-  const key = `${name}:${size}`
-  const hit = pngCache.get(key)
-  if (hit) return hit
-  const [pal, w, h] = [Number(m[1]), Number(m[2]), Number(m[3])]
-  const width = size === 'sm' ? 320 : size === 'lg' ? 800 : 1000
-  const buf = scenePng(
-    width,
-    Math.max(1, Math.round((width * h) / w)),
-    PALETTES[pal % PALETTES.length]!,
-  )
-  pngCache.set(key, buf)
-  return buf
-}
-
 /** 본문을 Range 요청에 맞춰 보낸다(`<video>`는 구간 요청을 보낸다) */
-function sendBytes(req: IncomingMessage, res: ServerResponse, body: Buffer, type: string): void {
+function sendBytes(
+  req: IncomingMessage,
+  res: ServerResponse,
+  body: Buffer,
+  type: string,
+  headers: Record<string, string> = {},
+): void {
   const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''))
-  const base = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' }
+  const base = {
+    'Content-Type': type,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'no-store',
+    ...headers,
+  }
   if (!range) return send(res, 200, body, base)
   const start = range[1] ? Number(range[1]) : 0
   const end = range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1
@@ -69,13 +74,56 @@ function receiptImage(name: string): { body: Buffer; type: string } | null {
   if (!f) return null
   if (f.bytes) return { body: f.bytes, type: f.mime_type }
   if (!f.lines) return null
-  const key = `receipt:${f.lines}`
-  const body = pngCache.get(key) ?? receiptPng(600, 1200, f.lines)
-  pngCache.set(key, body)
+  const { lines } = f
+  const body = cachedPng(`receipt:${lines}`, () => receiptPng(600, 1200, lines))
   return { body, type: 'image/png' }
 }
 
-const SEED_CLIP = readFileSync(resolve(import.meta.dirname, '../fixtures/clip.webm'))
+const readJson = async (req: IncomingMessage) =>
+  JSON.parse((await readBody(req)).toString('utf8') || '{}')
+
+/** 올린 사진의 파일. `s`가 없으면 원본이다 */
+function uploadedFile(rec: MediaRecord, size: string | null): { body?: Buffer; type: string } {
+  const mime = String(rec.item.mime_type)
+  const file = rec.files?.[size as FileKind]
+  if (file) return { body: file.bytes, type: file.mime }
+  // 동영상의 썸네일 주소는 업로드한 포스터를 내보낸다
+  if (size && rec.posterBytes)
+    return { body: rec.posterBytes, type: rec.posterMime ?? 'image/webp' }
+  return { body: rec.bytes, type: mime }
+}
+
+/** 사진 저장소의 조회 주소. 원본에는 서버처럼 내려받을 이름을 붙인다 */
+function sendFile(req: IncomingMessage, res: ServerResponse, url: URL): void {
+  const name = decodeURIComponent(url.pathname.slice('/files/'.length))
+  const q = url.searchParams
+  const size = q.get('s')
+  const missing = () => send(res, 404, { error: 'not found' })
+  if (q.has('share') && Number(q.get('share')) !== shareControl.generation)
+    return send(res, 403, { error: 'ExpiredRequest' })
+  if (name.startsWith('receipt-')) {
+    const image = receiptImage(name)
+    return image ? sendBytes(req, res, image.body, image.type) : missing()
+  }
+  const named = (id: string | null): Record<string, string> => {
+    const rec = id && !size ? anyMedia(id) : undefined
+    return rec ? { 'Content-Disposition': attachment(downloadName(rec.item)) } : {}
+  }
+  if (name.startsWith('up-')) {
+    const rec = anyMedia(name.slice(3))
+    const file = rec && uploadedFile(rec, size)
+    return file?.body ? sendBytes(req, res, file.body, file.type, named(rec!.item.id)) : missing()
+  }
+  if (name === 'seed-clip.webm')
+    return sendBytes(req, res, originalFile(name, q)!, 'video/webm', named(q.get('id')))
+  const image = parseSeedName(name)
+  if (!image) return missing()
+  send(res, 200, size ? seedImage(image, size) : originalFile(name, q)!, {
+    'Content-Type': 'image/png',
+    'Cache-Control': 'public, max-age=3600',
+    ...named(image.id),
+  })
+}
 
 const STYLE = {
   version: 8,
@@ -88,7 +136,8 @@ const server = createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', String(req.headers.origin ?? '*'))
   res.setHeader('Vary', 'Origin')
   try {
-    if (req.method === 'OPTIONS') return send(res, 204)
+    if (req.method === 'OPTIONS')
+      return send(res, 204, undefined, isPartPath(url.pathname) ? PART_CORS : {})
     if (url.pathname === '/__mock/health') return send(res, 200, { ok: true })
 
     if (url.pathname === '/__mock/reset' && req.method === 'POST') {
@@ -98,6 +147,9 @@ const server = createServer(async (req, res) => {
       resetChanges()
       resetRecognition()
       resetDiscover()
+      resetUploads()
+      resetShares()
+      resetZip()
       resetWs()
       return send(res, 200, { ok: true })
     }
@@ -120,6 +172,38 @@ const server = createServer(async (req, res) => {
       const problem = setDiscover(JSON.parse((await readBody(req)).toString('utf8') || '{}'))
       return problem ? send(res, 400, { error: problem }) : send(res, 200, discoverControl)
     }
+    // 사진을 여러 장 만든다(media-seed.ts). 본문을 비우면 5,000장이다
+    if (url.pathname === '/__mock/media-seed' && req.method === 'POST') {
+      const made = seedMedia(await readJson(req))
+      return typeof made === 'string' ? send(res, 400, { error: made }) : send(res, 200, made)
+    }
+    // 조각 실패, 403, 지연, 요청 거절(uploads.ts의 UploadControl)
+    if (url.pathname === '/__mock/uploads') {
+      const problem = req.method === 'POST' ? setUploads(await readJson(req)) : null
+      return problem ? send(res, 400, { error: problem }) : send(res, 200, uploadControl)
+    }
+    // 공유 링크를 만료시킨다. `urls: true`이면 링크는 두고 이미 받은 사진 주소만 403으로 만든다
+    if (url.pathname === '/__mock/share-expire' && req.method === 'POST') {
+      const b = await readJson(req)
+      if (b.urls) shareControl.generation++
+      return send(res, 200, { expired: b.urls ? 0 : expireShares(b.id) })
+    }
+    // 로그인 없는 경로가 429를 돌려주기 전까지 받을 요청 수. null이면 제한을 없앤다
+    if (url.pathname === '/__mock/share-limit' && req.method === 'POST') {
+      const { remaining } = await readJson(req)
+      if (remaining !== null && !(Number.isInteger(remaining) && remaining >= 0))
+        return send(res, 400, { error: 'remaining은 0 이상의 정수나 null입니다.' })
+      shareControl.remaining = remaining
+      return send(res, 200, shareControl)
+    }
+    // 서버 zip을 나누는 크기와 주소의 만료
+    if (url.pathname === '/__mock/downloads' && req.method === 'POST') {
+      const b = await readJson(req)
+      if (b.maxBytes !== undefined && !(Number.isInteger(b.maxBytes) && b.maxBytes > 0))
+        return send(res, 400, { error: 'maxBytes는 1 이상의 정수입니다.' })
+      if (b.maxBytes) zipControl.maxBytes = b.maxBytes
+      return send(res, 200, { ...zipControl, expired: b.expire ? expireArchives() : 0 })
+    }
     if (url.pathname === '/__mock/stats') {
       return send(res, 200, {
         oidc: oidcStats,
@@ -127,6 +211,10 @@ const server = createServer(async (req, res) => {
         ws: wsStats,
         visitBatches: apiStats.visitBatches,
         uploads: store.uploadLog,
+        parts: [...store.partLog.values()],
+        aborted: store.abortedUploads,
+        downloads: store.downloadLog,
+        imageCache: imageCacheSize(),
         pushDevices: [...store.pushDevices.values()],
         retriedJobs: store.retriedJobs,
         counts: { trips: store.trips.size, cards: store.cards.size, media: store.media.size },
@@ -200,29 +288,9 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === '/style.json') return send(res, 200, STYLE)
 
-    if (url.pathname.startsWith('/files/')) {
-      const name = decodeURIComponent(url.pathname.slice('/files/'.length))
-      if (name === 'seed-clip.webm') return sendBytes(req, res, SEED_CLIP, 'video/webm')
-      if (name.startsWith('receipt-')) {
-        const image = receiptImage(name)
-        if (!image) return send(res, 404, { error: 'not found' })
-        return sendBytes(req, res, image.body, image.type)
-      }
-      if (name.startsWith('up-')) {
-        const rec = store.media.get(name.slice(3))
-        if (!rec?.bytes) return send(res, 404, { error: 'not found' })
-        // 동영상의 썸네일 주소(?s=)는 업로드한 포스터 이미지를 내보낸다
-        if (url.searchParams.has('s') && rec.posterBytes)
-          return sendBytes(req, res, rec.posterBytes, rec.posterMime ?? 'image/webp')
-        return sendBytes(req, res, rec.bytes, String(rec.item.mime_type))
-      }
-      const png = seedImage(name, url.searchParams.get('s'))
-      if (!png) return send(res, 404, { error: 'not found' })
-      return send(res, 200, png, {
-        'Content-Type': 'image/png',
-        'Cache-Control': 'public, max-age=3600',
-      })
-    }
+    if (url.pathname.startsWith('/files/')) return sendFile(req, res, url)
+
+    if (await handlePart(req, res, url)) return
 
     // R2 직접 PUT 흉내: presign이 돌려준 주소로 본문을 받고 SHA-256을 대조한다
     const posterUp = /^\/__upload\/([^/]+)\/poster$/.exec(url.pathname)

@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import type { Spec } from './spec'
 import { store, type Rec } from './store'
-import { decodeJwt, nowIso, readBody, send, uuidv7 } from './util'
+import { CORS, decodeJwt, nowIso, readBody, send, uuidv7 } from './util'
 
 /** 목 API의 공통부: 경로 등록, 오류, 쪽 나누기, 인증, 요청·응답 검증. 경로는 `routes/`에 있다 */
 
@@ -30,6 +32,9 @@ export interface Ctx {
 export interface Result {
   status: number
   body?: unknown
+  headers?: Record<string, string>
+  /** JSON 대신 차례로 보낼 내용. 받는 쪽이 끊으면 나머지를 만들지 않는다 */
+  stream?: Iterable<Buffer>
 }
 type Handler = (c: Ctx) => Result | Promise<Result>
 
@@ -42,7 +47,10 @@ interface Route {
   /** 정의 파일에 아직 없는 요청·응답 형식은 직접 지정한다 */
   reqSchema?: object
   resSchema?: string
+  /** 로그인하지 않은 사람이 부르는 경로. `user`는 빈 문자열이다 */
   noAuth?: boolean
+  /** 오류를 포함한 모든 응답에 붙이는 헤더 */
+  headers?: Record<string, string>
   /** 정의에 없는 본문 필드와 쿼리도 거절한다. 정의에 `additionalProperties: false`가 거의 없어 검증기만으로는 통과한다 */
   strict?: boolean
 }
@@ -54,6 +62,8 @@ export const apiStats = {
   /** `/visits:batch`가 받은 본문의 원문. 검증에 실패한 요청도 남긴다 */
   visitBatches: [] as string[],
   unauthorized: 0,
+  /** 로그인 없는 경로에 `Authorization`을 보낸 요청. 공유 화면은 0이어야 한다 */
+  publicWithAuth: 0,
   /** `Idempotency-Key`를 보낸 요청, 저장된 응답을 돌려준 요청, 내용이 달라 거부한 요청의 수 */
   idempotency: { keyed: 0, replayed: 0, mismatched: 0 },
 }
@@ -64,6 +74,7 @@ export function resetApi(): void {
   apiStats.calendarConnectBodies = []
   apiStats.visitBatches = []
   apiStats.unauthorized = 0
+  apiStats.publicWithAuth = 0
   apiStats.idempotency = { keyed: 0, replayed: 0, mismatched: 0 }
   saved.clear()
 }
@@ -145,9 +156,12 @@ interface IdempotencySlot {
 
 const saved = new Map<string, SavedResponse>()
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-/** 서버가 키의 형식만 확인하고 응답을 저장하지 않는 요청 */
+/**
+ * 서버가 키의 형식만 확인하고 응답을 저장하지 않는 요청.
+ * `/uploads`는 업로드 번호로 중복을 막고, `/shares`와 `/downloads`의 응답에는 토큰이 있어 저장하지 않는다.
+ */
 const NOT_SAVED =
-  /(\/media:presign|\/media:confirm|\/calendar:sync|\/jobs\/[^/]+\/retry)$|\/api\/v1\/(integrations|push)\//
+  /(\/media:presign|\/media:confirm|\/calendar:sync|\/jobs\/[^/]+\/retry|\/v1\/shares|\/v1\/downloads)$|\/api\/v1\/(integrations|push|uploads)(\/|$)/
 
 /** 헤더가 없으면 null이다. UUIDv7이 아니거나 같은 키로 다른 내용을 보내면 400이다 */
 function idempotencySlot(
@@ -201,7 +215,7 @@ export async function handleApi(
           traceId,
         },
       },
-      { 'X-Request-Id': traceId },
+      { ...matched?.headers, 'X-Request-Id': traceId },
     )
 
   let matched: Route | undefined
@@ -221,14 +235,16 @@ export async function handleApi(
   apiStats.requests++
 
   const authz = String(req.headers.authorization ?? '')
+  if (matched.noAuth && authz) apiStats.publicWithAuth++
   const payload = authz.startsWith('Bearer ') ? decodeJwt(authz.slice(7)) : null
-  if (!payload || typeof payload.exp !== 'number' || payload.exp * 1000 < Date.now()) {
+  const expired = !payload || typeof payload.exp !== 'number' || payload.exp * 1000 < Date.now()
+  if (!matched.noAuth && expired) {
     apiStats.unauthorized++
     fail(new HttpError(401, 'UNAUTHORIZED', '인증이 필요합니다.'))
     return true
   }
-  const user = String(payload.preferred_username ?? '')
-  if (user !== 'seon' && user !== 'kkogu') {
+  const user = matched.noAuth ? '' : String(payload?.preferred_username ?? '')
+  if (!matched.noAuth && user !== 'seon' && user !== 'kkogu') {
     fail(new HttpError(403, 'FORBIDDEN', '허용되지 않은 계정입니다.'))
     return true
   }
@@ -315,7 +331,14 @@ export async function handleApi(
     send(res, 500, { error: { code: 'INTERNAL', message: msg, traceId } })
     return true
   }
+  const headers = { ...matched.headers, ...result.headers, 'X-Request-Id': traceId }
+  if (result.stream) {
+    res.writeHead(result.status, { ...CORS, ...headers })
+    // 받는 쪽이 먼저 끊으면 오류가 난다. 이미 보낸 응답을 바꿀 수 없으므로 넘어간다
+    await pipeline(Readable.from(result.stream), res).catch(() => {})
+    return true
+  }
   slot?.save(result)
-  send(res, result.status, result.body, { 'X-Request-Id': traceId })
+  send(res, result.status, result.body, headers)
   return true
 }

@@ -1,6 +1,7 @@
 import { encodePolyline, type LngLat } from '../../src/lib/polyline'
 import { seedLedger } from './ledger-seed'
 import { seedPlaces, type WeekendSeed } from './places-seed'
+import { SEED_CLIP, SEED_CLIP_MS, seedClip, seedName, seedOriginal } from './media-files'
 import { PALETTES, sha256Hex } from './png'
 import { nowIso, uuidv7 } from './util'
 
@@ -14,6 +15,66 @@ export interface MediaRecord {
   /** 동영상 업로드가 함께 올린 포스터. 썸네일 주소는 이 이미지를 내보낸다 */
   posterBytes?: Buffer
   posterMime?: string
+  /** 재생본, 미리보기, 모션 포토. 주소는 서버 주소를 뺀 값이다 */
+  files?: Partial<Record<FileKind, MediaFile>>
+  /** 문장 검색이 찾는 동영상 장면 */
+  scenes?: { ms: number; text: string }[]
+  /** 값이 같은 사진은 형식만 다른 사진이다 */
+  duplicateKey?: string
+  /** 여행에서 선명도가 낮은 사진 */
+  blurry?: boolean
+  backedUpAt?: string
+  faceScore?: number
+  /** 받은 파일의 SHA-256이 등록한 값과 다르다 */
+  corrupt?: boolean
+}
+
+export type FileKind = 'playback' | 'preview' | 'motion'
+export interface MediaFile {
+  url: string
+  mime: string
+  size: number
+  bytes?: Buffer
+}
+
+/** `/uploads`의 업로드 한 건 */
+export interface Upload {
+  id: string
+  media_id: string
+  role: 'original' | 'poster' | FileKind
+  trip_id: string | null
+  mime_type: string
+  byte_size: number
+  sha256_hex: string
+  /** 올리는 기기가 읽은 촬영 정보. 요청 본문에서 위의 값을 뺀 나머지이다 */
+  info: Rec
+  skipped: boolean
+  status: 'open' | 'completing' | 'done' | 'aborted'
+  /** 주소 하나로 보내는 파일은 null이다 */
+  part_size: number | null
+  part_count: number
+  parts: Map<number, { etag: string; bytes: Buffer }>
+  created_by: string
+  expires_at: string
+}
+
+/** 조각별 수신 횟수. 완료하거나 취소한 뒤에도 남는다 */
+export interface PartLogEntry {
+  uploadId: string
+  mediaId: string
+  role: Upload['role']
+  number: number
+  /** 200으로 받은 횟수. 2 이상이면 이미 보낸 조각을 다시 보낸 것이다 */
+  received: number
+  /** 403, 실패 주입, 크기 오류로 거절한 횟수 */
+  rejected: number
+}
+
+export interface DownloadLogEntry {
+  file_name: string
+  names: string[]
+  /** 끝까지 보냈으면 true */
+  completed: boolean
 }
 
 export interface PendingUpload {
@@ -31,7 +92,10 @@ export interface PendingUpload {
 
 export interface UploadLogEntry {
   mediaId: string
-  kind: 'media' | 'poster'
+  /** 원본은 `media`이다 */
+  kind: 'media' | 'poster' | FileKind
+  /** `/uploads`로 올린 파일에만 있다 */
+  uploadId?: string
   sha256Matches: boolean
   size: number
   mime?: string
@@ -67,6 +131,13 @@ export const store = {
   days: new Map<string, Rec>(),
   cards: new Map<string, Rec>(),
   media: new Map<string, MediaRecord>(),
+  /** 휴지통의 사진. 목록, 동기화, 장소, 거래는 `media`만 읽으므로 따로 거르지 않아도 된다 */
+  mediaTrash: new Map<string, MediaRecord>(),
+  /** `_media_ids`에는 휴지통의 사진도 남아 있어 되살리면 원래 자리에 다시 나온다 */
+  albums: new Map<string, Rec>(),
+  /** 공유 링크. 토큰은 SHA-256만 남긴다(`_token_hash`) */
+  shares: new Map<string, Rec>(),
+  uploads: new Map<string, Upload>(),
   checklists: new Map<string, Rec>(),
   /** 가구 설정은 한 행뿐이다. 변경 기록의 ID는 "1"이다 */
   household: {} as Rec,
@@ -113,6 +184,10 @@ export const store = {
   settings: new Map<string, Rec>(),
   trash: new Map<string, TrashedTrip>(),
   uploadLog: [] as UploadLogEntry[],
+  partLog: new Map<string, PartLogEntry>(),
+  /** `DELETE /uploads/{id}`를 받은 업로드. 받은 순서이며 되풀이한 요청도 남는다 */
+  abortedUploads: [] as string[],
+  downloadLog: [] as DownloadLogEntry[],
   /** 서버 공개 주소. 이벤트에 싣는 사진 주소를 절대 주소로 만든다 */
   origin: '',
 }
@@ -320,6 +395,13 @@ export function seed(): void {
   store.days.clear()
   store.cards.clear()
   store.media.clear()
+  store.mediaTrash.clear()
+  store.albums.clear()
+  store.shares.clear()
+  store.uploads.clear()
+  store.partLog.clear()
+  store.abortedUploads = []
+  store.downloadLog = []
   store.checklists.clear()
   store.pending.clear()
   store.uploadLog = []
@@ -743,14 +825,20 @@ export function seed(): void {
   }
   // 동영상: 원본은 실제 재생 가능한 webm, 썸네일은 포스터 이미지를 대신하는 시드 PNG
   const videoDate = addDays(aStart, 1)
+  const videoId = uuidv7()
+  // 시험이 같은 `clip.webm`을 올려도 중복이 되지 않도록 사진 번호를 넣은 파일을 쓴다
+  const clip = seedClip(videoId)
   putPhoto(
     A,
-    uuidv7(),
+    videoId,
     {
       media_type: 'video',
       mime_type: 'video/webm',
-      byte_size: 35291,
-      original_url: '/files/seed-clip.webm',
+      byte_size: clip.length,
+      sha256_hex: sha256Hex(clip),
+      original_url: `/files/seed-clip.webm?id=${videoId}`,
+      original_name: 'VID_0001.webm',
+      duration_ms: SEED_CLIP_MS,
       day_id: dayIdFor(A, videoDate) ?? undefined,
       taken_at: jstIso(videoDate, '12:20'),
       taken_tz: TZ_JP,
@@ -766,6 +854,7 @@ export function seed(): void {
     },
     4,
   )
+  addSeedPlayback(store.media.get(videoId)!, ['골목 입구', '크레페 가게'])
   // 하이라이트는 서버가 정한 순서대로 내려온다(촬영 순서와 다르게 둔다)
   store.highlights.set(A, [aPhotoIds[3]!, aPhotoIds[0]!, aPhotoIds[5]!])
   // 자동 재시도가 끝난 작업
@@ -915,14 +1004,48 @@ export function seed(): void {
   seedLedger({ ongoing: A, past: C, today })
   // 거래에 방문을 연결하므로 가계부 다음에 만든다
   seedPlaces({ ongoing: A, planned: B, past: C, today })
+  for (const v of store.visits.values())
+    for (const id of v._media_ids) store.media.get(id)!.item.visit_id = v.id
+  const copiedAt = new Date(now.getTime() - 3600_000).toISOString()
+  for (const rec of store.media.values()) rec.backedUpAt = copiedAt
 }
 
-export function putPhoto(tripId: string, id: string, over: Rec, palette: number, origin = ''): Rec {
+/** 예시 동영상의 재생본. 장면은 1초 간격이다 */
+export function addSeedPlayback(rec: MediaRecord, scenes: string[]): void {
+  const clip = { url: '/files/seed-clip.webm', mime: 'video/webm', size: SEED_CLIP.length }
+  rec.files = { playback: clip, preview: clip }
+  rec.scenes = scenes.map((text, i) => ({ ms: i * 1000, text }))
+  refreshVariants(rec)
+}
+
+/** 썸네일이나 파일이 바뀐 뒤 `variants`를 다시 만든다. 썸네일의 크기는 어림한 값이다 */
+export function refreshVariants(rec: MediaRecord): void {
+  const m = rec.item
+  const thumbMime =
+    rec.posterMime ?? (rec.bytes && m.media_type !== 'video' ? m.mime_type : 'image/png')
+  const thumb = (kind: string, url: unknown, byte_size: number) =>
+    url ? [{ kind, url, mime_type: thumbMime, byte_size }] : []
+  m.variants = [
+    ...thumb('sm', m.thumb_sm_url, 20_000),
+    ...thumb('lg', m.thumb_lg_url, 90_000),
+    ...(m.media_type === 'video' ? thumb('poster', m.thumb_lg_url, 90_000) : []),
+    ...Object.entries(rec.files ?? {}).map(([kind, f]) => ({
+      kind,
+      url: f.url,
+      mime_type: f.mime,
+      byte_size: f.size,
+    })),
+  ]
+}
+
+export function putPhoto(tripId: string | null, id: string, over: Rec, palette: number): Rec {
   const w = over.width_px ?? 1200
   const h = over.height_px ?? 800
-  const file = `seed-${id}-${palette}-${w}x${h}.png`
-  const url = `${origin}/files/${file}`
-  const seedBytes = `${id}:${palette}`
+  const image = { id, palette, w, h }
+  const url = `/files/${seedName(image)}`
+  // 예시 사진은 원본 주소가 내보내는 파일의 실제 SHA-256과 크기를 쓴다
+  const original = over.sha256_hex ? null : seedOriginal(image)
+  const number = String(store.media.size + 1).padStart(4, '0')
   const item: Rec = {
     id,
     trip_id: tripId,
@@ -931,9 +1054,14 @@ export function putPhoto(tripId: string, id: string, over: Rec, palette: number,
     original_url: url,
     thumb_sm_url: `${url}?s=sm`,
     thumb_lg_url: `${url}?s=lg`,
-    sha256_hex: sha256Hex(Buffer.from(seedBytes)),
+    sha256_hex: original && sha256Hex(original),
     mime_type: 'image/png',
-    byte_size: 120000,
+    byte_size: original?.length ?? 0,
+    original_name: `IMG_${number}.png`,
+    original_state: 'stored',
+    processing_status: 'ready',
+    is_motion_photo: false,
+    primary_locked: false,
     ai_status: 'pending',
     ai_tags: [],
     is_group_primary: true,
@@ -942,7 +1070,10 @@ export function putPhoto(tripId: string, id: string, over: Rec, palette: number,
     version: 1,
     ...over,
   }
-  store.media.set(id, { item, palette })
+  item.taken_on ??= item.taken_at && dateInTz(new Date(item.taken_at), item.taken_tz ?? TZ_JP)
+  const rec: MediaRecord = { item, palette }
+  store.media.set(id, rec)
+  refreshVariants(rec)
   return item
 }
 
@@ -954,6 +1085,7 @@ export function withOrigin(item: Rec, origin: string): Rec {
     original_url: fix(item.original_url),
     thumb_sm_url: fix(item.thumb_sm_url),
     thumb_lg_url: fix(item.thumb_lg_url),
+    variants: item.variants?.map((v: Rec) => ({ ...v, url: fix(v.url) })),
   }
 }
 

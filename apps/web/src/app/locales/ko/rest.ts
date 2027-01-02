@@ -16,6 +16,11 @@ import { discover } from './discover'
 import { areas } from './areas'
 import { timeline } from './timeline'
 import { zones } from './zones'
+import { uploadQueue } from './uploadQueue'
+import { albums } from './albums'
+import { cleanup } from './cleanup'
+import { share } from './share'
+import { download } from './download'
 
 /** 첫 화면을 그린 뒤에 받는 문구 */
 export const rest = {
@@ -37,4 +42,9 @@ export const rest = {
   ...areas,
   ...timeline,
   ...zones,
+  ...uploadQueue,
+  ...albums,
+  ...cleanup,
+  ...share,
+  ...download,
 }

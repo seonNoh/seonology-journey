@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { env } from '@/lib/env'
 import type { MapProps } from './mapTypes'
 
-export type { MapMarker, MapLine } from './mapTypes'
+export type { MapLine, MapMarker, MapTarget, MapView } from './mapTypes'
 
 const GoogleMapView = lazy(() => import('./GoogleMapView'))
 const MockMap = lazy(() => import('./MockMap'))

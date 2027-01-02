@@ -128,6 +128,11 @@ describe('Idempotency-Key', () => {
     expect(sent[0].key).toMatch(V7)
   })
 
+  it('여러 사진의 일괄 처리에는 붙인다', async () => {
+    await unwrap(api.POST('/api/v1/media:batch', { body: { action: 'trash', items: [] } }))
+    expect(sent[0].key).toMatch(V7)
+  })
+
   it('직접 정한 키를 그대로 보낸다', async () => {
     await unwrap(
       api.PATCH('/api/v1/me/settings', {
@@ -147,6 +152,14 @@ describe('Idempotency-Key', () => {
         params: { path: { ...path, jobId: TRIP } },
       }),
     )
+    await unwrap(
+      api.POST('/api/v1/uploads/{id}/parts:sign', {
+        params: { path: { id: TRIP } },
+        body: { numbers: [1] },
+      }),
+    )
+    await unwrap(api.DELETE('/api/v1/uploads/{id}', { params: { path: { id: TRIP } } }))
+    await unwrap(api.POST('/api/v1/downloads', { body: { trip_id: TRIP } }))
     await unwrap(api.DELETE('/api/v1/integrations/google-calendar'))
     await unwrap(api.POST('/api/v1/integrations/google-calendar:authorize'))
     await unwrap(
