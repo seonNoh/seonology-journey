@@ -596,6 +596,7 @@ func (s *Service) ParseTravelVoucher(ctx context.Context, sub string, tripID dom
 var _ receipts.BookingParser = (*Service)(nil)
 
 // ParseBooking은 receipt.parse 작업이 예약표로 판정한 파일을 읽는다. 제한 시간은 작업이 ctx로 정한다.
+// tripID가 빈 값이면 여행을 아직 정하지 않은 예약표이다. 원본은 스캔에만 두고 MediaID를 비운다.
 func (s *Service) ParseBooking(ctx context.Context, sub string, tripID domain.ID, file ports.Document) (domain.VoucherDraft, error) {
 	return s.parseVoucher(ctx, sub, tripID, file, 0)
 }
@@ -603,8 +604,11 @@ func (s *Service) ParseBooking(ctx context.Context, sub string, tripID domain.ID
 // parseVoucher는 예약표를 읽고 원본을 여행의 사진으로 저장한다. limit가 0이면 ctx의 제한 시간만 쓴다.
 func (s *Service) parseVoucher(ctx context.Context, sub string, tripID domain.ID, document ports.Document, limit time.Duration) (domain.VoucherDraft, error) {
 	var result domain.VoucherDraft
-	if _, err := s.Trips.Get(ctx, tripID); err != nil {
-		return result, err
+	inTrip := tripID != domain.ID{}
+	if inTrip {
+		if _, err := s.Trips.Get(ctx, tripID); err != nil {
+			return result, err
+		}
 	}
 	data, err := io.ReadAll(io.LimitReader(document.Body, s.UploadLimit+1))
 	if err != nil {
@@ -627,6 +631,9 @@ func (s *Service) parseVoucher(ctx context.Context, sub string, tripID domain.ID
 	}
 	if result.Details == nil || result.Details.Category() != result.Category || result.Details.Validate() != nil {
 		return result, domain.ErrProviderUnavailable
+	}
+	if !inTrip {
+		return result, nil
 	}
 	result.MediaID, err = s.saveVoucher(ctx, sub, tripID, in, ext, data)
 	return result, err

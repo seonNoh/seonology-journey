@@ -102,6 +102,7 @@ type Recognizer interface {
 }
 
 // BookingParser는 예약표에서 일정 카드 초안을 만든다. application.Service가 구현한다.
+// tripID가 빈 값이면 원본을 여행 사진으로 저장하지 않고 초안만 반환한다.
 type BookingParser interface {
 	ParseBooking(ctx context.Context, userSub string, tripID domain.ID, file ports.Document) (domain.VoucherDraft, error)
 }
@@ -134,6 +135,17 @@ type Repository interface {
 	ScanRepo
 	ReceiptRepo
 	PriceRepo
+	BookingRepo
+}
+
+// BookingRepo는 예약 초안이 쓰는 저장소이다.
+type BookingRepo interface {
+	// BookingCards는 예약 번호가 같은 일정 카드이다. 영문자와 숫자만 비교한다. 휴지통의 카드와 여행은 뺀다.
+	BookingCards(ctx context.Context, userSub string, reference string) ([]domain.ID, error)
+	// HasMailBooking은 같은 메일의 다른 스캔에 같은 예약의 초안이 있는지 확인한다. 본문과 첨부에 같은 예약이 적힌 메일이 많다.
+	HasMailBooking(ctx context.Context, userSub string, scan Scan, draft domain.VoucherDraft) (bool, error)
+	// BookingDay는 그 시각이 들어 있는 여행의 일차이다. 없으면 nil이다.
+	BookingDay(ctx context.Context, tripID domain.ID, at time.Time) (*domain.ID, error)
 }
 
 type ScanRepo interface {

@@ -105,7 +105,7 @@ func newScan(userSub string, in ScanInput) (Scan, error) {
 		}
 	}
 	scan := Scan{ID: in.ID, Source: in.Source, OwnerSub: userSub, Visibility: visibility, TripID: in.TripID, CapturedAt: in.CapturedAt,
-		CapturedTZ: in.CapturedTZ, Location: in.Location, State: ScanUploading, DeviceDraft: in.DeviceDraft}
+		CapturedTZ: in.CapturedTZ, Location: in.Location, State: ScanUploading, DeviceDraft: in.DeviceDraft, MailID: in.MailID}
 	pages := make(map[int]bool, len(in.Files))
 	var total int64
 	for _, file := range in.Files {
@@ -158,6 +158,9 @@ func (s *Service) SubmitScan(ctx context.Context, userSub string, id domain.ID) 
 // RetryScan은 끝났거나 실패한 스캔을 다시 인식한다. 인식하는 중이면 지금 상태를 그대로 반환한다.
 func (s *Service) RetryScan(ctx context.Context, userSub string, id domain.ID) (Scan, error) {
 	return s.queue(ctx, userSub, id, func(scan Scan) (bool, error) {
+		if len(scan.Files) == 0 { // 메일 본문에서 읽은 예약
+			return false, invalid("다시 인식할 파일")
+		}
 		switch scan.State {
 		case ScanUploading:
 			return false, invalid("제출하지 않은 스캔")

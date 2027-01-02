@@ -32,9 +32,12 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres"
 	pgkit "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/kit"
 	pgledger "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/ledger"
+	pgmail "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/mailimport"
 	pgreceipts "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/mailimport"
 	app "git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/secret"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 	"git.seonology.com/seonology/seonology-journey/apps/server/migrations"
@@ -263,6 +266,8 @@ func TestReceiptsIntegration(t *testing.T) {
 	t.Run("prices", func(t *testing.T) { checkPrices(t, f) })
 	f.exec(t, "DELETE FROM receipt_scans")
 	t.Run("stats", func(t *testing.T) { checkStats(t, f) })
+	f.exec(t, "DELETE FROM receipt_scans")
+	t.Run("booking", func(t *testing.T) { checkBooking(t, f) })
 }
 
 func checkLifecycle(t *testing.T, f *fixture) {
@@ -492,5 +497,110 @@ func checkStats(t *testing.T, f *fixture) {
 		if stats != (app.ReviewStats{Reviewed: 1, TrialWrong: 1, RecentWrong: 1}) {
 			t.Errorf("%s의 통계 %+v", userSub, stats)
 		}
+	}
+}
+
+// checkBooking은 메일의 저장, 예약 초안, 카드와의 연결을 실제 SQL로 확인한다.
+func checkBooking(t *testing.T, f *fixture) {
+	ctx := t.Context()
+	mails := pgmail.Store{Source: f.db}
+	sub, err := mails.Owner(ctx, "seon")
+	must(t, err)
+	if _, err := mails.Owner(ctx, "nobody"); sub != alice || !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("사용자 %q, %v", sub, err)
+	}
+	received := time.Date(2027, 1, 2, 3, 0, 0, 0, time.UTC)
+	message := mailimport.NewMessage{ID: newID(t), OwnerSub: alice, Keys: [][]byte{{1}, {2}}, ReceivedAt: received, ExpiresAt: received.AddDate(0, 3, 0)}
+	again := mailimport.NewMessage{ID: newID(t), OwnerSub: bob, Keys: [][]byte{{9}, {1}}, ReceivedAt: received, ExpiresAt: received}
+	for _, c := range []struct {
+		message mailimport.NewMessage
+		want    bool
+	}{{message, true}, {message, false}, {again, false}} { // 이전 키로 저장한 중복도 찾는다
+		if added, err := mails.Create(ctx, c.message); err != nil || added != c.want {
+			t.Fatalf("저장 %v, %v", added, err)
+		}
+	}
+	other := mailimport.NewMessage{ID: newID(t), OwnerSub: alice, Keys: [][]byte{{3}}, ReceivedAt: received.Add(-time.Hour), ExpiresAt: received}
+	_, err = mails.Create(ctx, other)
+	must(t, err)
+
+	trip, day, card := newID(t), newID(t), newID(t)
+	f.exec(t, "INSERT INTO trips (id,title,start_date,end_date,timezone,status,created_by,updated_by) VALUES ($1,'시험','2027-02-01','2027-02-03','Asia/Tokyo','planning',$2,$2)", trip, alice)
+	f.exec(t, "INSERT INTO trip_days (id,trip_id,day_number,travel_date) VALUES ($1,$2,1,'2027-02-01')", day, trip)
+	start := time.Date(2027, 1, 31, 16, 0, 0, 0, time.UTC) // 도쿄의 2월 1일
+	found, err := f.store.BookingDay(ctx, trip, start)
+	must(t, err)
+	if !same(found, &day) {
+		t.Errorf("일차 %v", found)
+	}
+	if found, err = f.store.BookingDay(ctx, trip, start.AddDate(0, 0, -1)); err != nil || found != nil {
+		t.Errorf("여행 밖의 일차 %v, %v", found, err)
+	}
+
+	draft := domain.VoucherDraft{Category: domain.CategoryLodging, Title: "시험 호텔", BookingRef: ptr("AB-1234"), StartAt: &start, Details: &domain.LodgingDetails{}}
+	add := func(mail domain.ID, cancel bool) bool {
+		t.Helper()
+		added, err := f.AddMailBooking(ctx, alice, app.MailBooking{MailID: mail, Draft: draft, Cancel: cancel})
+		must(t, err)
+		return added
+	}
+	last := func() app.Scan {
+		t.Helper()
+		scan, err := f.GetScan(ctx, bob, value[domain.ID](t, f, "SELECT id FROM receipt_scans ORDER BY created_at DESC,id DESC LIMIT 1"))
+		must(t, err)
+		return scan
+	}
+	if !add(message.ID, false) || add(message.ID, false) {
+		t.Error("같은 메일의 같은 예약을 두 번 저장했습니다")
+	}
+	if scan := last(); scan.Booking == nil || *scan.BookingAction != app.BookingCreate || *scan.BookingState != app.BookingOpen || !same(scan.SuggestedTripID, &trip) ||
+		scan.BookingTarget != nil || !same(scan.MailID, &message.ID) || scan.Booking.MediaID.Valid() {
+		t.Errorf("새 예약 %v", scan.BookingAction)
+	}
+	f.exec(t, `INSERT INTO plan_cards (id,trip_id,day_id,category,title,booking_ref,start_at,cost_amount,cost_currency,details,timezone,created_by,updated_by)
+		VALUES ($1,$2,$3,'lodging','옛 이름','ab 1234',$4,1234.50,'JPY','{}','Asia/Tokyo',$5,$5)`, card, trip, day, start, alice)
+	if !add(other.ID, true) {
+		t.Fatal("취소를 저장하지 않았습니다")
+	}
+	scan := last()
+	if *scan.BookingAction != app.BookingCancel || !same(scan.BookingCardID, &card) || scan.BookingTarget == nil || scan.BookingTarget.Title != "옛 이름" ||
+		scan.BookingTarget.Version < 1 || !scan.BookingTarget.StartAt.Equal(start) || *scan.BookingTarget.CostAmount != 123450 {
+		t.Errorf("취소할 카드 %+v", scan.BookingTarget)
+	}
+
+	outcome := mailimport.Outcome{ID: message.ID, State: mailimport.StateDone, Kind: ptr(mailimport.KindBooking), Subject: &secret.Sealed{Data: []byte("s"), KeyID: "k"},
+		Raw: &secret.Sealed{Data: []byte("r"), KeyID: "k"}}
+	must(t, f.db.WithinTx(ctx, func(ctx context.Context) error {
+		if current, err := mails.Lock(ctx, alice, message.ID); err != nil || current.State != mailimport.StateQueued {
+			t.Errorf("처리 전 %s, %v", current.State, err)
+		}
+		return mails.Finish(ctx, alice, outcome)
+	}))
+	for user, want := range map[string]int{alice: 2, bob: 0} {
+		page, err := mails.List(ctx, user, ports.PageRequest{})
+		must(t, err)
+		if len(page.Items) != want {
+			t.Errorf("%s의 메일 %d통", user, len(page.Items))
+		}
+		if want > 0 && (page.Items[0].ID != message.ID || page.Items[0].SealedSubject == nil || len(page.Items[0].ScanIDs) != 1 || page.Items[1].SealedSubject != nil) {
+			t.Error("메일 목록이 다릅니다")
+		}
+	}
+	page, err := mails.List(ctx, alice, ports.PageRequest{Limit: ptr(1)})
+	must(t, err)
+	page, err = mails.List(ctx, alice, ports.PageRequest{Limit: ptr(1), Cursor: page.NextCursor})
+	must(t, err)
+	if len(page.Items) != 1 || page.Items[0].ID != other.ID || page.NextCursor != nil {
+		t.Error("다음 쪽이 다릅니다")
+	}
+
+	// 카드를 지우면 대상이 사라지고, 처리한 초안은 카드의 식별자만 남긴다.
+	f.exec(t, "UPDATE plan_cards SET deleted_at=now() WHERE id=$1", card)
+	if scan = last(); scan.BookingTarget != nil || !same(scan.BookingCardID, &card) {
+		t.Error("지운 카드가 대상으로 남았습니다")
+	}
+	ids, err := f.store.BookingCards(ctx, alice, "AB1234")
+	if err != nil || len(ids) != 0 {
+		t.Errorf("지운 카드 %d장, %v", len(ids), err)
 	}
 }
