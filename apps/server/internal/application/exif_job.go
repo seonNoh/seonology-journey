@@ -53,12 +53,14 @@ func (s *Service) runExtractExif(ctx context.Context, job domain.OutboxJob) erro
 			return err
 		}
 		extractPhotoMetadata(&latest, header, location)
-		if latest.CardID == nil {
-			if err := s.assignPhoto(ctx, trip, location, &latest); err != nil {
-				return err
-			}
+		if err := s.assignPhoto(ctx, trip, location, &latest); err != nil {
+			return err
 		}
-		if err := s.Media.Update(ctx, latest); err != nil {
+		store, err := s.mediaStore()
+		if err != nil {
+			return err
+		}
+		if err := store.SaveMetadata(ctx, latest); err != nil {
 			return err
 		}
 		if latest.TakenAt != nil && latest.Geom != nil {

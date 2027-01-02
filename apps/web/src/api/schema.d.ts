@@ -307,6 +307,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/media/dates': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 날짜별 사진 수. 최근 날짜부터 전부 반환하며 조건은 q를 뺀 GET /media와 같다 */
+    get: operations['listMediaDates']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/media/{mediaId}': {
     parameters: {
       query?: never
@@ -320,7 +337,7 @@ export interface paths {
     get: operations['getMedia']
     put?: never
     post?: never
-    /** 미디어 삭제 */
+    /** 미디어 삭제. 30일 동안 휴지통에 보관 */
     delete: operations['deleteMedia']
     options?: never
     head?: never
@@ -2305,8 +2322,48 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** 공유 화면. 로그인 없음 */
+    /**
+     * 공유 화면. 로그인 없음
+     * @description 오류를 포함한 모든 응답에 X-Robots-Tag, Referrer-Policy, Cache-Control을 붙인다. 없는 토큰, 기간이 지난 링크, 중지한 링크는 모두 같은 404이다
+     */
     get: operations['getPublicShare']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/downloads': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 원본 zip 주소 만들기. 2GB마다 파일 하나로 나눔 */
+    post: operations['createDownload']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/public/downloads/{token}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 원본 zip 내려받기. 로그인 없음
+     * @description 압축하지 않은 zip을 R2에서 읽으면서 보낸다. 토큰은 만든 뒤 1시간 동안 유효하다. 이어받기는 지원하지 않는다
+     */
+    get: operations['getPublicDownload']
     put?: never
     post?: never
     delete?: never
@@ -2887,6 +2944,33 @@ export interface components {
       /** Format: date-time */
       created_at: string
       version: components['schemas']['Version']
+      /**
+       * Format: date
+       * @description 촬영지 날짜
+       */
+      taken_on?: string
+      place_id?: components['schemas']['ID'] | null
+      visit_id?: components['schemas']['ID'] | null
+      /** Format: int32 */
+      duration_ms?: number
+      original_name?: string
+      original_state?: components['schemas']['OriginalState']
+      processing_status?: components['schemas']['ProcessingStatus']
+      is_motion_photo?: boolean
+      /** @description 사용자가 고른 대표 */
+      primary_locked?: boolean
+      /**
+       * Format: date-time
+       * @description 휴지통으로 옮긴 시각
+       */
+      deleted_at?: string
+      /** @description 서버와 휴대폰이 만든 파일. 공유용 사본은 들어 있지 않다 */
+      variants?: components['schemas']['MediaVariant'][]
+      /**
+       * Format: int32
+       * @description 문장 검색에 맞은 동영상 장면의 시각. 검색 응답에만 있다
+       */
+      match_ms?: number
     }
     MediaPatchRequest: {
       version: components['schemas']['Version']
@@ -3239,6 +3323,7 @@ export interface components {
     /** @enum {string} */
     ErrorCode:
       | 'VERSION_CONFLICT'
+      | 'CONFLICT'
       | 'UNAUTHORIZED'
       | 'FORBIDDEN'
       | 'NOT_FOUND'
@@ -3947,9 +4032,18 @@ export interface components {
       id: components['schemas']['ID']
       version: components['schemas']['Version']
     }
+    BatchConflict: {
+      id: components['schemas']['ID']
+      version: components['schemas']['Version']
+      /**
+       * @description 없으면 version이다. version은 다른 기기가 먼저 수정한 항목, duplicate는 옮길 여행에 같은 파일이 있는 사진
+       * @enum {string}
+       */
+      conflict_reason?: 'version' | 'duplicate'
+    }
     BatchResult: {
       succeeded: components['schemas']['ID'][]
-      conflicts: components['schemas']['VersionedId'][]
+      conflicts: components['schemas']['BatchConflict'][]
       missing: components['schemas']['ID'][]
     }
     CategoryAmount: {
@@ -5561,6 +5655,7 @@ export interface components {
       started_at: string
       /** Format: date-time */
       ended_at: string
+      /** @description Google Encoded Polyline. 소수점 다섯째 자리(precision 5) */
       polyline: string
       /** Format: int32 */
       distance_m: number
@@ -5578,6 +5673,7 @@ export interface components {
       started_at: string
       /** Format: date-time */
       ended_at: string
+      /** @description Google Encoded Polyline. 소수점 다섯째 자리(precision 5) */
       polyline: string
       /** Format: int32 */
       distance_m: number
@@ -5613,6 +5709,37 @@ export interface components {
     }
     /** @enum {string} */
     UploadRole: 'original' | 'playback' | 'poster' | 'preview' | 'motion'
+    /**
+     * @description pending은 재생본이 먼저 올라와 원본을 기다리는 상태, skipped는 원본을 보관하지 않는 동영상
+     * @enum {string}
+     */
+    OriginalState: 'pending' | 'stored' | 'skipped'
+    /**
+     * @description failed는 SHA-256이 다르거나 형식이 맞지 않는 파일. 같은 사진 번호로 다시 올린다
+     * @enum {string}
+     */
+    ProcessingStatus: 'pending' | 'ready' | 'failed'
+    MediaDateCount: {
+      /**
+       * Format: date
+       * @description 촬영지 날짜. 촬영 날짜가 없으면 등록한 날짜
+       */
+      date: string
+      /** Format: int32 */
+      count: number
+    }
+    MediaDatePage: {
+      items: components['schemas']['MediaDateCount'][]
+      /** @description 모든 날짜를 한 번에 반환하므로 항상 null이다 */
+      nextCursor: string | null
+    }
+    MediaScene: {
+      /**
+       * Format: int32
+       * @description 동영상 처음부터의 시각
+       */
+      ms: number
+    }
     MediaUploadCreateRequest: {
       id: components['schemas']['ID']
       media_id: components['schemas']['ID']
@@ -5635,6 +5762,13 @@ export interface components {
       duration_ms?: number
       is_motion_photo?: boolean
       camera_make_model?: string | null
+      /** @description role이 original인 동영상에만 쓴다. true이면 올릴 주소 없이 원본 정보만 등록하고 original_state를 skipped로 저장한다. 나중에 같은 media_id로 다시 요청하면 원본을 받는다 */
+      original_skipped?: boolean
+      /**
+       * Format: double
+       * @description 휴대폰이 계산한 얼굴 점수. 눈을 뜨고 정면을 볼수록 1에 가깝다. 얼굴이 없거나 계산하지 못하면 보내지 않는다
+       */
+      face_score?: number
     }
     MediaUpload: {
       id: components['schemas']['ID']
@@ -5696,20 +5830,25 @@ export interface components {
       variants: components['schemas']['MediaVariant'][]
       /** Format: uri */
       original_url?: string | null
-      /** @enum {string} */
-      original_state: 'pending' | 'stored' | 'skipped'
+      original_state: components['schemas']['OriginalState']
       original_name?: string | null
       /** Format: int32 */
       duration_ms?: number | null
       is_motion_photo: boolean
-      /** @enum {string} */
-      processing_status: 'pending' | 'ready' | 'failed'
+      processing_status: components['schemas']['ProcessingStatus']
       place_id?: components['schemas']['ID'] | null
       visit_id?: components['schemas']['ID'] | null
       transaction_ids: components['schemas']['ID'][]
       burst: components['schemas']['ID'][]
       /** Format: date-time */
       deleted_at?: string | null
+      /**
+       * Format: date-time
+       * @description 원본이 NAS에 복사된 시각. 값이 있을 때만 휴대폰의 원본을 지울 수 있다
+       */
+      backed_up_at?: string | null
+      /** @description 문장 검색에 쓰는 동영상 장면의 시각 */
+      scenes?: components['schemas']['MediaScene'][]
     }
     MediaBatchRequest: {
       /** @enum {string} */
@@ -5731,7 +5870,7 @@ export interface components {
       count: number
       media_id: components['schemas']['ID']
       /** Format: uri */
-      thumb_url: string
+      thumb_url?: string
     }
     MediaClusterPage: {
       items: components['schemas']['MediaCluster'][]
@@ -5744,6 +5883,8 @@ export interface components {
       keep_ids: components['schemas']['ID'][]
       /** Format: int64 */
       byte_size: number
+      /** @description media_ids와 같은 순서의 사진. version을 /media:batch에 쓴다 */
+      items: components['schemas']['MediaItem'][]
     }
     CleanupPage: {
       items: components['schemas']['CleanupGroup'][]
@@ -5760,6 +5901,13 @@ export interface components {
       version: components['schemas']['Version']
       /** Format: date-time */
       updated_at: string
+      /**
+       * Format: uri
+       * @description 표지의 작은 사진. 정한 표지가 없으면 첫 사진
+       */
+      cover_url?: string
+      /** @description 앨범 순서. 휴지통에 있는 사진은 빠진다 */
+      media_ids: components['schemas']['ID'][]
     }
     AlbumPage: {
       items: components['schemas']['Album'][]
@@ -5828,6 +5976,8 @@ export interface components {
       nextCursor?: string | null
     }
     PublicShareItem: {
+      /** @description 캐시 키. 사진 주소는 15분마다 바뀐다 */
+      id: components['schemas']['ID']
       /** @enum {string} */
       kind: 'photo' | 'video'
       /** Format: uri */
@@ -5848,6 +5998,38 @@ export interface components {
       date: string
       title?: string | null
       cards: string[]
+    }
+    /** @description trip_id, album_id, media_ids 가운데 하나만 보낸다 */
+    DownloadCreateRequest: {
+      trip_id?: components['schemas']['ID']
+      album_id?: components['schemas']['ID']
+      media_ids?: components['schemas']['ID'][]
+    }
+    DownloadFile: {
+      /**
+       * Format: uri
+       * @description 로그인 없이 1시간 동안 받을 수 있는 zip 주소
+       */
+      url: string
+      file_name: string
+      /** Format: int32 */
+      item_count: number
+      /**
+       * Format: int64
+       * @description 들어 있는 원본의 합계 크기
+       */
+      byte_size: number
+      /** Format: date-time */
+      expires_at: string
+    }
+    DownloadResult: {
+      /** @description 촬영 시각 순서 */
+      items: components['schemas']['DownloadFile'][]
+      /**
+       * Format: int32
+       * @description 원본이 서버에 없어 뺀 사진과 동영상의 수
+       */
+      skipped_count: number
     }
     /** @enum {string} */
     ExportKind: 'ledger_csv' | 'all_json' | 'trip_zip'
@@ -6068,6 +6250,15 @@ export interface components {
       }
       content: {
         'application/json': components['schemas']['VersionConflictError']
+      }
+    }
+    /** @description 같은 번호의 내용이 다르거나 다른 요청이 처리하는 중 */
+    Conflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['Error']
       }
     }
     /** @description 요청 한도 초과 */
@@ -6794,6 +6985,17 @@ export interface operations {
         q?: string
         collapseBursts?: boolean
         favorite?: boolean
+        /** @description 앨범의 사진만 앨범 순서로 반환한다 */
+        albumId?: components['schemas']['ID']
+        visitId?: components['schemas']['ID']
+        /** @description 촬영지 날짜의 시작. 이 날짜를 포함한다. 촬영 날짜가 없는 사진은 등록한 날짜로 비교한다 */
+        from?: string
+        /** @description 촬영지 날짜의 끝. 이 날짜를 포함한다 */
+        to?: string
+        /** @description true이면 휴지통에 있는 사진만 반환한다. 기본은 휴지통을 뺀 사진이다 */
+        deleted?: boolean
+        /** @description true이면 원본은 있고 재생본이 없어 휴대폰의 변환이 필요한 동영상만 반환한다 */
+        needs_playback?: boolean
         /** @description 직전 목록 응답의 nextCursor 값 */
         cursor?: components['parameters']['Cursor']
         /** @description 한 페이지에 요청할 항목 수 */
@@ -6819,6 +7021,51 @@ export interface operations {
       403: components['responses']['Forbidden']
       500: components['responses']['Internal']
       503: components['responses']['ProviderUnavailable']
+    }
+  }
+  listMediaDates: {
+    parameters: {
+      query?: {
+        tripId?: components['schemas']['ID']
+        dayId?: components['schemas']['ID']
+        cardId?: components['schemas']['ID']
+        mediaType?: components['schemas']['MediaType']
+        place?: string
+        aiTag?: string
+        scene?: components['schemas']['Scene']
+        collapseBursts?: boolean
+        favorite?: boolean
+        /** @description 앨범의 사진만 센다 */
+        albumId?: components['schemas']['ID']
+        visitId?: components['schemas']['ID']
+        /** @description 촬영지 날짜의 시작. 이 날짜를 포함한다. 촬영 날짜가 없는 사진은 등록한 날짜로 비교한다 */
+        from?: string
+        /** @description 촬영지 날짜의 끝. 이 날짜를 포함한다 */
+        to?: string
+        /** @description true이면 휴지통에 있는 사진만 센다 */
+        deleted?: boolean
+        /** @description true이면 원본은 있고 재생본이 없어 휴대폰의 변환이 필요한 동영상만 센다 */
+        needs_playback?: boolean
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MediaDatePage']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['Internal']
     }
   }
   getMedia: {
@@ -7468,8 +7715,8 @@ export interface operations {
         /** @description 직전 목록 응답의 nextCursor 값 */
         cursor?: components['parameters']['Cursor']
         from?: 'start' | 'now'
-        /** @description 한 페이지에 요청할 항목 수 */
-        limit?: components['parameters']['Limit']
+        /** @description 한 페이지에 요청할 변경 수. 다른 목록과 달리 500까지 보낼 수 있다 */
+        limit?: number
       }
       header?: never
       path?: never
@@ -10954,7 +11201,10 @@ export interface operations {
       400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      429: components['responses']['RateLimited']
       500: components['responses']['Internal']
+      503: components['responses']['ProviderUnavailable']
     }
   }
   getUpload: {
@@ -10981,7 +11231,9 @@ export interface operations {
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
+      429: components['responses']['RateLimited']
       500: components['responses']['Internal']
+      503: components['responses']['ProviderUnavailable']
     }
   }
   abortUpload: {
@@ -11009,7 +11261,9 @@ export interface operations {
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
+      429: components['responses']['RateLimited']
       500: components['responses']['Internal']
+      503: components['responses']['ProviderUnavailable']
     }
   }
   signUploadParts: {
@@ -11043,7 +11297,9 @@ export interface operations {
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
+      429: components['responses']['RateLimited']
       500: components['responses']['Internal']
+      503: components['responses']['ProviderUnavailable']
     }
   }
   completeUpload: {
@@ -11077,7 +11333,10 @@ export interface operations {
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      429: components['responses']['RateLimited']
       500: components['responses']['Internal']
+      503: components['responses']['ProviderUnavailable']
     }
   }
   batchMedia: {
@@ -11445,7 +11704,71 @@ export interface operations {
       }
       400: components['responses']['ValidationFailed']
       404: components['responses']['NotFound']
+      429: components['responses']['RateLimited']
       500: components['responses']['Internal']
+    }
+  }
+  createDownload: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DownloadCreateRequest']
+      }
+    }
+    responses: {
+      /** @description 생성 완료 */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DownloadResult']
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      429: components['responses']['RateLimited']
+      500: components['responses']['Internal']
+    }
+  }
+  getPublicDownload: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        token: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 성공 */
+      200: {
+        headers: {
+          'Content-Disposition'?: string
+          /** @description noindex, nofollow */
+          'X-Robots-Tag'?: string
+          /** @description no-referrer */
+          'Referrer-Policy'?: string
+          /** @description private, no-store */
+          'Cache-Control'?: string
+          [name: string]: unknown
+        }
+        content: {
+          'application/zip': string
+        }
+      }
+      404: components['responses']['NotFound']
+      429: components['responses']['RateLimited']
+      500: components['responses']['Internal']
+      503: components['responses']['ProviderUnavailable']
     }
   }
   createExport: {

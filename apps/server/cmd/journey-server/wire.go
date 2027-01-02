@@ -25,18 +25,24 @@ import (
 	pgdiscover "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/discover"
 	pgkit "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/kit"
 	pgledger "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/ledger"
+	pgmedia "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/media"
 	pgplaces "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/places"
 	pgreceipts "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/receipts"
 	pgreview "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/review"
+	pgshare "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/share"
 	pgsync "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/discover"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/media"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/media/convert"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/review"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/share"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
+	mediafile "git.seonology.com/seonology/seonology-journey/apps/server/internal/domain/media"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 	"git.seonology.com/seonology/seonology-journey/apps/server/migrations"
 )
@@ -132,6 +138,35 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	if err != nil {
 		return err
 	}
+	converter, err := convert.New()
+	if errors.Is(err, domain.ErrProviderUnavailable) { // libvips가 없는 개발 환경
+		log.Warn("photo converter unavailable")
+		converter, err = unavailable, nil
+	}
+	if err != nil {
+		return errors.New("photo converter startup failed")
+	}
+	mediaStorage, ok := providers.Storage.(ports.MediaStoragePort)
+	if !ok {
+		mediaStorage = unavailable
+	}
+	analysis := pgmedia.AnalyzeStore{Source: store}
+	analyzer := &media.Analyzer{Tx: store, Jobs: jobs, Store: analysis, Groups: analysis, Searches: analysis, Storage: mediaStorage,
+		Vision: providers.Vision, Embedding: providers.Embedding, Frames: media.FFmpeg{}, Log: log, ObserveProvider: observeProvider}
+	library, err := media.NewLibrary(media.LibraryDeps{Tx: store, Jobs: jobs, Store: pgmedia.LibraryStore{Source: store}, Storage: mediaStorage,
+		Search: analyzer, Log: log})
+	if err != nil {
+		return err
+	}
+	uploads := &media.Uploads{Tx: store, Store: pgmedia.Uploads{Source: store}, Jobs: jobs, Storage: mediaStorage, Details: library,
+		MIMETypes: cfg.UploadMIME, VideoLimit: cfg.MediaLimit, Log: log}
+	mediaProcessor := &media.Processor{Tx: store, Jobs: jobs, Store: pgmedia.ProcessStore{Source: store}, Cards: postgres.Cards{Store: store},
+		Areas: placeStore, Storage: mediaStorage, Converter: converter, Log: log, ObserveProvider: observeProvider}
+	shares, err := share.NewService(share.Deps{Tx: store, Repo: pgshare.Store{Source: store}, Storage: mediaStorage, Converter: converter,
+		ShareBaseURL: cfg.ShareBaseURL, APIBaseURL: cfg.APIBaseURL, Log: log})
+	if err != nil {
+		return err
+	}
 	registry.MustRegister(api.NewModelCostCollector(func(ctx context.Context) (string, error) {
 		return receiptStore.ModelCostSince(ctx, monthStart(time.Now()))
 	}))
@@ -153,6 +188,9 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 		FX: rates, Log: log, ObserveProvider: observeProvider}
 	for _, group := range []map[string]func(context.Context, domain.OutboxJob) error{
 		system.SystemJobHandlers(), receiptService.JobHandlers(), matcher.JobHandlers(), recorder.JobHandlers(), discoverService.JobHandlers(),
+		mediaProcessor.JobHandlers(),
+		analyzer.JobHandlers(), // service.Jobs()의 media.analyze를 바꾼다.
+		shares.JobHandlers(),
 	} {
 		for kind, handler := range group {
 			handlers[kind] = handler
@@ -160,10 +198,12 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	}
 	handlers[syncer.PushJob] = changes.RunPush
 	processor := worker.Worker{Outbox: repositories.Outbox, Handlers: handlers, Log: log, Defer: outbox.Defer,
-		Concurrency: map[string]int{application.MediaAnalysisJob: 1, receipts.ParseJob: 2, receipts.MatchJob: 4,
+		Concurrency: map[string]int{media.ProcessJob: 1, media.VerifyJob: 1, media.AnalyzeJob: 1, media.GroupJob: 1, share.CopyJob: 1, receipts.ParseJob: 2, receipts.MatchJob: 4,
 			places.VisitClusterJob: 1, places.CardLegsJob: 2},
-		Timeouts: map[string]time.Duration{application.MediaAnalysisJob: 100 * time.Second, application.SystemCleanupJob: 10 * time.Minute,
-			receipts.ParseJob: 280 * time.Second, receipts.MatchJob: 20 * time.Second,
+		Timeouts: map[string]time.Duration{media.ProcessJob: media.ProcessTimeout, media.VerifyJob: media.VerifyTimeout,
+			media.AnalyzeJob: media.AnalyzeTimeout, media.GroupJob: media.GroupTimeout, share.CopyJob: share.CopyTimeout,
+			application.SystemCleanupJob: 10 * time.Minute,
+			receipts.ParseJob:            280 * time.Second, receipts.MatchJob: 20 * time.Second,
 			places.VisitReceiptJob: time.Minute, places.VisitClusterJob: time.Minute, places.CardLegsJob: 30 * time.Second,
 			places.TripCoordinatesJob: time.Minute, discover.WeatherJob: time.Minute, discover.WeekendJob: 2 * time.Minute},
 		ObserveJob: api.ObserveJobDuration(jobDuration)}
@@ -174,10 +214,13 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	handler := (&api.API{Service: service, Sync: changes, Ledger: ledgerService, Receipts: receiptService,
 		Review: &review.Service{Repository: pgreview.Repository{Source: store}, Storage: providers.Storage},
 		Places: placeService, Batches: recorder, Discover: discoverService,
-		Ready: store.Ping, ReadyLog: log}).Handler()
+		Uploads: uploads, Library: library, Albums: library, Shares: shares,
+		Tracks: &media.Tracks{Tx: store, Store: pgmedia.TrackStore{Source: store}},
+		Ready:  store.Ping, ReadyLog: log}).Handler()
 	mux := http.NewServeMux()
 	mux.Handle("GET /ws/v1/trips/{tripId}", ws.Handler{Auth: auth, Hub: hub, OriginPatterns: cfg.WSOriginPatterns, Context: ctx, Here: service, Alert: service.QueueContextAlert, PushSessions: repositories.PushDevices})
 	mux.Handle("GET /ws/v1/sync", ws.SyncHandler{Auth: auth, Hub: syncHub, OriginPatterns: cfg.WSOriginPatterns, Context: ctx, PushSessions: repositories.PushDevices})
+	api.PublicRoutes{Shares: shares, Limits: api.NewPublicLimiter(), Log: log}.Register(mux) // 로그인 없이 받는 두 경로
 	mux.Handle("/", auth.RequireJourneyAdmin(handler))
 	middleware := api.Middleware{Origins: cfg.Origins, JSONLimit: cfg.JSONLimit, MultipartLimit: cfg.UploadLimit + (64 << 10),
 		Log: log, Requests: requests, Latency: latency, WithRoundTripCounter: postgres.WithRoundTripCounter,
@@ -346,6 +389,49 @@ func (unavailableProvider) PutObject(_ context.Context, _ string, _ string, _ io
 
 func (unavailableProvider) DeleteObject(_ context.Context, _ string) error {
 	return domain.ErrProviderUnavailable
+}
+
+// 5단계의 업로드와 공유는 providers.Storage를 ports.MediaStoragePort로 바꿔 쓴다. R2 설정이 없어도 바꿀 수 있어야 한다.
+var _ ports.MediaStoragePort = unavailableProvider{}
+
+func (unavailableProvider) PresignObject(context.Context, ports.ObjectDownload) (ports.SignedURL, error) {
+	return ports.SignedURL{}, domain.ErrProviderUnavailable
+}
+
+func (unavailableProvider) HeadObject(context.Context, string) (ports.ObjectInfo, error) {
+	return ports.ObjectInfo{}, domain.ErrProviderUnavailable
+}
+
+func (unavailableProvider) OpenObject(context.Context, string, *ports.ByteRange) (ports.ObjectStream, error) {
+	return ports.ObjectStream{}, domain.ErrProviderUnavailable
+}
+
+func (unavailableProvider) CreateMultipart(context.Context, string, string) (string, error) {
+	return "", domain.ErrProviderUnavailable
+}
+
+func (unavailableProvider) PresignPart(context.Context, ports.PartUpload) (ports.SignedURL, error) {
+	return ports.SignedURL{}, domain.ErrProviderUnavailable
+}
+
+func (unavailableProvider) ListParts(context.Context, string, string) ([]ports.ObjectPart, error) {
+	return nil, domain.ErrProviderUnavailable
+}
+
+func (unavailableProvider) CompleteMultipart(context.Context, string, string, []ports.ObjectPart) error {
+	return domain.ErrProviderUnavailable
+}
+
+func (unavailableProvider) AbortMultipart(context.Context, string, string) error {
+	return domain.ErrProviderUnavailable
+}
+
+func (unavailableProvider) Thumbnails(context.Context, string, mediafile.Format) (media.Thumbnails, error) {
+	return media.Thumbnails{}, domain.ErrProviderUnavailable
+}
+
+func (unavailableProvider) ShareCopy(context.Context, string, mediafile.Format) (media.Image, error) {
+	return media.Image{}, domain.ErrProviderUnavailable
 }
 
 func (unavailableProvider) Exchange(context.Context, string, ports.CalendarConnectInput) (string, string, error) {

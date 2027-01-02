@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"math"
+	"path"
 	"reflect"
 	"slices"
 	"strings"
@@ -184,8 +186,8 @@ type memMedia struct {
 
 func (r memMedia) Get(_ context.Context, id domain.ID) (domain.MediaItem, error) {
 	item, ok := r.media[id]
-	if !ok {
-		return item, domain.ErrNotFound
+	if !ok || item.DeletedAt != nil {
+		return domain.MediaItem{}, domain.ErrNotFound
 	}
 	return item, nil
 }
@@ -213,8 +215,32 @@ func (r memMedia) Update(_ context.Context, item domain.MediaItem) error {
 	return nil
 }
 func (r memMedia) Delete(_ context.Context, id domain.ID) error {
-	delete(r.media, id)
+	item := r.media[id]
+	at := now()
+	item.DeletedAt = &at
+	r.media[id] = item
 	return nil
+}
+func (r memMedia) Restore(_ context.Context, id domain.ID) (domain.MediaItem, error) {
+	item, ok := r.media[id]
+	if !ok || item.DeletedAt == nil {
+		return item, domain.ErrNotFound
+	}
+	item.DeletedAt = nil
+	item.Version++
+	r.media[id] = item
+	return item, nil
+}
+func (r memMedia) SaveMetadata(ctx context.Context, item domain.MediaItem) error {
+	return r.Update(ctx, item)
+}
+func (r memMedia) ObjectInUse(_ context.Context, key string) (bool, error) {
+	for _, item := range r.media {
+		if item.R2OriginalKey == key {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 func (r memMedia) CreateUploads(_ context.Context, uploads []ports.MediaUpload) error {
 	r.uploads = append(r.uploads, uploads...)
@@ -619,16 +645,110 @@ func TestCalendarListOutsideTransaction(t *testing.T) {
 
 func TestDeleteMediaClearsCover(t *testing.T) {
 	s, m, _ := defectService(t)
-	item := domain.MediaItem{ID: identity(t), TripID: &m.trip.ID, R2OriginalKey: "original"}
+	item := domain.MediaItem{ID: identity(t), TripID: &m.trip.ID, R2OriginalKey: "original", SHA256Hex: strings.Repeat("a", 64)}
 	m.media[item.ID] = item
 	m.trip.CoverMediaID = &item.ID
 	ctx := context.Background()
 	noError(t, s.DeleteMedia(ctx, "admin", item.ID))
-	if m.trip.CoverMediaID != nil || m.trip.Version != 2 || len(m.media) != 0 {
-		t.Fatalf("trip = %+v, media = %d", m.trip, len(m.media))
+	if m.trip.CoverMediaID != nil || m.trip.Version != 2 || m.media[item.ID].DeletedAt == nil || len(m.jobs) != 0 {
+		t.Fatalf("trip = %+v, media = %+v, jobs = %d", m.trip, m.media[item.ID], len(m.jobs))
 	}
 	_, err := s.PatchTrip(ctx, "admin", m.trip.ID, ports.TripPatchInput{Version: 2, Title: text("Edited")})
 	noError(t, err)
+}
+
+// 휴지통에 있는 사진을 다시 올리면 되살려 돌려준다. 그대로 돌려주면 올린 사진이 보이지 않는다.
+func TestReuploadRestoresTrashedMedia(t *testing.T) {
+	s, m, _ := defectService(t)
+	s.Storage = &uploadStorage{}
+	takenAt := time.Date(2026, 11, 29, 1, 0, 0, 0, time.UTC)
+	item := domain.MediaItem{ID: identity(t), TripID: &m.trip.ID, R2OriginalKey: "original", SHA256Hex: strings.Repeat("a", 64),
+		TakenAt: &takenAt, Geom: &domain.Point{Lat: 35.5, Lng: 139.5}}
+	m.media[item.ID] = item
+	noError(t, s.DeleteMedia(t.Context(), "admin", item.ID))
+	result, err := s.PresignMediaUpload(t.Context(), "admin", m.trip.ID, ports.PresignMediaInput{
+		MediaUploadInput: ports.MediaUploadInput{MediaType: domain.MediaPhoto, MIMEType: "image/jpeg", ByteSize: 10, SHA256Hex: item.SHA256Hex}})
+	noError(t, err)
+	if result.Upload != nil || result.Media == nil || result.Media.Value.ID != item.ID || m.media[item.ID].DeletedAt != nil {
+		t.Fatalf("result = %+v, media = %+v", result, m.media[item.ID])
+	}
+	// 휴지통에 있는 동안 건너뛴 묶음과 방문을 다시 계산한다.
+	var kinds []string
+	for _, job := range m.jobs {
+		kinds = append(kinds, job.JobType)
+	}
+	if slices.Sort(kinds); !slices.Equal(kinds, []string{"media.group", "visit.cluster"}) {
+		t.Fatalf("jobs = %v", kinds)
+	}
+}
+
+// cleanupStorage는 지운 키와 취소한 전송을 남긴다.
+type cleanupStorage struct {
+	ports.MediaStoragePort
+	t     *testing.T
+	calls []string
+	abort error
+}
+
+func (s *cleanupStorage) call(ctx context.Context, name string) {
+	if inTx(ctx) {
+		s.t.Errorf("%s was called inside a transaction", name)
+	}
+	s.calls = append(s.calls, name)
+}
+func (s *cleanupStorage) DeleteObject(ctx context.Context, key string) error {
+	s.call(ctx, "delete "+key)
+	return nil
+}
+func (s *cleanupStorage) AbortMultipart(ctx context.Context, key, upload string) error {
+	s.call(ctx, "abort "+key+" "+upload)
+	return s.abort
+}
+func (s *cleanupStorage) PutObject(ctx context.Context, key, _ string, _ io.Reader) error {
+	s.call(ctx, "put "+path.Base(key))
+	return nil
+}
+
+func TestDeleteObjectsKeepsReusedFiles(t *testing.T) {
+	s, m, _ := defectService(t)
+	storage := &cleanupStorage{t: t}
+	s.Storage = storage
+	id := identity(t)
+	m.media[id] = domain.MediaItem{ID: id, R2OriginalKey: "used"}
+	noError(t, s.runDelete(t.Context(), domain.OutboxJob{Payload: []byte(`["used","free"]`)}))
+	if !slices.Equal(storage.calls, []string{"delete free"}) {
+		t.Fatalf("calls = %v", storage.calls)
+	}
+}
+
+func TestAbortUploads(t *testing.T) {
+	s, _, _ := defectService(t)
+	storage := &cleanupStorage{t: t, abort: ports.ErrNoSuchUpload}
+	s.Storage = storage
+	job := domain.OutboxJob{Payload: []byte(`[{"key":"a","upload_id":"1"},{"key":"b","upload_id":"2"}]`)}
+	noError(t, s.runAbort(t.Context(), job))
+	if !slices.Equal(storage.calls, []string{"abort a 1", "abort b 2"}) {
+		t.Fatalf("calls = %v", storage.calls)
+	}
+	storage.abort = domain.ErrProviderUnavailable
+	if err := s.runAbort(t.Context(), job); !errors.Is(err, domain.ErrProviderUnavailable) {
+		t.Fatal(err)
+	}
+}
+
+// 예약표 원본은 업로드로 먼저 기록하고 트랜잭션 밖에서 저장한다.
+func TestVoucherStoredOutsideTransaction(t *testing.T) {
+	s, m, _ := defectService(t)
+	storage := &cleanupStorage{t: t}
+	s.Storage = storage
+	in := ports.MediaUploadInput{MediaType: domain.MediaVoucher, SHA256Hex: strings.Repeat("b", 64), MIMEType: "application/pdf", ByteSize: 1}
+	first, err := s.saveVoucher(t.Context(), "admin", m.trip.ID, in, "pdf", []byte("x"))
+	noError(t, err)
+	again, err := s.saveVoucher(t.Context(), "admin", m.trip.ID, in, "pdf", []byte("x"))
+	noError(t, err)
+	if first != again || !slices.Equal(storage.calls, []string{"put original.pdf"}) || len(m.uploads) != 1 || !slices.Equal(m.done, []domain.ID{first}) {
+		t.Fatalf("ids = %s %s, calls = %v, uploads = %d, done = %v", first, again, storage.calls, len(m.uploads), m.done)
+	}
 }
 
 // uploadStorage는 원본을 읽을 때 entered로 알리고 release가 닫힐 때까지 기다린다.

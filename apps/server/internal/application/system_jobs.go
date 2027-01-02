@@ -36,6 +36,22 @@ type OriginalFile struct {
 	MediaID   domain.ID
 }
 
+// mediaAbortJob은 만료된 조각 전송을 취소한다. payload는 MultipartUpload의 목록이다.
+// 3.7.0 서버가 읽지 못하는 내용이므로 media.delete_objects에 넣지 않는다.
+const mediaAbortJob = "media.abort_uploads"
+
+// MultipartUpload는 저장소에 조각이 남은 전송이다.
+type MultipartUpload struct {
+	Key      string `json:"key"`
+	UploadID string `json:"upload_id"`
+}
+
+// ExpiredMultiparts는 만료된 조각 전송을 내준다. postgres.System이 구현한다.
+type ExpiredMultiparts interface {
+	// TakeExpiredMultiparts는 만료된 업로드에서 전송 번호를 떼어 반환한다. 전송 번호가 없어진 행은 TakeExpiredFiles가 지운다.
+	TakeExpiredMultiparts(ctx context.Context, at time.Time, limit int) ([]MultipartUpload, error)
+}
+
 // FXRate는 고시일 하루의 환율이다. Rate는 Base 1단위의 Quote 금액이며 자릿수를 잃지 않게 받은 문자열을 그대로 둔다.
 type FXRate struct {
 	Date   time.Time
@@ -113,8 +129,11 @@ func (j SystemJobs) removeExpiredFiles(ctx context.Context, at time.Time) (int, 
 	for {
 		rows := 0
 		err := j.Tx.WithinTx(ctx, func(ctx context.Context) error {
+			multiparts, err := j.abortMultiparts(ctx, at)
+			if err != nil {
+				return err
+			}
 			var keys []string
-			var err error
 			if rows, keys, err = j.Store.TakeExpiredFiles(ctx, at, expiredBatch); err != nil {
 				return err
 			}
@@ -123,6 +142,7 @@ func (j SystemJobs) removeExpiredFiles(ctx context.Context, at time.Time) (int, 
 					return err
 				}
 			}
+			rows += multiparts
 			return nil
 		})
 		if err != nil || rows == 0 {
@@ -130,6 +150,24 @@ func (j SystemJobs) removeExpiredFiles(ctx context.Context, at time.Time) (int, 
 		}
 		total += rows
 	}
+}
+
+// abortMultiparts는 조각 전송을 취소하는 작업을 등록하고 그 수를 반환한다. 행을 지우기 전에 불러야 전송 번호가 남아 있다.
+func (j SystemJobs) abortMultiparts(ctx context.Context, at time.Time) (int, error) {
+	store, ok := j.Store.(ExpiredMultiparts)
+	if !ok {
+		return 0, nil
+	}
+	uploads, err := store.TakeExpiredMultiparts(ctx, at, expiredBatch)
+	if err != nil || len(uploads) == 0 {
+		return 0, err
+	}
+	for chunk := range slices.Chunk(uploads, deleteKeyBatch) {
+		if _, err := j.Jobs.EnqueueJob(ctx, kit.Job{Type: mediaAbortJob, Payload: chunk}); err != nil {
+			return 0, err
+		}
+	}
+	return len(uploads), nil
 }
 
 // saveOriginals는 원본의 키, SHA-256, 바이트 수, 사진 번호를 탭으로 구분해 저장한다.

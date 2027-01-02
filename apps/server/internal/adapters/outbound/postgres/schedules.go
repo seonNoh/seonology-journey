@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/kit"
+	pgmedia "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/media"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
 	app "git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
@@ -94,7 +95,10 @@ func (r Schedules) EnqueueDueSchedules(ctx context.Context, jobTypes []string, n
 // System은 보관 기간이 지난 자료의 정리와 환율 저장에 쓰는 SQL이다.
 type System struct{ *Store }
 
-var _ application.SystemStore = System{}
+var (
+	_ application.SystemStore       = System{}
+	_ application.ExpiredMultiparts = System{}
+)
 
 // 한 번에 지우는 행 수. 트랜잭션을 짧게 유지하여 저장 요청이 잠금을 기다리지 않게 한다.
 const purgeBatch = 1000
@@ -269,27 +273,46 @@ func scanKeys(row scanner) ([]string, error) {
 	return keys, databaseError(err)
 }
 
+// expiredUpload는 만료된 업로드의 조건이다. $1은 현재 시각이다.
+// 합치는 중에 만료되면 그 요청이 끝날 때까지 한 시간을 더 기다린다. 합치는 요청은 길어도 몇 분 안에 끝난다.
+const expiredUpload = `status<>'done' AND expires_at<$1::timestamptz-CASE WHEN status='completing' THEN interval '1 hour' ELSE interval '0' END`
+
+func (r System) TakeExpiredMultiparts(ctx context.Context, at time.Time, limit int) ([]application.MultipartUpload, error) {
+	return collect(ctx, r.db(ctx), func(row scanner) (application.MultipartUpload, error) {
+		var upload application.MultipartUpload
+		err := row.Scan(&upload.Key, &upload.UploadID)
+		return upload, databaseError(err)
+	}, `WITH expired AS (
+			SELECT id,r2_key,r2_upload_id FROM media_uploads WHERE r2_upload_id IS NOT NULL AND `+expiredUpload+`
+			ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED
+		), detached AS (
+			UPDATE media_uploads SET r2_upload_id=NULL,status='aborted' WHERE id IN (SELECT id FROM expired)
+		)
+		SELECT r2_key,r2_upload_id FROM expired`, at, limit)
+}
+
 // TakeExpiredFiles는 파일이 딸린 만료 자료를 종류마다 최대 limit행 지우고, 지운 행 수와 R2에서 지울 키를 반환한다.
 // 같은 트랜잭션에서 파일 삭제 작업을 등록해야 파일이 남지 않는다.
 func (r System) TakeExpiredFiles(ctx context.Context, at time.Time, limit int) (int, []string, error) {
 	rows := 0
 	var keys []string
 	for _, sql := range []string{
-		// 배포 중에 3.3.0 서버가 확인한 업로드는 완료 기록이 없다. 등록된 사진의 파일은 지우지 않는다.
+		// 사진이 있어도 그 사진이 쓰지 않는 파일은 지운다. 재생본만 등록하고 원본을 끝내지 못한 동영상이 여기에 해당한다.
+		// 배포 중에 3.3.0 서버가 확인한 업로드는 완료 기록이 없지만 사진이 원본으로 쓰고 있으므로 남는다.
 		`WITH gone AS (
 			DELETE FROM media_uploads WHERE id IN (
-				SELECT id FROM media_uploads WHERE status<>'done' AND expires_at<$1::timestamptz
+				SELECT id FROM media_uploads WHERE r2_upload_id IS NULL AND ` + expiredUpload + `
 				ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED
-			) RETURNING media_id,r2_key
+			) RETURNING r2_key
 		)
-		SELECT CASE WHEN EXISTS (SELECT 1 FROM media_items m
-				WHERE m.id=g.media_id OR g.r2_key IN (m.r2_original_key,m.r2_thumb_sm_key,m.r2_thumb_lg_key))
-			OR EXISTS (SELECT 1 FROM media_variants v WHERE v.r2_key=g.r2_key) THEN '{}' ELSE ARRAY[g.r2_key] END FROM gone g`,
+		SELECT CASE WHEN ` + pgmedia.ObjectReferenced("g.r2_key") + ` THEN '{}' ELSE ARRAY[g.r2_key] END FROM gone g`,
 		`WITH gone AS (
 			SELECT id,r2_original_key,r2_thumb_sm_key,r2_thumb_lg_key FROM media_items -- gitleaks:allow 열 이름
 			WHERE deleted_at<$1::timestamptz-interval '30 days' ORDER BY deleted_at LIMIT $2 FOR UPDATE SKIP LOCKED
 		), removed AS (
 			DELETE FROM media_items WHERE id IN (SELECT id FROM gone)
+		), uploads AS ( -- 남으면 같은 번호로 다시 올릴 수 없다.
+			DELETE FROM media_uploads WHERE status='done' AND media_id IN (SELECT id FROM gone)
 		)
 		SELECT array_remove(ARRAY[g.r2_original_key,g.r2_thumb_sm_key,g.r2_thumb_lg_key]
 			|| ARRAY(SELECT v.r2_key FROM media_variants v WHERE v.media_id=g.id), NULL) FROM gone g`,
@@ -323,13 +346,14 @@ func (r System) TakeExpiredFiles(ctx context.Context, at time.Time, limit int) (
 }
 
 // ListOriginals는 R2에 원본이 있고 휴지통에 없는 사진과 동영상을 반환한다.
+// SHA-256이 다르다고 확인한 원본을 넣으면 NAS의 사본을 대조할 때마다 실패하므로 뺀다.
 func (r System) ListOriginals(ctx context.Context) ([]application.OriginalFile, error) {
 	return collect(ctx, r.db(ctx), func(row scanner) (application.OriginalFile, error) {
 		var f application.OriginalFile
 		err := row.Scan(&f.Key, &f.SHA256Hex, &f.ByteSize, &f.MediaID)
 		return f, databaseError(err)
 	}, `SELECT r2_original_key,sha256_hex,byte_size,id FROM media_items
-		WHERE deleted_at IS NULL AND original_state='stored' ORDER BY id`)
+		WHERE deleted_at IS NULL AND original_state='stored' AND processing_status<>'failed' ORDER BY id`)
 }
 
 // FirstUnconvertedExpense는 새 가계부로 옮기지 못한 지출의 가장 이른 현지 날짜이다. 없으면 nil이다.

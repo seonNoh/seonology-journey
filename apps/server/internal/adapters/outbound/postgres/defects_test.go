@@ -205,6 +205,16 @@ func TestListsContinueWithoutCursorRow(t *testing.T) {
 	}
 }
 
+// conditions는 SELECT의 FROM 뒤, 나머지는 WHERE 뒤의 SQL이다. 읽는 열에도 deleted_at이 있으므로 조건만 확인한다.
+func conditions(sql string) string {
+	start := "WHERE "
+	if strings.HasPrefix(sql, "SELECT") {
+		start = "FROM "
+	}
+	_, found, _ := strings.Cut(sql, start)
+	return found
+}
+
 func TestTrashConditions(t *testing.T) {
 	id := testID(t)
 	const trip, card, media, checklist = "trips.deleted_at IS NULL", "plan_cards.deleted_at IS NULL", "media_items.deleted_at IS NULL", "checklists.deleted_at IS NULL"
@@ -244,14 +254,14 @@ func TestTrashConditions(t *testing.T) {
 				t.Fatalf("statements = %d", len(sent))
 			}
 			for _, want := range tc.want {
-				if !strings.Contains(sent[0].sql, want) {
+				if !strings.Contains(conditions(sent[0].sql), want) {
 					t.Errorf("%q is missing in %s", want, sent[0].sql)
 				}
 			}
 		})
 	}
 	sent := record(t, func(ctx context.Context, s *Store) { _, _ = Media{s}.GetByTripSHA256(ctx, id, "") })
-	if strings.Contains(sent[0].sql, "deleted_at") {
+	if sql := conditions(sent[0].sql); sql == "" || strings.Contains(sql, "deleted_at") {
 		t.Error("duplicate lookup must include trashed media")
 	}
 }
@@ -264,6 +274,7 @@ func TestTripTrashStatements(t *testing.T) {
 		_ = Trips{s}.ClearCover(ctx, id)
 	})
 	want := []string{"UPDATE trips SET deleted_at=now(),", "UPDATE trip_days SET", "UPDATE checklists SET", "UPDATE media_items SET", "UPDATE budgets SET",
+		"UPDATE albums SET", "UPDATE trip_tracks SET",
 		"UPDATE trips SET deleted_at=NULL,", "UPDATE trips SET cover_media_id=NULL,"}
 	if len(sent) != len(want) {
 		t.Fatalf("statements = %d, want %d", len(sent), len(want))
@@ -282,10 +293,10 @@ func TestRestoreBumpsChildren(t *testing.T) {
 	if _, err := (Trips{store}).Restore(ctx, testID(t), "admin", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if len(tx.sent) != 5 {
+	if len(tx.sent) != 7 {
 		t.Fatalf("statements = %d", len(tx.sent))
 	}
-	for i, table := range []string{"trips", "trip_days", "checklists", "media_items", "budgets"} {
+	for i, table := range []string{"trips", "trip_days", "checklists", "media_items", "budgets", "albums", "trip_tracks"} {
 		if sql := tx.sent[i].sql; !strings.HasPrefix(sql, "UPDATE "+table+" ") || !strings.Contains(sql, "version=version+1") {
 			t.Errorf("statement %d: %s", i, sql)
 		}

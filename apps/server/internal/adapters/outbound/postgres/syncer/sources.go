@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	pgledger "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/ledger"
+	pgmedia "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/media"
 	pgreceipts "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
@@ -52,8 +53,9 @@ var sources = map[app.Entity]source{
 	},
 	app.Media: {
 		from: "media_items" + maybeInTrip, alive: rowAlive + " AND " + tripAlive, key: "r.id", keyType: "uuid",
-		columns: prefixed("id,trip_id,day_id,card_id,uploader_sub,media_type,r2_original_key,r2_thumb_sm_key,r2_thumb_lg_key,sha256_hex,mime_type,byte_size,width_px,height_px,taken_at,taken_tz,place_label,camera_make_model,ai_status,ai_tags,ai_scene,ai_caption,ai_score,burst_group_id,is_group_primary,is_favorite,created_at,version") +
-			",ST_Y(r.geom::geometry),ST_X(r.geom::geometry)",
+		columns: pgmedia.Columns("r") + `,
+	(SELECT jsonb_agg(jsonb_build_object('kind',f.kind,'key',f.r2_key,'mime',f.mime_type,'size',f.byte_size,'width',f.width_px,'height',f.height_px) ORDER BY f.kind)
+		FROM media_variants f WHERE f.media_id=r.id AND f.kind<>'share')`,
 		scan: scanMedia,
 	},
 	app.UserSettings: {
@@ -93,6 +95,17 @@ var sources = map[app.Entity]source{
 	app.VisitDish:    dishSource,
 	app.WishPlace:    wishSource,
 	app.PrivateZone:  zoneSource,
+	// 앨범과 이동 경로는 갤러리와 같은 열을 쓰므로 별칭도 그 열을 따른다.
+	app.Album: {
+		from: "albums a LEFT JOIN trips t ON t.id=a.trip_id", alive: tripAlive, key: "a.id", keyType: "uuid",
+		columns: pgmedia.AlbumColumns,
+		scan:    scanAlbum,
+	},
+	app.Track: {
+		from: "trip_tracks t JOIN trips p ON p.id=t.trip_id", alive: "p.deleted_at IS NULL", key: "t.id", keyType: "uuid",
+		columns: pgmedia.TrackColumns,
+		scan:    scanTrack,
+	},
 }
 
 func scanTrip(row pgx.Row) (string, app.Item, error) {
@@ -147,13 +160,43 @@ func scanTemplate(row pgx.Row) (string, app.Item, error) {
 	return v.ID.String(), app.Item{Version: v.Version, Data: v}, err
 }
 
+// variantJSON은 사진의 하위 조회가 만드는 값이다.
+type variantJSON struct {
+	Kind   domain.VariantKind `json:"kind"`
+	Key    string             `json:"key"`
+	MIME   string             `json:"mime"`
+	Size   int64              `json:"size"`
+	Width  *int               `json:"width"`
+	Height *int               `json:"height"`
+}
+
 func scanMedia(row pgx.Row) (string, app.Item, error) {
-	var v domain.MediaItem
-	var lat, lng *float64
-	err := row.Scan(&v.ID, &v.TripID, &v.DayID, &v.CardID, &v.UploaderSub, &v.MediaType, &v.R2OriginalKey, &v.R2ThumbSMKey, &v.R2ThumbLGKey,
-		&v.SHA256Hex, &v.MIMEType, &v.ByteSize, &v.WidthPx, &v.HeightPx, &v.TakenAt, &v.TakenTZ, &v.PlaceLabel, &v.CameraMakeModel, &v.AIStatus,
-		&v.AITags, &v.AIScene, &v.AICaption, &v.AIScore, &v.BurstGroupID, &v.IsGroupPrimary, &v.IsFavorite, &v.CreatedAt, &v.Version, &lat, &lng)
-	v.Geom = point(lat, lng)
+	var raw []byte
+	item, err := pgmedia.ScanItem(row, &raw)
+	if err != nil {
+		return "", app.Item{}, err
+	}
+	stored := app.StoredMedia{Item: item}
+	if raw != nil {
+		var files []variantJSON
+		if err := json.Unmarshal(raw, &files); err != nil {
+			return "", app.Item{}, fmt.Errorf("media variants: %w", err)
+		}
+		for _, file := range files {
+			stored.Variants = append(stored.Variants, domain.MediaVariant{Kind: file.Kind, R2Key: file.Key, MIMEType: file.MIME, ByteSize: file.Size,
+				WidthPx: file.Width, HeightPx: file.Height})
+		}
+	}
+	return item.ID.String(), app.Item{Version: item.Version, Data: stored}, nil
+}
+
+func scanAlbum(row pgx.Row) (string, app.Item, error) {
+	v, err := pgmedia.ScanAlbum(row)
+	return v.ID.String(), app.Item{Version: v.Version, Data: v}, err
+}
+
+func scanTrack(row pgx.Row) (string, app.Item, error) {
+	v, err := pgmedia.ScanTrack(row)
 	return v.ID.String(), app.Item{Version: v.Version, Data: v}, err
 }
 

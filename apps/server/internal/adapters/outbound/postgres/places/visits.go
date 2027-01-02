@@ -125,11 +125,25 @@ func (s Store) SaveVisit(ctx context.Context, userSub string, v app.Visit, expec
 			WHERE v.id=$1 AND v.version=$22 AND v.deleted_at IS NULL RETURNING `+visitsColumns(2),
 			"SELECT version FROM place_visits WHERE id=$1 AND deleted_at IS NULL", append(args, expected)...)
 	}
+	if err == nil && expected > 0 {
+		err = visitsMovePhotos(ctx, db, saved)
+	}
 	if err != nil || saved.State != app.VisitConfirmed || saved.PlaceID == nil {
 		return saved, err
 	}
 	_, err = db.Exec(ctx, placesUse, *saved.PlaceID, nil)
 	return saved, kit.DatabaseError(err)
+}
+
+// visitsMovePhotos는 방문의 장소가 바뀌면 연결한 사진의 장소도 바꾼다. 가지 않았다고 한 방문의 사진은 장소를 비운다.
+func visitsMovePhotos(ctx context.Context, db kit.Queryer, v app.Visit) error {
+	place := v.PlaceID
+	if v.State == app.VisitRejected {
+		place = nil
+	}
+	_, err := db.Exec(ctx, `UPDATE media_items SET place_id=$2::uuid,version=version+1,updated_at=now()
+		WHERE visit_id=$1 AND place_id IS DISTINCT FROM $2::uuid`, v.ID, place)
+	return kit.DatabaseError(err)
 }
 
 // visitsCheckPeople은 배열에 외래 키를 둘 수 없어 대신 확인한다. 요청한 사람뿐이면 묻지 않는다.
@@ -154,7 +168,7 @@ func (s Store) DeleteVisit(ctx context.Context, _ string, id domain.ID) error {
 		return err
 	}
 	batch := new(pgx.Batch)
-	batch.Queue("UPDATE media_items SET visit_id=NULL WHERE visit_id=$1", id)
+	batch.Queue("UPDATE media_items SET visit_id=NULL,place_id=NULL,version=version+1,updated_at=now() WHERE visit_id=$1", id)
 	batch.Queue("UPDATE ledger_transactions SET visit_id=NULL,version=version+1,updated_at=now() WHERE visit_id=$1", id)
 	return placesRun(ctx, db, batch)
 }

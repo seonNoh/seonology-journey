@@ -136,7 +136,10 @@ func (s SignalStore) VisitsByKey(ctx context.Context, _ string, keys []string) (
 	return found, err
 }
 
-const sigLinkSQL = `UPDATE media_items SET visit_id = $1, version = version + 1, updated_at = now()
+// sigLinkSQL은 방문의 장소도 사진에 저장한다. 합쳐진 장소는 남은 장소로 바꾼다.
+const sigLinkSQL = `UPDATE media_items SET visit_id = $1, place_id = (SELECT coalesce(p.merged_into, p.id)
+		FROM place_visits v JOIN places p ON p.id = v.place_id WHERE v.id = $1 AND v.state <> 'rejected'),
+	version = version + 1, updated_at = now()
 WHERE id = ANY($2::uuid[]) AND uploader_sub = $3 AND visit_id IS NULL AND deleted_at IS NULL`
 
 func (s SignalStore) LinkMedia(ctx context.Context, userSub string, visitID domain.ID, mediaIDs []domain.ID) error {

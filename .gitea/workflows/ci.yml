@@ -63,7 +63,7 @@ jobs:
             tar -xf - -C /workspace
             test "$(go env GOVERSION)" = "go1.25.14"
             apt-get update -qq
-            apt-get install -y -qq --no-install-recommends libwebp-dev libturbojpeg0 >/dev/null
+            apt-get install -y -qq --no-install-recommends libvips-dev libwebp-dev libturbojpeg0 >/dev/null
             cd /workspace/apps/server
             generated=internal/adapters/inbound/http/gen/openapi.gen.go
             cp "$generated" /tmp/openapi.gen.go

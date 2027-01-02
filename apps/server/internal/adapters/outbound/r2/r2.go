@@ -29,7 +29,12 @@ type CloudflareR2Config struct {
 	SessionToken                                   string // set only for temporary credentials
 	Region                                         string
 	Timeout                                        time.Duration
-	Client                                         *http.Client
+	// CompleteTimeout은 조각 합치기의 제한 시간이다. 조각이 많으면 기본 제한 시간을 넘을 수 있다. 기본값은 5분이다.
+	CompleteTimeout time.Duration
+	// IdleTimeout은 흘려 읽는 중에 다음 바이트를 기다리는 시간이다. 기본값은 30초이다.
+	IdleTimeout time.Duration
+	// Client에 Timeout을 지정하면 흘려 읽는 전체 시간에도 적용되므로 지정하지 않는다.
+	Client *http.Client
 }
 
 func (cfg CloudflareR2Config) Validate() error {
@@ -40,10 +45,13 @@ func (cfg CloudflareR2Config) Validate() error {
 }
 
 type CloudflareR2Adapter struct {
-	bucket  string
-	timeout time.Duration
-	client  *s3.Client
-	presign *s3.PresignClient
+	bucket          string
+	timeout         time.Duration
+	completeTimeout time.Duration
+	idleTimeout     time.Duration
+	client          *s3.Client
+	presign         *s3.PresignClient
+	now             func() time.Time
 }
 
 var _ ports.StoragePort = (*CloudflareR2Adapter)(nil)
@@ -64,7 +72,15 @@ func NewCloudflareR2Adapter(cfg CloudflareR2Config) (*CloudflareR2Adapter, error
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 	})
-	return &CloudflareR2Adapter{bucket: cfg.Bucket, timeout: httpCfg.Timeout, client: client, presign: s3.NewPresignClient(client)}, nil
+	adapter := &CloudflareR2Adapter{bucket: cfg.Bucket, timeout: httpCfg.Timeout, completeTimeout: cfg.CompleteTimeout, idleTimeout: cfg.IdleTimeout,
+		client: client, presign: s3.NewPresignClient(client), now: time.Now}
+	if adapter.completeTimeout <= 0 {
+		adapter.completeTimeout = defaultCompleteTimeout
+	}
+	if adapter.idleTimeout <= 0 {
+		adapter.idleTimeout = defaultIdleTimeout
+	}
+	return adapter, nil
 }
 
 func (a *CloudflareR2Adapter) PresignUpload(ctx context.Context, request ports.ObjectUpload) (ports.SignedURL, error) {
@@ -228,6 +244,10 @@ func storageError(ctx context.Context, err error) error {
 		switch api.ErrorCode() {
 		case "NoSuchKey", "NotFound":
 			return domain.ErrNotFound
+		case "NoSuchUpload":
+			return ports.ErrNoSuchUpload
+		case "InvalidPart", "InvalidPartOrder", "EntityTooSmall":
+			return domain.ErrValidation
 		case "SlowDown", "Throttling", "TooManyRequests":
 			return shared.ErrRateLimited
 		}

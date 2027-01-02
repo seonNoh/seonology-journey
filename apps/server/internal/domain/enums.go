@@ -137,6 +137,65 @@ func (v MediaType) Valid() bool {
 	}
 }
 
+// VariantKind는 원본에서 만든 파일의 종류이다.
+type VariantKind string
+
+const (
+	VariantSmall    VariantKind = "sm"
+	VariantLarge    VariantKind = "lg"
+	VariantPoster   VariantKind = "poster"
+	VariantPlayback VariantKind = "playback"
+	VariantPreview  VariantKind = "preview"
+	VariantMotion   VariantKind = "motion"
+	// VariantShare는 위치를 뺀 공유용 JPEG이다. 로그인한 사람에게 보내는 응답에는 넣지 않는다.
+	VariantShare VariantKind = "share"
+)
+
+func (v VariantKind) Valid() bool {
+	switch v {
+	case VariantSmall, VariantLarge, VariantPoster, VariantPlayback, VariantPreview, VariantMotion, VariantShare:
+		return true
+	default:
+		return false
+	}
+}
+
+// OriginalState는 원본이 서버에 있는지이다. 동영상은 재생본이 먼저 올라온다.
+type OriginalState string
+
+const (
+	OriginalPending OriginalState = "pending"
+	OriginalStored  OriginalState = "stored"
+	OriginalSkipped OriginalState = "skipped" // 원본을 보관하지 않는 동영상
+)
+
+func (v OriginalState) Valid() bool {
+	switch v {
+	case OriginalPending, OriginalStored, OriginalSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// ProcessingStatus는 SHA-256 대조와 썸네일을 마쳤는지이다.
+type ProcessingStatus string
+
+const (
+	ProcessingPending ProcessingStatus = "pending"
+	ProcessingReady   ProcessingStatus = "ready"
+	ProcessingFailed  ProcessingStatus = "failed"
+)
+
+func (v ProcessingStatus) Valid() bool {
+	switch v {
+	case ProcessingPending, ProcessingReady, ProcessingFailed:
+		return true
+	default:
+		return false
+	}
+}
+
 type AIStatus string
 
 const (

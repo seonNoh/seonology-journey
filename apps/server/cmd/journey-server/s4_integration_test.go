@@ -120,6 +120,7 @@ func TestInvalidPushRegistrationCleanup(t *testing.T) {
 		Issuer: issuer, JWKSURL: issuer + "/protocol/openid-connect/certs", Audience: "seonology-journey",
 		ClientIDs: setOf("journey-web,journey-android"), AdminSubs: setOf("admin-1,admin-2"), JSONLimit: 1 << 20,
 		ProviderEnv: func(string) string { return "" }, BoundariesURL: "https://journey.example/areas/",
+		ShareBaseURL: "https://journey.example/s/", APIBaseURL: "https://api.journey.example",
 	}
 	serverCtx, stop := context.WithCancel(ctx)
 	stopped := make(chan error, 1)

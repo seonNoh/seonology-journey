@@ -10,6 +10,7 @@ import (
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/http/gen"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/media"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/syncer"
@@ -124,6 +125,10 @@ func syncData(value any) (gen.JsonObject, error) {
 		model = syncWishModel(value)
 	case places.Zone:
 		model = syncZoneModel(value)
+	case media.Album:
+		model = albumModel(value)
+	case media.Track:
+		model = trackModel(value)
 	default:
 		return nil, fmt.Errorf("unsupported data %T", value)
 	}

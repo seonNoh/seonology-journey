@@ -15,6 +15,7 @@ func main() {
 		log.Error("invalid configuration", "setting", err.Error())
 		os.Exit(1)
 	}
+	cleanTempFiles(log, os.TempDir())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, cfg, log, nil); err != nil {

@@ -101,7 +101,7 @@ func TestCloudflareR2AdapterMinIO(t *testing.T) {
 	if image == "" {
 		t.Skip("set JOURNEY_A1_MINIO_IMAGE to a local MinIO image")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Minute) // 느린 디스크에서는 컨테이너 시작에 몇 분이 걸린다
 	defer cancel()
 	var testData [24]byte
 	if _, err := rand.Read(testData[:]); err != nil {
@@ -117,7 +117,7 @@ func TestCloudflareR2AdapterMinIO(t *testing.T) {
 	}
 	container := strings.TrimSpace(string(out))
 	t.Cleanup(func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		cleanup, cancel := context.WithTimeout(context.Background(), time.Minute) // 느린 디스크에서는 종료에 10초 넘게 걸린다
 		defer cancel()
 		if err := exec.CommandContext(cleanup, "docker", "stop", "-t", "2", container).Run(); err != nil {
 			t.Errorf("stop MinIO: %v", err)
@@ -208,6 +208,7 @@ func TestCloudflareR2AdapterMinIO(t *testing.T) {
 	if err != nil || string(data) != contents {
 		t.Fatalf("streamed object %q %v", data, err)
 	}
+	checkMultipart(t, ctx, a)
 }
 
 func waitMinIO(ctx context.Context, c *http.Client, endpoint string) error {

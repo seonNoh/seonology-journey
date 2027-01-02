@@ -191,7 +191,7 @@ func (r Phones) ForgetPhone(ctx context.Context, id domain.ID, token string) err
 	return kit.DatabaseError(err)
 }
 
-// source는 항목 종류의 현재 행을 읽는 방법이다. 테이블의 별칭은 r, 부모 여행의 별칭은 t이다.
+// source는 항목 종류의 현재 행을 읽는 방법이다. 테이블의 별칭은 r, 부모 여행의 별칭은 t이다. 앨범과 이동 경로는 from에 적은 별칭을 쓴다.
 type source struct {
 	from string
 	// alive는 휴지통에 없는 행의 조건이다. 여행을 휴지통으로 옮기면 하위 행의 deleted_at은 그대로이므로 부모도 확인한다.

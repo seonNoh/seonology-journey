@@ -11,11 +11,13 @@ import (
 )
 
 var (
-	ErrNotFound            = errors.New("대상을 찾을 수 없습니다")
-	ErrVersionConflict     = errors.New("버전이 일치하지 않습니다")
-	ErrUnauthorized        = errors.New("로그인이 필요합니다")
-	ErrForbidden           = errors.New("접근 권한이 없습니다")
-	ErrAlreadyExists       = errors.New("이미 존재하는 항목입니다")
+	ErrNotFound        = errors.New("대상을 찾을 수 없습니다")
+	ErrVersionConflict = errors.New("버전이 일치하지 않습니다")
+	ErrUnauthorized    = errors.New("로그인이 필요합니다")
+	ErrForbidden       = errors.New("접근 권한이 없습니다")
+	ErrAlreadyExists   = errors.New("이미 존재하는 항목입니다")
+	// ErrConflict는 같은 번호의 내용이 다르거나 다른 요청이 처리하는 중인 경우이다. 버전이 다르면 ErrVersionConflict를 쓴다.
+	ErrConflict            = errors.New("다른 요청과 겹칩니다")
 	ErrJobPending          = errors.New("job dependency pending")
 	ErrProviderUnavailable = errors.New("공급자를 사용할 수 없습니다")
 	ErrRateLimited         = errors.New("요청 한도를 초과했습니다")

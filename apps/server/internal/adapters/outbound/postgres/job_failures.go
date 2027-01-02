@@ -9,7 +9,7 @@ import (
 )
 
 const jobTrip = `coalesce(j.trip_id, (SELECT m.trip_id FROM media_items m
-	WHERE j.job_type IN ('media.extract_exif','media.analyze') AND to_jsonb(m.id)=j.payload))`
+	WHERE j.job_type IN ('media.extract_exif','media.process','media.verify','media.analyze','media.group','share.copy') AND to_jsonb(m.id)=j.payload))`
 
 func (r Outbox) ListFailed(ctx context.Context, trip domain.ID, page ports.PageRequest) (ports.Page[domain.OutboxJob], error) {
 	limit, cursor, err := pageParams(page)

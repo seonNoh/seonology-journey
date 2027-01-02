@@ -922,7 +922,7 @@ func TestLedgerCutover(t *testing.T) {
 			before[name] = &fstest.MapFile{Data: data}
 		}
 	}
-	if len(before) != 13 || len(files) != 15 {
+	if len(before) != 13 || len(files) != 17 {
 		t.Fatalf("마이그레이션 %d개, 전환 전 %d개", len(files), len(before))
 	}
 	store, err := postgres.Open(ctx, dsn, before)

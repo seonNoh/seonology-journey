@@ -30,6 +30,8 @@ type secretFixture struct {
 	scan, failed, booking    gen.ID
 	shop                     gen.SavedPlace // 두 사람이 함께 쓰는 장소
 	visit                    gen.Visit
+	album                    gen.Album
+	photo                    gen.ID            // 공동 거래와 앨리스의 개인 거래에 함께 붙인 사진
 	words                    map[string]string // 값의 설명 → 값
 }
 
@@ -39,7 +41,7 @@ const (
 )
 
 // publicPaths는 사용자 자료가 아니거나 공유 링크로만 여는 경로이다.
-var publicPaths = []string{"/healthz", "/readyz", "/metrics", "/ws/v1/trips/{tripId}", "/api/v1/public/shares/{token}"}
+var publicPaths = []string{"/healthz", "/readyz", "/metrics", "/ws/v1/trips/{tripId}", "/api/v1/public/shares/{token}", "/api/v1/public/downloads/{token}"}
 
 // readPaths는 openapi.yaml의 모든 조회 경로이다. 조회가 추가되면 이 시험도 함께 확인한다.
 func readPaths(t *testing.T) []string {
@@ -83,8 +85,11 @@ func (f *secretFixture) urls(t *testing.T) []string {
 		"/api/v1/search":             {"q=" + shop, "q=" + item},
 		"/api/v1/sync/changes":       {"limit=500"},
 		"/api/v1/today":              {"tz=Asia/Tokyo"},
-		"/api/v1/media":              {"trip_id=" + f.trip, "limit=100"},
-		"/api/v1/media/map":          {"bbox=120,20,150,50&zoom=5"},
+		"/api/v1/media":              {"tripId=" + f.trip, "limit=100", "albumId=" + f.album.Id.String(), "visitId=" + f.visit.Id.String(), period, "deleted=true", "needs_playback=true"},
+		"/api/v1/media/dates":        {"", "tripId=" + f.trip, "albumId=" + f.album.Id.String(), period, "deleted=true"},
+		"/api/v1/media/map":          {"bbox=-180,-85,180,85&zoom=2", "bbox=120,20,150,50&zoom=5&trip=" + f.trip, "bbox=120,20,150,50&zoom=5&" + period},
+		"/api/v1/media/cleanup":      {"limit=100", "trip=" + f.trip},
+		"/api/v1/albums":             {"limit=100", "trip=" + f.trip},
 		"/api/v1/household/overview": {"month=" + month},
 		"/api/v1/areas/visited":      {"country=JP"},
 		"/api/v1/places": {"status=all&limit=100", "status=visited&sort=stars", "status=wished", "status=all&sort=visits", "status=all&sort=name", "status=all&q=" + shop,
@@ -106,6 +111,7 @@ func (f *secretFixture) urls(t *testing.T) []string {
 		"/api/v1/receipts/{id}":            {f.receipt.Id},
 		"/api/v1/receipt-scans/{id}":       {f.scan, f.failed, f.booking},
 		"/api/v1/places/{id}":              {f.shop.Id},
+		"/api/v1/media/{mediaId}":          {f.photo},
 	}
 	var urls []string
 	for _, path := range readPaths(t) {
@@ -113,7 +119,7 @@ func (f *secretFixture) urls(t *testing.T) []string {
 		if targets == nil {
 			targets = []gen.ID{f.secret.Id}
 		}
-		if !strings.Contains(path, "{id}") {
+		if !strings.Contains(path, "{id}") && !strings.Contains(path, "{mediaId}") {
 			targets = targets[:1]
 		}
 		variants := queries[path]
@@ -166,7 +172,7 @@ func comparable(t *testing.T, body []byte) any {
 				node[i] = clean(node[i])
 			}
 		case map[string]any:
-			for _, key := range []string{"hidden_count", "balance_minor", "nextCursor", "traceId", "partner", "computed_at", "url", "original_url", "image_url", "thumb_sm_url", "thumb_lg_url"} {
+			for _, key := range []string{"hidden_count", "balance_minor", "nextCursor", "traceId", "partner", "computed_at", "url", "original_url", "image_url", "thumb_sm_url", "thumb_lg_url", "thumb_url", "cover_url"} {
 				delete(node, key)
 			}
 			for key := range node {
@@ -203,6 +209,8 @@ func TestVisibilityIntegration(t *testing.T) {
 		{"동기화", func(t *testing.T, f *secretFixture) { checkPartnerSync(t, f, cursor) }},
 		{"제외 건수와 잔액", checkHiddenCounts},
 		{"장소의 지출", checkPlaceSpending},
+		{"사진에 붙은 거래", checkPhotoTransactions},
+		{"사진의 삭제와 복원", checkPhotoRestore},
 		{"상대 자료의 변경", checkPartnerWrites},
 		{"잔액만 공개한 계정", checkBalanceOnly},
 		{"중복과 연결 후보", checkPartnerDuplicates},
@@ -243,8 +251,22 @@ func (f *secretFixture) shareBooks(t *testing.T) {
 		"place_id": f.shop.Id, "trip_id": f.trip, "visitors": []string{"admin-1", "admin-2"}}, 201, &f.visit)
 	f.bob.request("POST", "/api/v1/wishes", object{"id": newFixtureID(t), "place_id": f.shop.Id, "trip_id": f.trip}, 201, nil)
 	create(f.alice, f.expense(t, f.cash.Id, "food.eatout", 1500, "JPY", object{"place_id": f.shop.Id, "visit_id": f.visit.Id}))
+	f.sharePhoto(t)
 	f.words["비공개 계정의 이름"], f.words["비공개 계정의 ID"], f.words["비공개 계정의 은행"] = f.hidden.Name, f.hidden.Id.String(), "비밀 은행"
 	f.words["잔액만 공개한 계정의 은행"] = "숨긴 은행"
+}
+
+// sharePhoto는 여행, 앨범, 방문, 지도, 정리할 사진에 모두 나오는 사진을 만들고 공동 거래에 붙인다.
+func (f *secretFixture) sharePhoto(t *testing.T) {
+	photo, pair := newFixtureID(t), newFixtureID(t)
+	for i, id := range []string{photo, pair} {
+		f.exec(t, `INSERT INTO media_items (id,trip_id,visit_id,uploader_sub,media_type,r2_original_key,r2_thumb_sm_key,sha256_hex,mime_type,byte_size,taken_at,taken_on,geom,dhash)
+			VALUES ($1::uuid,$2,$3,'admin-1','photo','media/'||$1||'/original.jpg','media/'||$1||'/sm.webp',encode(sha256($1::text::bytea),'hex'),'image/jpeg',$4,
+				$5,($5::timestamptz AT TIME ZONE 'Asia/Tokyo')::date,ST_SetSRID(ST_MakePoint(141.05,43.05),4326)::geography,0::bit(64))`, id, f.trip, f.visit.Id, 20-i, f.now)
+	}
+	f.alice.request("POST", "/api/v1/albums", object{"id": newFixtureID(t), "title": "함께 보는 앨범", "trip_id": f.trip, "media_ids": []string{photo, pair}}, 201, &f.album)
+	f.photo = f.album.MediaIds[0]
+	f.open = patch(f.alice, f.open, object{"media_ids": []string{photo}})
 }
 
 // hideBooks는 앨리스의 개인 자료이다. 공동 계정과 비공개 계정, 여행, 휴지통, 영수증, 예산에 모두 넣는다.
@@ -263,7 +285,7 @@ func (f *secretFixture) hideBooks(t *testing.T) {
 	f.trashed = create(f.alice, f.expense(t, f.cash.Id, "food.eatout", 5678912, "JPY", private, object{"merchant_name": "ひみつのごみ箱"}))
 	f.alice.request("DELETE", "/api/v1/ledger/transactions/"+f.trashed.Id.String(), nil, 204, nil)
 	// 개인 거래의 분류를 고쳐도 상대에게 보이는 규칙은 만들지 않는다(D4).
-	f.secret = patch(f.alice, f.secret, object{"category_id": f.categories["leisure"], "learn": true})
+	f.secret = patch(f.alice, f.secret, object{"category_id": f.categories["leisure"], "learn": true, "media_ids": []gen.ID{f.photo}})
 
 	printed := f.printedReceipt("ひみつの領収書", 6789123, object{"items": []any{printedItem(secretItem, 6789123, "same")}})
 	f.receipt = f.confirm(f.alice, f.scanned(f.alice, 30, printed, private), object{"account_id": f.cash.Id, "trip_id": f.trip}).Receipt
@@ -277,7 +299,7 @@ func (f *secretFixture) hideBooks(t *testing.T) {
 	f.model.expect(answer(t, "booking"))
 	booking := f.finished(f.alice, f.upload(f.alice, "image/jpeg", receiptPhoto(t, 33), private, object{"trip_id": f.trip}).Scan.Id)
 	f.booking = booking.Id
-	if booking.State != "done" || !booking.Booking.IsNull() || f.count(t, "media_items") != 0 {
+	if booking.State != "done" || !booking.Booking.IsNull() || f.count(t, "media_items") != 2 {
 		t.Errorf("개인 예약표 %s, 초안 %v, 여행 사진 %d건", booking.State, booking.Booking, f.count(t, "media_items"))
 	}
 	f.model.taken(t)
@@ -430,6 +452,75 @@ func checkPlaceSpending(t *testing.T, f *secretFixture) {
 				t.Errorf("%s가 보는 %s의 지출 %d, 원하는 값 %d", viewer.name, name, got, viewer.spent)
 			}
 		}
+	}
+}
+
+// checkPhotoTransactions는 함께 보는 사진의 상세에서 상대의 개인 거래만 빠지는지 확인한다.
+func checkPhotoTransactions(t *testing.T, f *secretFixture) {
+	for _, viewer := range []struct {
+		name string
+		api  apiClient
+		want []gen.ID
+	}{{"밥", f.bob, []gen.ID{f.open.Id}}, {"앨리스", f.alice, []gen.ID{f.open.Id, f.secret.Id}}} {
+		var detail gen.MediaDetail
+		viewer.api.request("GET", "/api/v1/media/"+f.photo.String(), nil, 200, &detail)
+		if len(detail.TransactionIds) != len(viewer.want) || slices.ContainsFunc(viewer.want, func(id gen.ID) bool { return !slices.Contains(detail.TransactionIds, id) }) {
+			t.Errorf("%s가 보는 사진의 거래 %v, want %v", viewer.name, detail.TransactionIds, viewer.want)
+		}
+		// 빈 응답이면 누출을 확인할 수 없으므로 사진이 모든 조회에 나오는지도 본다.
+		for _, path := range []string{"/api/v1/media?tripId=" + f.trip, "/api/v1/media?albumId=" + f.album.Id.String(), "/api/v1/media/map?bbox=-180,-85,180,85&zoom=2",
+			"/api/v1/media/cleanup?limit=100", "/api/v1/albums?limit=100"} {
+			if status, body := viewer.api.send(t, http.MethodGet, path, nil, http.Header{}); status != 200 || !bytes.Contains(body, []byte(f.photo.String())) {
+				t.Errorf("%s의 GET %s: %d %s", viewer.name, path, status, body)
+			}
+		}
+		var dates gen.MediaDatePage
+		viewer.api.request("GET", "/api/v1/media/dates?albumId="+f.album.Id.String(), nil, 200, &dates)
+		if len(dates.Items) != 1 || dates.Items[0].Count != 2 {
+			t.Errorf("%s가 보는 날짜별 사진 %+v", viewer.name, dates.Items)
+		}
+	}
+}
+
+// checkPhotoRestore는 상대가 사진을 지우고 되살려도 앨범과 거래의 연결이 그대로인지 확인한다.
+func checkPhotoRestore(t *testing.T, f *secretFixture) {
+	photo := "/api/v1/media/" + f.photo.String()
+	var before, after gen.MediaDetail
+	f.alice.request("GET", photo, nil, 200, &before)
+	album := func() gen.Album {
+		var page gen.AlbumPage
+		f.alice.request("GET", "/api/v1/albums?limit=100", nil, 200, &page)
+		return page.Items[slices.IndexFunc(page.Items, func(a gen.Album) bool { return a.Id == f.album.Id })]
+	}
+	var patched gen.MediaItem
+	f.bob.request("PATCH", photo, object{"version": before.Media.Version, "is_favorite": true}, 200, &patched)
+	if patched.Variants == nil || patched.OriginalState == nil || !patched.IsFavorite || patched.Version != before.Media.Version+1 {
+		t.Errorf("수정한 사진의 응답 %+v", patched)
+	}
+	before.Media.Version = patched.Version
+	shared := album()
+	f.bob.request("DELETE", photo, nil, 204, nil)
+	trashed := album()
+	if slices.Contains(trashed.MediaIds, f.photo) || trashed.ItemCount != 1 {
+		t.Errorf("지운 사진이 앨범에 남았습니다: %v", trashed.MediaIds)
+	}
+	body := object{"action": "restore", "items": []object{{"id": f.photo, "version": before.Media.Version + 1}}}
+	key := http.Header{"Idempotency-Key": {newFixtureID(t)}}
+	for range 2 { // 같은 키로 다시 보내면 첫 결과를 돌려준다.
+		status, raw := f.bob.send(t, http.MethodPost, "/api/v1/media:batch", body, key)
+		var result gen.BatchResult
+		must(t, json.Unmarshal(raw, &result))
+		if status != 200 || !slices.Equal(result.Succeeded, []gen.ID{f.photo}) {
+			t.Errorf("복원 %d %s", status, raw)
+		}
+	}
+	restored := album()
+	if !slices.Equal(restored.MediaIds, shared.MediaIds) || restored.Version != trashed.Version+1 {
+		t.Errorf("되살린 뒤의 앨범 %v, 버전 %d → %d", restored.MediaIds, trashed.Version, restored.Version)
+	}
+	f.alice.request("GET", photo, nil, 200, &after)
+	if !slices.Equal(after.TransactionIds, before.TransactionIds) || len(after.TransactionIds) != 2 || after.Media.Version != before.Media.Version+2 {
+		t.Errorf("되살린 뒤의 거래 %v, 버전 %d", after.TransactionIds, after.Media.Version)
 	}
 }
 

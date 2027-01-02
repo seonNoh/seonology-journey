@@ -491,8 +491,8 @@ func batchInput(body gen.TransactionBatchRequest) ledger.BatchRequest {
 
 func batchResultModel(value ledger.BatchResult) gen.BatchResult {
 	return gen.BatchResult{
-		Conflicts: mapItems(value.Conflicts, func(item ledger.VersionedID) gen.VersionedId {
-			return gen.VersionedId{Id: idModel(item.ID), Version: int32(item.Version)}
+		Conflicts: mapItems(value.Conflicts, func(item ledger.VersionedID) gen.BatchConflict {
+			return gen.BatchConflict{Id: idModel(item.ID), Version: int32(item.Version)}
 		}),
 		Missing:   mapItems(value.Missing, idModel),
 		Succeeded: mapItems(value.Succeeded, idModel),

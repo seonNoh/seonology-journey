@@ -17,7 +17,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -41,6 +40,7 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/r2"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
@@ -224,38 +224,14 @@ func startMinIO(t *testing.T, ctx context.Context) minioFixture {
 	return fixture
 }
 
+// s3Storage는 시험이 버킷의 파일을 직접 읽고 쓸 때 사용한다. 서버는 r2 어댑터를 사용한다.
 type s3Storage struct{ client *minio.Client }
-
-var _ ports.StoragePort = s3Storage{}
 
 func newS3(endpoint, user, password string) (s3Storage, error) {
 	client, err := minio.New(endpoint, &minio.Options{Creds: credentials.NewStaticV4(user, password, ""), Region: "us-east-1", BucketLookup: minio.BucketLookupPath})
 	return s3Storage{client: client}, err
 }
 
-func (s s3Storage) PresignUpload(ctx context.Context, req ports.ObjectUpload) (ports.SignedURL, error) {
-	headers := make(map[string]string, len(req.Metadata)+1)
-	headers["Content-Type"] = req.MIMEType
-	signedHeaders := make(http.Header, len(headers))
-	signedHeaders.Set("Content-Type", req.MIMEType)
-	for name, value := range req.Metadata {
-		header := "X-Amz-Meta-" + name
-		headers[header] = value
-		signedHeaders.Set(header, value)
-	}
-	u, err := s.client.PresignHeader(ctx, http.MethodPut, bucket, req.Key, req.TTL, nil, signedHeaders)
-	if err != nil {
-		return ports.SignedURL{}, err
-	}
-	return ports.SignedURL{URL: u.String(), Headers: headers, ExpiresAt: time.Now().UTC().Add(req.TTL)}, nil
-}
-func (s s3Storage) PresignDownload(ctx context.Context, key string, ttl time.Duration) (ports.SignedURL, error) {
-	u, err := s.client.PresignedGetObject(ctx, bucket, key, ttl, url.Values{})
-	if err != nil {
-		return ports.SignedURL{}, err
-	}
-	return ports.SignedURL{URL: u.String(), ExpiresAt: time.Now().UTC().Add(ttl)}, nil
-}
 func (s s3Storage) GetObjectBytes(ctx context.Context, key string, r *ports.ByteRange) ([]byte, error) {
 	opts := minio.GetObjectOptions{}
 	if r != nil {
@@ -270,36 +246,6 @@ func (s s3Storage) GetObjectBytes(ctx context.Context, key string, r *ports.Byte
 	defer func() { _ = object.Close() }()
 	return io.ReadAll(object)
 }
-func (s s3Storage) GetObjectContent(ctx context.Context, key string, r *ports.ByteRange, maxBytes int64) (ports.ObjectContent, error) {
-	opts := minio.GetObjectOptions{}
-	if r != nil {
-		if err := opts.SetRange(r.Start, r.End); err != nil {
-			return ports.ObjectContent{}, err
-		}
-	}
-	object, err := s.client.GetObject(ctx, bucket, key, opts)
-	if err != nil {
-		return ports.ObjectContent{}, err
-	}
-	defer func() { _ = object.Close() }()
-	// Reading first preserves the range and caches its response metadata.
-	data, err := io.ReadAll(io.LimitReader(object, maxBytes+1))
-	if minio.ToErrorResponse(err).Code == "NoSuchKey" {
-		return ports.ObjectContent{}, domain.ErrNotFound
-	}
-	if err != nil {
-		return ports.ObjectContent{}, err
-	}
-	if int64(len(data)) > maxBytes {
-		return ports.ObjectContent{}, domain.ErrValidation
-	}
-	info, err := object.Stat()
-	if err != nil {
-		return ports.ObjectContent{}, err
-	}
-	return ports.ObjectContent{Bytes: data, MIMEType: info.ContentType, Metadata: info.UserMetadata}, nil
-}
-
 func (s s3Storage) PutObject(ctx context.Context, key, mime string, data io.Reader) error {
 	var length int64 = -1
 	if value, ok := data.(interface{ Len() int }); ok {
@@ -307,9 +253,6 @@ func (s s3Storage) PutObject(ctx context.Context, key, mime string, data io.Read
 	}
 	_, err := s.client.PutObject(ctx, bucket, key, data, length, minio.PutObjectOptions{ContentType: mime})
 	return err
-}
-func (s s3Storage) DeleteObject(ctx context.Context, key string) error {
-	return s.client.RemoveObject(ctx, bucket, key, minio.RemoveObjectOptions{})
 }
 
 // The integration binary runs the production entry point with only StoragePort replaced.
@@ -321,7 +264,8 @@ func TestServerProcess(t *testing.T) {
 	must(t, err)
 	var override func(*application.Providers)
 	if endpoint := os.Getenv("JOURNEY_TEST_S3_ENDPOINT"); endpoint != "" {
-		storage, err := newS3(endpoint, os.Getenv("JOURNEY_TEST_S3_USER"), os.Getenv("JOURNEY_TEST_S3_PASSWORD"))
+		storage, err := r2.NewCloudflareR2Adapter(r2.CloudflareR2Config{Endpoint: "http://" + endpoint, Bucket: bucket, Region: "us-east-1",
+			AccessKeyID: os.Getenv("JOURNEY_TEST_S3_USER"), SecretAccessKey: os.Getenv("JOURNEY_TEST_S3_PASSWORD")})
 		must(t, err)
 		override = func(p *application.Providers) { p.Storage = storage }
 	}
@@ -633,7 +577,7 @@ func measurePhotos(t *testing.T, api apiClient, path, metrics string, photo []by
 		}
 		api.request("POST", path+"/media:confirm", input, 200, &media)
 		if media.ID != result.Upload.ID || media.CardID != card || media.DayID != day || media.Width != 4000 || media.Height != 3000 ||
-			media.TakenTZ != "+09:00" || media.Geom.Lat != 35.5 || media.Geom.Lng != 139.5 {
+			media.TakenTZ != "Asia/Tokyo" || media.Geom.Lat != 35.5 || media.Geom.Lng != 139.5 {
 			t.Fatalf("unexpected confirmed media: %+v", media)
 		}
 		current := readMetrics(t, api.ctx, metrics)

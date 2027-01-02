@@ -86,6 +86,32 @@ type StoragePort interface {
 	DeleteObject(ctx context.Context, key string) error
 }
 
+// ErrNoSuchUpload는 조각 전송이 이미 끝났거나, 취소되었거나, 저장소가 정리한 경우이다.
+// 합치기를 다시 시도하다가 받으면 HeadObject로 파일이 이미 만들어졌는지 확인한다. domain.ErrNotFound로도 판별된다.
+var ErrNoSuchUpload = fmt.Errorf("조각 전송: %w", domain.ErrNotFound)
+
+// MediaStoragePort는 큰 원본을 다루는 객체 저장소이다. 파일을 메모리에 모두 올리지 않는다.
+type MediaStoragePort interface {
+	StoragePort
+	// PresignObject는 유효 기간, 같은 주소 유지, 저장할 파일 이름을 정해 조회 주소를 발급한다.
+	PresignObject(ctx context.Context, request ObjectDownload) (SignedURL, error)
+	// HeadObject는 내용을 읽지 않고 크기와 형식을 확인한다.
+	HeadObject(ctx context.Context, key string) (ObjectInfo, error)
+	// OpenObject는 내용을 흘려 읽는다. 전체 시간 제한은 없고 호출한 쪽의 ctx를 따르므로 반드시 Close한다.
+	OpenObject(ctx context.Context, key string, byteRange *ByteRange) (ObjectStream, error)
+
+	// CreateMultipart는 조각 전송을 시작하고 전송 번호를 반환한다.
+	CreateMultipart(ctx context.Context, key, mimeType string) (string, error)
+	// PresignPart는 조각 하나를 올릴 주소를 발급한다. 크기가 byteSize와 다른 조각은 저장소가 거절한다.
+	PresignPart(ctx context.Context, request PartUpload) (SignedURL, error)
+	// ListParts는 올라간 조각을 번호 순서로 모두 반환한다.
+	ListParts(ctx context.Context, key, uploadID string) ([]ObjectPart, error)
+	// CompleteMultipart는 조각을 번호 순서로 합친다. 조각이 없거나 ETag가 다르면 domain.ErrValidation이다.
+	CompleteMultipart(ctx context.Context, key, uploadID string, parts []ObjectPart) error
+	// AbortMultipart는 전송을 취소하고 올라간 조각을 지운다.
+	AbortMultipart(ctx context.Context, key, uploadID string) error
+}
+
 // NotificationPort는 사용자 푸시와 여정 실시간 이벤트를 전달한다.
 type NotificationPort interface {
 	// SendPush는 대상 사용자에게 푸시 알림을 전송한다.
@@ -275,6 +301,44 @@ type ObjectContent struct {
 	Bytes    []byte
 	MIMEType string
 	Metadata map[string]string
+}
+
+// ObjectDownload는 조회 주소의 조건이다.
+type ObjectDownload struct {
+	Key string
+	TTL time.Duration
+	// Stable은 서명 시각을 6시간 단위로 내려 같은 시간대에 같은 주소를 만든다. TTL은 6시간보다 길어야 하고,
+	// 실제로 남는 시간은 TTL에서 최대 6시간을 뺀 값이다. 중지하면 바로 끊겨야 하는 공유와 원본의 주소에는 쓰지 않는다.
+	Stable bool
+	// FileName이 있으면 브라우저가 화면에 열지 않고 이 이름으로 저장한다.
+	FileName string
+}
+
+type PartUpload struct {
+	Key      string
+	UploadID string
+	Number   int
+	ByteSize int64
+	TTL      time.Duration
+}
+
+// ObjectPart는 올라간 조각이다. 번호는 1부터이다.
+type ObjectPart struct {
+	Number   int
+	ETag     string
+	ByteSize int64
+}
+
+// ObjectInfo의 ByteSize는 구간을 지정해 읽으면 그 구간의 크기이다.
+type ObjectInfo struct {
+	ByteSize int64
+	MIMEType string
+	Metadata map[string]string
+}
+
+type ObjectStream struct {
+	ObjectInfo
+	io.ReadCloser
 }
 
 // ByteRange는 양 끝을 포함하는 바이트 범위이다.

@@ -185,6 +185,16 @@ type MediaListQuery struct {
 	Query          *string
 	CollapseBursts *bool
 	Favorite       *bool
+	// AlbumID가 있으면 앨범 순서로 정렬한다.
+	AlbumID *domain.ID
+	VisitID *domain.ID
+	// From과 To는 촬영지 날짜이며 양 끝을 포함한다. 촬영 날짜가 없는 사진은 등록한 날짜로 비교한다.
+	From *domain.Date
+	To   *domain.Date
+	// Deleted가 true이면 휴지통의 사진만, 아니면 휴지통을 뺀 사진만 읽는다.
+	Deleted *bool
+	// NeedsPlayback은 원본은 있고 재생본이 없어 휴대폰의 변환이 필요한 동영상이다.
+	NeedsPlayback *bool
 }
 
 type ChecklistListQuery struct {
@@ -207,6 +217,20 @@ type MediaView struct {
 	OriginalURL *string
 	ThumbSMURL  *string
 	ThumbLGURL  *string
+	// Variants에는 공유용 사본(domain.VariantShare)을 넣지 않는다. nil이면 응답에서 뺀다.
+	Variants []MediaVariantView
+	// MatchMs는 문장 검색에 맞은 동영상 장면의 시각이다.
+	MatchMs *int
+}
+
+// MediaVariantView는 조회 주소를 붙인 파생 파일이다.
+type MediaVariantView struct {
+	Kind     domain.VariantKind
+	URL      string
+	MIMEType string
+	ByteSize int64
+	WidthPx  *int
+	HeightPx *int
 }
 
 type MediaPresignResult struct {

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"time"
@@ -98,6 +99,24 @@ func (e AccountVisibility) Valid() bool {
 	case AccountVisibilityPrivate:
 		return true
 	case AccountVisibilityShared:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BatchConflictConflictReason.
+const (
+	BatchConflictConflictReasonDuplicate BatchConflictConflictReason = "duplicate"
+	BatchConflictConflictReasonVersion   BatchConflictConflictReason = "version"
+)
+
+// Valid indicates whether the value is a known member of the BatchConflictConflictReason enum.
+func (e BatchConflictConflictReason) Valid() bool {
+	switch e {
+	case BatchConflictConflictReasonDuplicate:
+		return true
+	case BatchConflictConflictReasonVersion:
 		return true
 	default:
 		return false
@@ -793,6 +812,7 @@ func (e DiningDetailsCategory) Valid() bool {
 
 // Defines values for ErrorCode.
 const (
+	ErrorCodeCONFLICT            ErrorCode = "CONFLICT"
 	ErrorCodeCURSOREXPIRED       ErrorCode = "CURSOR_EXPIRED"
 	ErrorCodeFORBIDDEN           ErrorCode = "FORBIDDEN"
 	ErrorCodeIDEMPOTENCYMISMATCH ErrorCode = "IDEMPOTENCY_MISMATCH"
@@ -809,6 +829,8 @@ const (
 // Valid indicates whether the value is a known member of the ErrorCode enum.
 func (e ErrorCode) Valid() bool {
 	switch e {
+	case ErrorCodeCONFLICT:
+		return true
 	case ErrorCodeCURSOREXPIRED:
 		return true
 	case ErrorCodeFORBIDDEN:
@@ -1337,48 +1359,6 @@ func (e MediaBatchRequestAction) Valid() bool {
 	}
 }
 
-// Defines values for MediaDetailOriginalState.
-const (
-	MediaDetailOriginalStatePending MediaDetailOriginalState = "pending"
-	MediaDetailOriginalStateSkipped MediaDetailOriginalState = "skipped"
-	MediaDetailOriginalStateStored  MediaDetailOriginalState = "stored"
-)
-
-// Valid indicates whether the value is a known member of the MediaDetailOriginalState enum.
-func (e MediaDetailOriginalState) Valid() bool {
-	switch e {
-	case MediaDetailOriginalStatePending:
-		return true
-	case MediaDetailOriginalStateSkipped:
-		return true
-	case MediaDetailOriginalStateStored:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for MediaDetailProcessingStatus.
-const (
-	MediaDetailProcessingStatusFailed  MediaDetailProcessingStatus = "failed"
-	MediaDetailProcessingStatusPending MediaDetailProcessingStatus = "pending"
-	MediaDetailProcessingStatusReady   MediaDetailProcessingStatus = "ready"
-)
-
-// Valid indicates whether the value is a known member of the MediaDetailProcessingStatus enum.
-func (e MediaDetailProcessingStatus) Valid() bool {
-	switch e {
-	case MediaDetailProcessingStatusFailed:
-		return true
-	case MediaDetailProcessingStatusPending:
-		return true
-	case MediaDetailProcessingStatusReady:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for MediaType.
 const (
 	MediaTypePhoto   MediaType = "photo"
@@ -1508,6 +1488,27 @@ func (e NearbyRequestMood) Valid() bool {
 	case Rain:
 		return true
 	case Rest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OriginalState.
+const (
+	OriginalStatePending OriginalState = "pending"
+	OriginalStateSkipped OriginalState = "skipped"
+	OriginalStateStored  OriginalState = "stored"
+)
+
+// Valid indicates whether the value is a known member of the OriginalState enum.
+func (e OriginalState) Valid() bool {
+	switch e {
+	case OriginalStatePending:
+		return true
+	case OriginalStateSkipped:
+		return true
+	case OriginalStateStored:
 		return true
 	default:
 		return false
@@ -1691,6 +1692,27 @@ func (e PosterUploadRequestMimeType) Valid() bool {
 	case PosterUploadRequestMimeTypeImagejpeg:
 		return true
 	case PosterUploadRequestMimeTypeImagewebp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProcessingStatus.
+const (
+	ProcessingStatusFailed  ProcessingStatus = "failed"
+	ProcessingStatusPending ProcessingStatus = "pending"
+	ProcessingStatusReady   ProcessingStatus = "ready"
+)
+
+// Valid indicates whether the value is a known member of the ProcessingStatus enum.
+func (e ProcessingStatus) Valid() bool {
+	switch e {
+	case ProcessingStatusFailed:
+		return true
+	case ProcessingStatusPending:
+		return true
+	case ProcessingStatusReady:
 		return true
 	default:
 		return false
@@ -3459,12 +3481,18 @@ type AccountVisibility string
 type Album struct {
 	CoverMediaId nullable.Nullable[ID] `json:"cover_media_id,omitempty"`
 
+	// CoverUrl 표지의 작은 사진. 정한 표지가 없으면 첫 사진
+	CoverUrl *string `json:"cover_url,omitempty"`
+
 	// CreatedBy 사용자 식별자
 	CreatedBy Sub `json:"created_by"`
 
 	// Id UUIDv7 식별자
-	Id        ID                    `json:"id"`
-	ItemCount int32                 `json:"item_count"`
+	Id        ID    `json:"id"`
+	ItemCount int32 `json:"item_count"`
+
+	// MediaIds 앨범 순서. 휴지통에 있는 사진은 빠진다
+	MediaIds  []ID                  `json:"media_ids"`
 	Title     string                `json:"title"`
 	TripId    nullable.Nullable[ID] `json:"trip_id,omitempty"`
 	UpdatedAt time.Time             `json:"updated_at"`
@@ -3539,11 +3567,24 @@ type BalanceRequest struct {
 	OnDate           openapi_types.Date       `json:"on_date"`
 }
 
+// BatchConflict defines model for BatchConflict.
+type BatchConflict struct {
+	// ConflictReason 없으면 version이다. version은 다른 기기가 먼저 수정한 항목, duplicate는 옮길 여행에 같은 파일이 있는 사진
+	ConflictReason *BatchConflictConflictReason `json:"conflict_reason,omitempty"`
+
+	// Id UUIDv7 식별자
+	Id      ID      `json:"id"`
+	Version Version `json:"version"`
+}
+
+// BatchConflictConflictReason 없으면 version이다. version은 다른 기기가 먼저 수정한 항목, duplicate는 옮길 여행에 같은 파일이 있는 사진
+type BatchConflictConflictReason string
+
 // BatchResult defines model for BatchResult.
 type BatchResult struct {
-	Conflicts []VersionedId `json:"conflicts"`
-	Missing   []ID          `json:"missing"`
-	Succeeded []ID          `json:"succeeded"`
+	Conflicts []BatchConflict `json:"conflicts"`
+	Missing   []ID            `json:"missing"`
+	Succeeded []ID            `json:"succeeded"`
 }
 
 // Benchmark defines model for Benchmark.
@@ -4053,7 +4094,10 @@ type ChecklistTemplatePage struct {
 
 // CleanupGroup defines model for CleanupGroup.
 type CleanupGroup struct {
-	ByteSize int64            `json:"byte_size"`
+	ByteSize int64 `json:"byte_size"`
+
+	// Items media_ids와 같은 순서의 사진. version을 /media:batch에 쓴다
+	Items    []MediaItem      `json:"items"`
 	KeepIds  []ID             `json:"keep_ids"`
 	Kind     CleanupGroupKind `json:"kind"`
 	MediaIds []ID             `json:"media_ids"`
@@ -4203,6 +4247,37 @@ type DishSummary struct {
 	Name       string                    `json:"name"`
 	NameKo     nullable.Nullable[string] `json:"name_ko,omitempty"`
 	Times      int32                     `json:"times"`
+}
+
+// DownloadCreateRequest trip_id, album_id, media_ids 가운데 하나만 보낸다
+type DownloadCreateRequest struct {
+	// AlbumId UUIDv7 식별자
+	AlbumId  *ID   `json:"album_id,omitempty"`
+	MediaIds *[]ID `json:"media_ids,omitempty"`
+
+	// TripId UUIDv7 식별자
+	TripId *ID `json:"trip_id,omitempty"`
+}
+
+// DownloadFile defines model for DownloadFile.
+type DownloadFile struct {
+	// ByteSize 들어 있는 원본의 합계 크기
+	ByteSize  int64     `json:"byte_size"`
+	ExpiresAt time.Time `json:"expires_at"`
+	FileName  string    `json:"file_name"`
+	ItemCount int32     `json:"item_count"`
+
+	// Url 로그인 없이 1시간 동안 받을 수 있는 zip 주소
+	Url string `json:"url"`
+}
+
+// DownloadResult defines model for DownloadResult.
+type DownloadResult struct {
+	// Items 촬영 시각 순서
+	Items []DownloadFile `json:"items"`
+
+	// SkippedCount 원본이 서버에 없어 뺀 사진과 동영상의 수
+	SkippedCount int32 `json:"skipped_count"`
 }
 
 // Error defines model for Error.
@@ -4895,8 +4970,8 @@ type MediaCluster struct {
 	Geom  Coordinates `json:"geom"`
 
 	// MediaId UUIDv7 식별자
-	MediaId  ID     `json:"media_id"`
-	ThumbUrl string `json:"thumb_url"`
+	MediaId  ID      `json:"media_id"`
+	ThumbUrl *string `json:"thumb_url,omitempty"`
 }
 
 // MediaClusterPage defines model for MediaClusterPage.
@@ -4920,28 +4995,47 @@ type MediaConfirmRequest struct {
 	Sha256Hex       SHA256  `json:"sha256_hex"`
 }
 
-// MediaDetail defines model for MediaDetail.
-type MediaDetail struct {
-	Burst            []ID                         `json:"burst"`
-	DeletedAt        nullable.Nullable[time.Time] `json:"deleted_at,omitempty"`
-	DurationMs       nullable.Nullable[int32]     `json:"duration_ms,omitempty"`
-	IsMotionPhoto    bool                         `json:"is_motion_photo"`
-	Media            MediaItem                    `json:"media"`
-	OriginalName     nullable.Nullable[string]    `json:"original_name,omitempty"`
-	OriginalState    MediaDetailOriginalState     `json:"original_state"`
-	OriginalUrl      nullable.Nullable[string]    `json:"original_url,omitempty"`
-	PlaceId          nullable.Nullable[ID]        `json:"place_id,omitempty"`
-	ProcessingStatus MediaDetailProcessingStatus  `json:"processing_status"`
-	TransactionIds   []ID                         `json:"transaction_ids"`
-	Variants         []MediaVariant               `json:"variants"`
-	VisitId          nullable.Nullable[ID]        `json:"visit_id,omitempty"`
+// MediaDateCount defines model for MediaDateCount.
+type MediaDateCount struct {
+	Count int32 `json:"count"`
+
+	// Date 촬영지 날짜. 촬영 날짜가 없으면 등록한 날짜
+	Date openapi_types.Date `json:"date"`
 }
 
-// MediaDetailOriginalState defines model for MediaDetail.OriginalState.
-type MediaDetailOriginalState string
+// MediaDatePage defines model for MediaDatePage.
+type MediaDatePage struct {
+	Items []MediaDateCount `json:"items"`
 
-// MediaDetailProcessingStatus defines model for MediaDetail.ProcessingStatus.
-type MediaDetailProcessingStatus string
+	// NextCursor 모든 날짜를 한 번에 반환하므로 항상 null이다
+	NextCursor nullable.Nullable[string] `json:"nextCursor"`
+}
+
+// MediaDetail defines model for MediaDetail.
+type MediaDetail struct {
+	// BackedUpAt 원본이 NAS에 복사된 시각. 값이 있을 때만 휴대폰의 원본을 지울 수 있다
+	BackedUpAt    nullable.Nullable[time.Time] `json:"backed_up_at,omitempty"`
+	Burst         []ID                         `json:"burst"`
+	DeletedAt     nullable.Nullable[time.Time] `json:"deleted_at,omitempty"`
+	DurationMs    nullable.Nullable[int32]     `json:"duration_ms,omitempty"`
+	IsMotionPhoto bool                         `json:"is_motion_photo"`
+	Media         MediaItem                    `json:"media"`
+	OriginalName  nullable.Nullable[string]    `json:"original_name,omitempty"`
+
+	// OriginalState pending은 재생본이 먼저 올라와 원본을 기다리는 상태, skipped는 원본을 보관하지 않는 동영상
+	OriginalState OriginalState             `json:"original_state"`
+	OriginalUrl   nullable.Nullable[string] `json:"original_url,omitempty"`
+	PlaceId       nullable.Nullable[ID]     `json:"place_id,omitempty"`
+
+	// ProcessingStatus failed는 SHA-256이 다르거나 형식이 맞지 않는 파일. 같은 사진 번호로 다시 올린다
+	ProcessingStatus ProcessingStatus `json:"processing_status"`
+
+	// Scenes 문장 검색에 쓰는 동영상 장면의 시각
+	Scenes         *[]MediaScene         `json:"scenes,omitempty"`
+	TransactionIds []ID                  `json:"transaction_ids"`
+	Variants       []MediaVariant        `json:"variants"`
+	VisitId        nullable.Nullable[ID] `json:"visit_id,omitempty"`
+}
 
 // MediaItem defines model for MediaItem.
 type MediaItem struct {
@@ -4958,26 +5052,52 @@ type MediaItem struct {
 	CardId          nullable.Nullable[ID] `json:"card_id,omitempty"`
 	CreatedAt       time.Time             `json:"created_at"`
 	DayId           nullable.Nullable[ID] `json:"day_id,omitempty"`
-	Geom            *Coordinates          `json:"geom,omitempty"`
-	HeightPx        *int                  `json:"height_px,omitempty"`
+
+	// DeletedAt 휴지통으로 옮긴 시각
+	DeletedAt  *time.Time   `json:"deleted_at,omitempty"`
+	DurationMs *int32       `json:"duration_ms,omitempty"`
+	Geom       *Coordinates `json:"geom,omitempty"`
+	HeightPx   *int         `json:"height_px,omitempty"`
 
 	// Id UUIDv7 식별자
-	Id             ID                    `json:"id"`
-	IsFavorite     bool                  `json:"is_favorite"`
-	IsGroupPrimary bool                  `json:"is_group_primary"`
-	MediaType      MediaType             `json:"media_type"`
-	MimeType       string                `json:"mime_type"`
-	OriginalUrl    *string               `json:"original_url,omitempty"`
-	PlaceLabel     *string               `json:"place_label,omitempty"`
-	Sha256Hex      SHA256                `json:"sha256_hex"`
-	TakenAt        *time.Time            `json:"taken_at,omitempty"`
-	TakenTz        *string               `json:"taken_tz,omitempty"`
-	ThumbLgUrl     *string               `json:"thumb_lg_url,omitempty"`
-	ThumbSmUrl     *string               `json:"thumb_sm_url,omitempty"`
-	TripId         nullable.Nullable[ID] `json:"trip_id,omitempty"`
-	UploaderSub    string                `json:"uploader_sub"`
-	Version        Version               `json:"version"`
-	WidthPx        *int                  `json:"width_px,omitempty"`
+	Id             ID    `json:"id"`
+	IsFavorite     bool  `json:"is_favorite"`
+	IsGroupPrimary bool  `json:"is_group_primary"`
+	IsMotionPhoto  *bool `json:"is_motion_photo,omitempty"`
+
+	// MatchMs 문장 검색에 맞은 동영상 장면의 시각. 검색 응답에만 있다
+	MatchMs      *int32    `json:"match_ms,omitempty"`
+	MediaType    MediaType `json:"media_type"`
+	MimeType     string    `json:"mime_type"`
+	OriginalName *string   `json:"original_name,omitempty"`
+
+	// OriginalState pending은 재생본이 먼저 올라와 원본을 기다리는 상태, skipped는 원본을 보관하지 않는 동영상
+	OriginalState *OriginalState        `json:"original_state,omitempty"`
+	OriginalUrl   *string               `json:"original_url,omitempty"`
+	PlaceId       nullable.Nullable[ID] `json:"place_id,omitempty"`
+	PlaceLabel    *string               `json:"place_label,omitempty"`
+
+	// PrimaryLocked 사용자가 고른 대표
+	PrimaryLocked *bool `json:"primary_locked,omitempty"`
+
+	// ProcessingStatus failed는 SHA-256이 다르거나 형식이 맞지 않는 파일. 같은 사진 번호로 다시 올린다
+	ProcessingStatus *ProcessingStatus `json:"processing_status,omitempty"`
+	Sha256Hex        SHA256            `json:"sha256_hex"`
+	TakenAt          *time.Time        `json:"taken_at,omitempty"`
+
+	// TakenOn 촬영지 날짜
+	TakenOn     *openapi_types.Date   `json:"taken_on,omitempty"`
+	TakenTz     *string               `json:"taken_tz,omitempty"`
+	ThumbLgUrl  *string               `json:"thumb_lg_url,omitempty"`
+	ThumbSmUrl  *string               `json:"thumb_sm_url,omitempty"`
+	TripId      nullable.Nullable[ID] `json:"trip_id,omitempty"`
+	UploaderSub string                `json:"uploader_sub"`
+
+	// Variants 서버와 휴대폰이 만든 파일. 공유용 사본은 들어 있지 않다
+	Variants *[]MediaVariant       `json:"variants,omitempty"`
+	Version  Version               `json:"version"`
+	VisitId  nullable.Nullable[ID] `json:"visit_id,omitempty"`
+	WidthPx  *int                  `json:"width_px,omitempty"`
 }
 
 // MediaItemPage defines model for MediaItemPage.
@@ -4994,6 +5114,12 @@ type MediaPatchRequest struct {
 	DayId      nullable.Nullable[ID] `json:"day_id,omitempty"`
 	IsFavorite *bool                 `json:"is_favorite,omitempty"`
 	Version    Version               `json:"version"`
+}
+
+// MediaScene defines model for MediaScene.
+type MediaScene struct {
+	// Ms 동영상 처음부터의 시각
+	Ms int32 `json:"ms"`
 }
 
 // MediaType defines model for MediaType.
@@ -5047,7 +5173,10 @@ type MediaUploadCreateRequest struct {
 	ByteSize        int64                     `json:"byte_size"`
 	CameraMakeModel nullable.Nullable[string] `json:"camera_make_model,omitempty"`
 	DurationMs      *int32                    `json:"duration_ms,omitempty"`
-	HeightPx        *int32                    `json:"height_px,omitempty"`
+
+	// FaceScore 휴대폰이 계산한 얼굴 점수. 눈을 뜨고 정면을 볼수록 1에 가깝다. 얼굴이 없거나 계산하지 못하면 보내지 않는다
+	FaceScore *float64 `json:"face_score,omitempty"`
+	HeightPx  *int32   `json:"height_px,omitempty"`
 
 	// Id UUIDv7 식별자
 	Id            ID                             `json:"id"`
@@ -5058,12 +5187,15 @@ type MediaUploadCreateRequest struct {
 	MediaId      ID                        `json:"media_id"`
 	MimeType     string                    `json:"mime_type"`
 	OriginalName nullable.Nullable[string] `json:"original_name,omitempty"`
-	Role         UploadRole                `json:"role"`
-	Sha256Hex    SHA256                    `json:"sha256_hex"`
-	TakenAt      *time.Time                `json:"taken_at,omitempty"`
-	TakenTz      *string                   `json:"taken_tz,omitempty"`
-	TripId       nullable.Nullable[ID]     `json:"trip_id,omitempty"`
-	WidthPx      *int32                    `json:"width_px,omitempty"`
+
+	// OriginalSkipped role이 original인 동영상에만 쓴다. true이면 올릴 주소 없이 원본 정보만 등록하고 original_state를 skipped로 저장한다. 나중에 같은 media_id로 다시 요청하면 원본을 받는다
+	OriginalSkipped *bool                 `json:"original_skipped,omitempty"`
+	Role            UploadRole            `json:"role"`
+	Sha256Hex       SHA256                `json:"sha256_hex"`
+	TakenAt         *time.Time            `json:"taken_at,omitempty"`
+	TakenTz         *string               `json:"taken_tz,omitempty"`
+	TripId          nullable.Nullable[ID] `json:"trip_id,omitempty"`
+	WidthPx         *int32                `json:"width_px,omitempty"`
 }
 
 // MediaVariant defines model for MediaVariant.
@@ -5202,6 +5334,9 @@ type NotificationReadRequest struct {
 	All *bool `json:"all,omitempty"`
 	Ids *[]ID `json:"ids,omitempty"`
 }
+
+// OriginalState pending은 재생본이 먼저 올라와 원본을 기다리는 상태, skipped는 원본을 보관하지 않는 동영상
+type OriginalState string
 
 // PartSignRequest defines model for PartSignRequest.
 type PartSignRequest struct {
@@ -5646,6 +5781,9 @@ type PrivateZonePage struct {
 	NextCursor nullable.Nullable[string] `json:"nextCursor"`
 }
 
+// ProcessingStatus failed는 SHA-256이 다르거나 형식이 맞지 않는 파일. 같은 사진 번호로 다시 올린다
+type ProcessingStatus string
+
 // PublicShare defines model for PublicShare.
 type PublicShare struct {
 	Days       []PublicShareDay          `json:"days"`
@@ -5667,7 +5805,10 @@ type PublicShareDay struct {
 
 // PublicShareItem defines model for PublicShareItem.
 type PublicShareItem struct {
-	HeightPx    nullable.Nullable[int32]              `json:"height_px,omitempty"`
+	HeightPx nullable.Nullable[int32] `json:"height_px,omitempty"`
+
+	// Id 캐시 키. 사진 주소는 15분마다 바뀐다
+	Id          ID                                    `json:"id"`
 	Kind        PublicShareItemKind                   `json:"kind"`
 	OriginalUrl nullable.Nullable[string]             `json:"original_url,omitempty"`
 	TakenOn     nullable.Nullable[openapi_types.Date] `json:"taken_on,omitempty"`
@@ -6596,8 +6737,10 @@ type Track struct {
 	EndedAt   time.Time             `json:"ended_at"`
 
 	// Id UUIDv7 식별자
-	Id        ID        `json:"id"`
-	Mode      TrackMode `json:"mode"`
+	Id   ID        `json:"id"`
+	Mode TrackMode `json:"mode"`
+
+	// Polyline Google Encoded Polyline. 소수점 다섯째 자리(precision 5)
 	Polyline  string    `json:"polyline"`
 	StartedAt time.Time `json:"started_at"`
 
@@ -6623,10 +6766,12 @@ type TrackInput struct {
 	EndedAt   time.Time `json:"ended_at"`
 
 	// Id UUIDv7 식별자
-	Id        ID             `json:"id"`
-	Mode      TrackInputMode `json:"mode"`
-	Polyline  string         `json:"polyline"`
-	StartedAt time.Time      `json:"started_at"`
+	Id   ID             `json:"id"`
+	Mode TrackInputMode `json:"mode"`
+
+	// Polyline Google Encoded Polyline. 소수점 다섯째 자리(precision 5)
+	Polyline  string    `json:"polyline"`
+	StartedAt time.Time `json:"started_at"`
 }
 
 // TrackInputMode defines model for TrackInput.Mode.
@@ -7489,6 +7634,9 @@ type SearchQuery = string
 // TripId UUIDv7 식별자
 type TripId = ID
 
+// Conflict defines model for Conflict.
+type Conflict = Error
+
 // CursorExpired defines model for CursorExpired.
 type CursorExpired = Error
 
@@ -8071,6 +8219,22 @@ type ListMediaParams struct {
 	CollapseBursts *bool      `form:"collapseBursts,omitempty" json:"collapseBursts,omitempty"`
 	Favorite       *bool      `form:"favorite,omitempty" json:"favorite,omitempty"`
 
+	// AlbumId 앨범의 사진만 앨범 순서로 반환한다
+	AlbumId *ID `form:"albumId,omitempty" json:"albumId,omitempty"`
+	VisitId *ID `form:"visitId,omitempty" json:"visitId,omitempty"`
+
+	// From 촬영지 날짜의 시작. 이 날짜를 포함한다. 촬영 날짜가 없는 사진은 등록한 날짜로 비교한다
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+
+	// To 촬영지 날짜의 끝. 이 날짜를 포함한다
+	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+
+	// Deleted true이면 휴지통에 있는 사진만 반환한다. 기본은 휴지통을 뺀 사진이다
+	Deleted *bool `form:"deleted,omitempty" json:"deleted,omitempty"`
+
+	// NeedsPlayback true이면 원본은 있고 재생본이 없어 휴대폰의 변환이 필요한 동영상만 반환한다
+	NeedsPlayback *bool `form:"needs_playback,omitempty" json:"needs_playback,omitempty"`
+
 	// Cursor 직전 목록 응답의 nextCursor 값
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
@@ -8087,6 +8251,35 @@ type ListCleanupGroupsParams struct {
 
 	// Limit 한 페이지에 요청할 항목 수
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListMediaDatesParams defines parameters for ListMediaDates.
+type ListMediaDatesParams struct {
+	TripId         *ID        `form:"tripId,omitempty" json:"tripId,omitempty"`
+	DayId          *ID        `form:"dayId,omitempty" json:"dayId,omitempty"`
+	CardId         *ID        `form:"cardId,omitempty" json:"cardId,omitempty"`
+	MediaType      *MediaType `form:"mediaType,omitempty" json:"mediaType,omitempty"`
+	Place          *string    `form:"place,omitempty" json:"place,omitempty"`
+	AiTag          *string    `form:"aiTag,omitempty" json:"aiTag,omitempty"`
+	Scene          *Scene     `form:"scene,omitempty" json:"scene,omitempty"`
+	CollapseBursts *bool      `form:"collapseBursts,omitempty" json:"collapseBursts,omitempty"`
+	Favorite       *bool      `form:"favorite,omitempty" json:"favorite,omitempty"`
+
+	// AlbumId 앨범의 사진만 센다
+	AlbumId *ID `form:"albumId,omitempty" json:"albumId,omitempty"`
+	VisitId *ID `form:"visitId,omitempty" json:"visitId,omitempty"`
+
+	// From 촬영지 날짜의 시작. 이 날짜를 포함한다. 촬영 날짜가 없는 사진은 등록한 날짜로 비교한다
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+
+	// To 촬영지 날짜의 끝. 이 날짜를 포함한다
+	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+
+	// Deleted true이면 휴지통에 있는 사진만 센다
+	Deleted *bool `form:"deleted,omitempty" json:"deleted,omitempty"`
+
+	// NeedsPlayback true이면 원본은 있고 재생본이 없어 휴대폰의 변환이 필요한 동영상만 센다
+	NeedsPlayback *bool `form:"needs_playback,omitempty" json:"needs_playback,omitempty"`
 }
 
 // ListMediaClustersParams defines parameters for ListMediaClusters.
@@ -8304,8 +8497,8 @@ type ListSyncChangesParams struct {
 	Cursor *Cursor                    `form:"cursor,omitempty" json:"cursor,omitempty"`
 	From   *ListSyncChangesParamsFrom `form:"from,omitempty" json:"from,omitempty"`
 
-	// Limit 한 페이지에 요청할 항목 수
-	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+	// Limit 한 페이지에 요청할 변경 수. 다른 목록과 달리 500까지 보낼 수 있다
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListSyncChangesParamsFrom defines parameters for ListSyncChanges.
@@ -8562,6 +8755,9 @@ type DiscoverNearbyJSONRequestBody = NearbyRequest
 
 // PatchVisitDishJSONRequestBody defines body for PatchVisitDish for application/json ContentType.
 type PatchVisitDishJSONRequestBody = VisitDishPatchRequest
+
+// CreateDownloadJSONRequestBody defines body for CreateDownload for application/json ContentType.
+type CreateDownloadJSONRequestBody = DownloadCreateRequest
 
 // PatchExpenseJSONRequestBody defines body for PatchExpense for application/json ContentType.
 type PatchExpenseJSONRequestBody = ExpensePatchRequest
@@ -9422,6 +9618,9 @@ type ServerInterface interface {
 	// PatchVisitDish 메뉴 평가·수정
 	// (PATCH /api/v1/dishes/{id})
 	PatchVisitDish(w http.ResponseWriter, r *http.Request, id Id, params PatchVisitDishParams)
+	// CreateDownload 원본 zip 주소 만들기. 2GB마다 파일 하나로 나눔
+	// (POST /api/v1/downloads)
+	CreateDownload(w http.ResponseWriter, r *http.Request)
 	// DeleteExpense 지출 삭제
 	// (DELETE /api/v1/expenses/{id})
 	DeleteExpense(w http.ResponseWriter, r *http.Request, id Id)
@@ -9620,10 +9819,13 @@ type ServerInterface interface {
 	// ListCleanupGroups 정리할 사진
 	// (GET /api/v1/media/cleanup)
 	ListCleanupGroups(w http.ResponseWriter, r *http.Request, params ListCleanupGroupsParams)
+	// ListMediaDates 날짜별 사진 수. 최근 날짜부터 전부 반환하며 조건은 q를 뺀 GET /media와 같다
+	// (GET /api/v1/media/dates)
+	ListMediaDates(w http.ResponseWriter, r *http.Request, params ListMediaDatesParams)
 	// ListMediaClusters 지도 묶음
 	// (GET /api/v1/media/map)
 	ListMediaClusters(w http.ResponseWriter, r *http.Request, params ListMediaClustersParams)
-	// DeleteMedia 미디어 삭제
+	// DeleteMedia 미디어 삭제. 30일 동안 휴지통에 보관
 	// (DELETE /api/v1/media/{mediaId})
 	DeleteMedia(w http.ResponseWriter, r *http.Request, mediaId MediaId)
 	// GetMedia 사진·동영상 상세
@@ -9665,6 +9867,9 @@ type ServerInterface interface {
 	// DeletePrivateZone 기록하지 않는 구역 삭제
 	// (DELETE /api/v1/private-zones/{id})
 	DeletePrivateZone(w http.ResponseWriter, r *http.Request, id Id, params DeletePrivateZoneParams)
+	// GetPublicDownload 원본 zip 내려받기. 로그인 없음
+	// (GET /api/v1/public/downloads/{token})
+	GetPublicDownload(w http.ResponseWriter, r *http.Request, token string)
 	// GetPublicShare 공유 화면. 로그인 없음
 	// (GET /api/v1/public/shares/{token})
 	GetPublicShare(w http.ResponseWriter, r *http.Request, token string, params GetPublicShareParams)
@@ -10893,6 +11098,20 @@ func (siw *ServerInterfaceWrapper) PatchVisitDish(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PatchVisitDish(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDownload operation middleware
+func (siw *ServerInterfaceWrapper) CreateDownload(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDownload(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13968,6 +14187,84 @@ func (siw *ServerInterfaceWrapper) ListMedia(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// ------------- Optional query parameter "albumId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "albumId", r.URL.Query(), &params.AlbumId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "albumId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "albumId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "visitId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "visitId", r.URL.Query(), &params.VisitId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "visitId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "visitId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "deleted" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "deleted", r.URL.Query(), &params.Deleted, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "deleted"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deleted", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "needs_playback" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "needs_playback", r.URL.Query(), &params.NeedsPlayback, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "needs_playback"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "needs_playback", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "cursor" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -14055,6 +14352,221 @@ func (siw *ServerInterfaceWrapper) ListCleanupGroups(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListCleanupGroups(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMediaDates operation middleware
+func (siw *ServerInterfaceWrapper) ListMediaDates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMediaDatesParams
+
+	// ------------- Optional query parameter "tripId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tripId", r.URL.Query(), &params.TripId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tripId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tripId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "dayId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "dayId", r.URL.Query(), &params.DayId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "dayId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dayId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cardId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cardId", r.URL.Query(), &params.CardId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cardId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cardId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "mediaType" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mediaType", r.URL.Query(), &params.MediaType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mediaType"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mediaType", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "place" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "place", r.URL.Query(), &params.Place, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "place"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "place", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "aiTag" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "aiTag", r.URL.Query(), &params.AiTag, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "aiTag"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "aiTag", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "scene" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scene", r.URL.Query(), &params.Scene, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scene"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scene", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "collapseBursts" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "collapseBursts", r.URL.Query(), &params.CollapseBursts, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "collapseBursts"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "collapseBursts", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "favorite" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "favorite", r.URL.Query(), &params.Favorite, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "favorite"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "favorite", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "albumId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "albumId", r.URL.Query(), &params.AlbumId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "albumId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "albumId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "visitId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "visitId", r.URL.Query(), &params.VisitId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "visitId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "visitId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "deleted" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "deleted", r.URL.Query(), &params.Deleted, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "deleted"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deleted", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "needs_playback" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "needs_playback", r.URL.Query(), &params.NeedsPlayback, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "needs_playback"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "needs_playback", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMediaDates(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14772,6 +15284,32 @@ func (siw *ServerInterfaceWrapper) DeletePrivateZone(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeletePrivateZone(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPublicDownload operation middleware
+func (siw *ServerInterfaceWrapper) GetPublicDownload(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPublicDownload(w, r, token)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18242,6 +18780,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/trips/{tripId}/media:presign", wrapper.PresignMediaUpload)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/trips/{tripId}/media:confirm", wrapper.ConfirmMediaUpload)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/media", wrapper.ListMedia)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/media/dates", wrapper.ListMediaDates)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/media/{mediaId}", wrapper.DeleteMedia)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/media/{mediaId}", wrapper.GetMedia)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/media/{mediaId}", wrapper.PatchMedia)
@@ -18395,6 +18934,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/shares", wrapper.CreateShareLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/shares/{id}", wrapper.RevokeShareLink)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/public/shares/{token}", wrapper.GetPublicShare)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/downloads", wrapper.CreateDownload)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/public/downloads/{token}", wrapper.GetPublicDownload)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/exports", wrapper.CreateExport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/exports/{id}", wrapper.GetExport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealth)
@@ -18403,6 +18944,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	return m
 }
+
+type ConflictJSONResponse Error
 
 type CursorExpiredJSONResponse Error
 
@@ -20405,6 +20948,112 @@ func (response PatchVisitDish409JSONResponse) VisitPatchVisitDishResponse(w http
 type PatchVisitDish500JSONResponse struct{ InternalJSONResponse }
 
 func (response PatchVisitDish500JSONResponse) VisitPatchVisitDishResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequestObject struct {
+	Body *CreateDownloadJSONRequestBody
+}
+
+type CreateDownloadResponseObject interface {
+	VisitCreateDownloadResponse(w http.ResponseWriter) error
+}
+
+type CreateDownload201JSONResponse DownloadResult
+
+func (response CreateDownload201JSONResponse) VisitCreateDownloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownload400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CreateDownload400JSONResponse) VisitCreateDownloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownload401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateDownload401JSONResponse) VisitCreateDownloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownload403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateDownload403JSONResponse) VisitCreateDownloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownload404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateDownload404JSONResponse) VisitCreateDownloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownload429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response CreateDownload429JSONResponse) VisitCreateDownloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownload500JSONResponse struct{ InternalJSONResponse }
+
+func (response CreateDownload500JSONResponse) VisitCreateDownloadResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -26178,6 +26827,84 @@ func (response ListCleanupGroups500JSONResponse) VisitListCleanupGroupsResponse(
 	return err
 }
 
+type ListMediaDatesRequestObject struct {
+	Params ListMediaDatesParams
+}
+
+type ListMediaDatesResponseObject interface {
+	VisitListMediaDatesResponse(w http.ResponseWriter) error
+}
+
+type ListMediaDates200JSONResponse MediaDatePage
+
+func (response ListMediaDates200JSONResponse) VisitListMediaDatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMediaDates400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ListMediaDates400JSONResponse) VisitListMediaDatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMediaDates401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListMediaDates401JSONResponse) VisitListMediaDatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMediaDates403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListMediaDates403JSONResponse) VisitListMediaDatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMediaDates500JSONResponse struct{ InternalJSONResponse }
+
+func (response ListMediaDates500JSONResponse) VisitListMediaDatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMediaClustersRequestObject struct {
 	Params ListMediaClustersParams
 }
@@ -27438,6 +28165,112 @@ func (response DeletePrivateZone500JSONResponse) VisitDeletePrivateZoneResponse(
 	return err
 }
 
+type GetPublicDownloadRequestObject struct {
+	Token string `json:"token"`
+}
+
+type GetPublicDownloadResponseObject interface {
+	VisitGetPublicDownloadResponse(w http.ResponseWriter) error
+}
+
+type GetPublicDownload200ResponseHeaders struct {
+	CacheControl       *string
+	ContentDisposition *string
+	ReferrerPolicy     *string
+	XRobotsTag         *string
+}
+
+type GetPublicDownload200ApplicationzipResponse struct {
+	Body          io.Reader
+	Headers       GetPublicDownload200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetPublicDownload200ApplicationzipResponse) VisitGetPublicDownloadResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ReferrerPolicy != nil {
+		w.Header().Set("Referrer-Policy", fmt.Sprint(*response.Headers.ReferrerPolicy))
+	}
+	if response.Headers.XRobotsTag != nil {
+		w.Header().Set("X-Robots-Tag", fmt.Sprint(*response.Headers.XRobotsTag))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetPublicDownload404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetPublicDownload404JSONResponse) VisitGetPublicDownloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicDownload429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response GetPublicDownload429JSONResponse) VisitGetPublicDownloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicDownload500JSONResponse struct{ InternalJSONResponse }
+
+func (response GetPublicDownload500JSONResponse) VisitGetPublicDownloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicDownload503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response GetPublicDownload503JSONResponse) VisitGetPublicDownloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPublicShareRequestObject struct {
 	Token  string `json:"token"`
 	Params GetPublicShareParams
@@ -27485,6 +28318,20 @@ func (response GetPublicShare404JSONResponse) VisitGetPublicShareResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicShare429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response GetPublicShare429JSONResponse) VisitGetPublicShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32598,6 +33445,34 @@ func (response CreateUpload403JSONResponse) VisitCreateUploadResponse(w http.Res
 	return err
 }
 
+type CreateUpload409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateUpload409JSONResponse) VisitCreateUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateUpload429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response CreateUpload429JSONResponse) VisitCreateUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateUpload500JSONResponse struct{ InternalJSONResponse }
 
 func (response CreateUpload500JSONResponse) VisitCreateUploadResponse(w http.ResponseWriter) error {
@@ -32608,6 +33483,22 @@ func (response CreateUpload500JSONResponse) VisitCreateUploadResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateUpload503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response CreateUpload503JSONResponse) VisitCreateUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32685,6 +33576,20 @@ func (response AbortUpload404JSONResponse) VisitAbortUploadResponse(w http.Respo
 	return err
 }
 
+type AbortUpload429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response AbortUpload429JSONResponse) VisitAbortUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AbortUpload500JSONResponse struct{ InternalJSONResponse }
 
 func (response AbortUpload500JSONResponse) VisitAbortUploadResponse(w http.ResponseWriter) error {
@@ -32695,6 +33600,22 @@ func (response AbortUpload500JSONResponse) VisitAbortUploadResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AbortUpload503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response AbortUpload503JSONResponse) VisitAbortUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32777,6 +33698,20 @@ func (response GetUpload404JSONResponse) VisitGetUploadResponse(w http.ResponseW
 	return err
 }
 
+type GetUpload429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response GetUpload429JSONResponse) VisitGetUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetUpload500JSONResponse struct{ InternalJSONResponse }
 
 func (response GetUpload500JSONResponse) VisitGetUploadResponse(w http.ResponseWriter) error {
@@ -32787,6 +33722,22 @@ func (response GetUpload500JSONResponse) VisitGetUploadResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUpload503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response GetUpload503JSONResponse) VisitGetUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32871,6 +33822,34 @@ func (response CompleteUpload404JSONResponse) VisitCompleteUploadResponse(w http
 	return err
 }
 
+type CompleteUpload409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CompleteUpload409JSONResponse) VisitCompleteUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteUpload429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response CompleteUpload429JSONResponse) VisitCompleteUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CompleteUpload500JSONResponse struct{ InternalJSONResponse }
 
 func (response CompleteUpload500JSONResponse) VisitCompleteUploadResponse(w http.ResponseWriter) error {
@@ -32881,6 +33860,22 @@ func (response CompleteUpload500JSONResponse) VisitCompleteUploadResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteUpload503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response CompleteUpload503JSONResponse) VisitCompleteUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32965,6 +33960,20 @@ func (response SignUploadParts404JSONResponse) VisitSignUploadPartsResponse(w ht
 	return err
 }
 
+type SignUploadParts429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response SignUploadParts429JSONResponse) VisitSignUploadPartsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SignUploadParts500JSONResponse struct{ InternalJSONResponse }
 
 func (response SignUploadParts500JSONResponse) VisitSignUploadPartsResponse(w http.ResponseWriter) error {
@@ -32975,6 +33984,22 @@ func (response SignUploadParts500JSONResponse) VisitSignUploadPartsResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignUploadParts503JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response SignUploadParts503JSONResponse) VisitSignUploadPartsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -34128,6 +35153,9 @@ type StrictServerInterface interface {
 	// PatchVisitDish 메뉴 평가·수정
 	// (PATCH /api/v1/dishes/{id})
 	PatchVisitDish(ctx context.Context, request PatchVisitDishRequestObject) (PatchVisitDishResponseObject, error)
+	// CreateDownload 원본 zip 주소 만들기. 2GB마다 파일 하나로 나눔
+	// (POST /api/v1/downloads)
+	CreateDownload(ctx context.Context, request CreateDownloadRequestObject) (CreateDownloadResponseObject, error)
 	// DeleteExpense 지출 삭제
 	// (DELETE /api/v1/expenses/{id})
 	DeleteExpense(ctx context.Context, request DeleteExpenseRequestObject) (DeleteExpenseResponseObject, error)
@@ -34326,10 +35354,13 @@ type StrictServerInterface interface {
 	// ListCleanupGroups 정리할 사진
 	// (GET /api/v1/media/cleanup)
 	ListCleanupGroups(ctx context.Context, request ListCleanupGroupsRequestObject) (ListCleanupGroupsResponseObject, error)
+	// ListMediaDates 날짜별 사진 수. 최근 날짜부터 전부 반환하며 조건은 q를 뺀 GET /media와 같다
+	// (GET /api/v1/media/dates)
+	ListMediaDates(ctx context.Context, request ListMediaDatesRequestObject) (ListMediaDatesResponseObject, error)
 	// ListMediaClusters 지도 묶음
 	// (GET /api/v1/media/map)
 	ListMediaClusters(ctx context.Context, request ListMediaClustersRequestObject) (ListMediaClustersResponseObject, error)
-	// DeleteMedia 미디어 삭제
+	// DeleteMedia 미디어 삭제. 30일 동안 휴지통에 보관
 	// (DELETE /api/v1/media/{mediaId})
 	DeleteMedia(ctx context.Context, request DeleteMediaRequestObject) (DeleteMediaResponseObject, error)
 	// GetMedia 사진·동영상 상세
@@ -34371,6 +35402,9 @@ type StrictServerInterface interface {
 	// DeletePrivateZone 기록하지 않는 구역 삭제
 	// (DELETE /api/v1/private-zones/{id})
 	DeletePrivateZone(ctx context.Context, request DeletePrivateZoneRequestObject) (DeletePrivateZoneResponseObject, error)
+	// GetPublicDownload 원본 zip 내려받기. 로그인 없음
+	// (GET /api/v1/public/downloads/{token})
+	GetPublicDownload(ctx context.Context, request GetPublicDownloadRequestObject) (GetPublicDownloadResponseObject, error)
 	// GetPublicShare 공유 화면. 로그인 없음
 	// (GET /api/v1/public/shares/{token})
 	GetPublicShare(ctx context.Context, request GetPublicShareRequestObject) (GetPublicShareResponseObject, error)
@@ -35309,6 +36343,37 @@ func (sh *strictHandler) PatchVisitDish(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PatchVisitDishResponseObject); ok {
 		if err := validResponse.VisitPatchVisitDishResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDownload operation middleware
+func (sh *strictHandler) CreateDownload(w http.ResponseWriter, r *http.Request) {
+	var request CreateDownloadRequestObject
+
+	var body CreateDownloadJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateDownload(ctx, request.(CreateDownloadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDownload")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDownloadResponseObject); ok {
+		if err := validResponse.VisitCreateDownloadResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -37246,6 +38311,32 @@ func (sh *strictHandler) ListCleanupGroups(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ListMediaDates operation middleware
+func (sh *strictHandler) ListMediaDates(w http.ResponseWriter, r *http.Request, params ListMediaDatesParams) {
+	var request ListMediaDatesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMediaDates(ctx, request.(ListMediaDatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMediaDates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMediaDatesResponseObject); ok {
+		if err := validResponse.VisitListMediaDatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListMediaClusters operation middleware
 func (sh *strictHandler) ListMediaClusters(w http.ResponseWriter, r *http.Request, params ListMediaClustersParams) {
 	var request ListMediaClustersRequestObject
@@ -37678,6 +38769,32 @@ func (sh *strictHandler) DeletePrivateZone(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeletePrivateZoneResponseObject); ok {
 		if err := validResponse.VisitDeletePrivateZoneResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPublicDownload operation middleware
+func (sh *strictHandler) GetPublicDownload(w http.ResponseWriter, r *http.Request, token string) {
+	var request GetPublicDownloadRequestObject
+
+	request.Token = token
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPublicDownload(ctx, request.(GetPublicDownloadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPublicDownload")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPublicDownloadResponseObject); ok {
+		if err := validResponse.VisitGetPublicDownloadResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -100,7 +100,7 @@ Gitea Android CI는 `test assembleDebug`를 실행해 debug APK를 만듭니다.
 ## 사전 요구 사항
 
 - Node.js 20.18.0 이상과 pnpm 9.15.9를 사용합니다. Gitea 웹 CI는 Node 22, 웹 Dockerfile은 Node 20을 사용합니다.
-- Go 1.25.0 이상을 사용합니다. Gitea CI는 golang:1.25.14-bookworm을 사용합니다.
+- Go 1.25.0 이상을 사용합니다. Gitea CI는 golang:1.25.14-trixie를 사용합니다. 서버 빌드와 시험에는 libvips-dev가 필요합니다.
 - Android에는 JDK 21과 Android SDK 35가 필요합니다. 최소 기기 API는 26이고 Gradle wrapper는 8.10.2입니다.
 - 다중 아키텍처 이미지에는 Docker, QEMU와 Buildx를 사용합니다. Protobuf 생성에는 Buf를 사용합니다.
 - 로컬 매니페스트 렌더에는 Kustomize 기능이 내장된 kubectl을 사용합니다.

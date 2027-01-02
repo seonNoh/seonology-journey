@@ -3,11 +3,11 @@ package com.seonology.journey.feature.today.review
 import androidx.room3.Room
 import androidx.room3.withWriteTransaction
 import androidx.sqlite.driver.AndroidSQLiteDriver
+import com.seonology.journey.api.model.BatchConflict
 import com.seonology.journey.api.model.BatchResult
 import com.seonology.journey.api.model.ReceiptScan
 import com.seonology.journey.api.model.Transaction
 import com.seonology.journey.api.model.TransactionBatchRequest
-import com.seonology.journey.api.model.VersionedId
 import com.seonology.journey.core.database.JourneyDatabase
 import com.seonology.journey.core.database.OutboxEntry
 import com.seonology.journey.core.database.Transactor
@@ -188,7 +188,7 @@ class ReviewCommitsTest {
 
     @Test
     fun `상대가 먼저 고친 거래와 인터넷이 없는 경우를 구분한다`() = runBlocking {
-        api.result = { BatchResult(emptyList(), listOf(VersionedId(it, 9)), emptyList()) }
+        api.result = { BatchResult(emptyList(), listOf(BatchConflict(it, 9)), emptyList()) }
         assertEquals(ReviewProblem.CHANGED, problem { commits.confirm(entry(ReviewType.TRANSACTION), ReviewChoice(), byItem = true) })
         api.result = { throw IOException("offline") }
         assertEquals(ReviewProblem.OFFLINE, problem { commits.confirm(entry(ReviewType.TRANSACTION), ReviewChoice(), byItem = true) })

@@ -8,6 +8,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/inbound/http/gen"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/media"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
@@ -223,7 +224,7 @@ func checklistModel(value domain.Checklist) gen.Checklist {
 
 func mediaItemModel(view ports.MediaView) gen.MediaItem {
 	value := view.Value
-	return gen.MediaItem{
+	model := gen.MediaItem{
 		AiCaption:       value.AICaption,
 		AiScene:         mapPointer(value.AIScene, func(value domain.Scene) gen.Scene { return gen.Scene(value) }),
 		AiScore:         mapPointer(value.AIScore, func(value float32) float64 { return float64(value) }),
@@ -234,12 +235,14 @@ func mediaItemModel(view ports.MediaView) gen.MediaItem {
 		CameraMakeModel: value.CameraMakeModel,
 		CardId:          nullableValue(mapPointer(value.CardID, func(value domain.ID) gen.ID { return gen.ID(value) })),
 		CreatedAt:       value.CreatedAt,
+		DeletedAt:       value.DeletedAt,
 		DayId:           nullableValue(mapPointer(value.DayID, func(value domain.ID) gen.ID { return gen.ID(value) })),
 		Geom:            mapPointer(value.Geom, func(value domain.Point) gen.Coordinates { return gen.Coordinates(value) }),
 		HeightPx:        mapPointer(value.HeightPx, func(value int) int { return value }),
 		Id:              gen.ID(value.ID),
 		IsFavorite:      value.IsFavorite,
 		IsGroupPrimary:  value.IsGroupPrimary,
+		MatchMs:         mapPointer(view.MatchMs, int32Model),
 		MediaType:       gen.MediaType(value.MediaType),
 		MimeType:        value.MIMEType,
 		OriginalUrl:     view.OriginalURL,
@@ -253,6 +256,89 @@ func mediaItemModel(view ports.MediaView) gen.MediaItem {
 		UploaderSub:     value.UploaderSub,
 		Version:         int32(value.Version),
 		WidthPx:         mapPointer(value.WidthPx, func(value int) int { return value }),
+	}
+	if view.Variants != nil {
+		variants := mediaVariantModels(view.Variants)
+		model.Variants = &variants
+	}
+	// 읽지 않은 열을 빈 값으로 알리지 않는다.
+	if value.ProcessingStatus != "" {
+		original, processing := gen.OriginalState(value.OriginalState), gen.ProcessingStatus(value.ProcessingStatus)
+		model.OriginalState, model.ProcessingStatus = &original, &processing
+		model.IsMotionPhoto, model.PrimaryLocked = &value.IsMotionPhoto, &value.PrimaryLocked
+		model.PlaceId, model.VisitId = nullableID(value.PlaceID), nullableID(value.VisitID)
+		model.TakenOn = mapPointer(value.TakenOn, dateModel)
+		model.DurationMs = mapPointer(value.DurationMs, int32Model)
+		model.OriginalName = value.OriginalName
+	}
+	return model
+}
+
+// mediaVariantModels는 공유용 사본을 빼고 반환한다.
+func mediaVariantModels(views []ports.MediaVariantView) []gen.MediaVariant {
+	models := make([]gen.MediaVariant, 0, len(views))
+	for _, view := range views {
+		if view.Kind == domain.VariantShare {
+			continue
+		}
+		models = append(models, gen.MediaVariant{Kind: gen.MediaVariantKind(view.Kind), Url: view.URL, MimeType: view.MIMEType, ByteSize: view.ByteSize,
+			WidthPx: nullableInt(view.WidthPx), HeightPx: nullableInt(view.HeightPx)})
+	}
+	return models
+}
+
+// mediaDetailModel은 사진 상세와 업로드 완료의 응답이다.
+func mediaDetailModel(detail media.Detail) gen.MediaDetail {
+	value := detail.Value
+	scenes := mapItems(detail.ScenesMs, func(ms int) gen.MediaScene { return gen.MediaScene{Ms: int32(ms)} })
+	return gen.MediaDetail{
+		BackedUpAt:       nullableValue(detail.BackedUpAt),
+		Burst:            mapItems(detail.BurstIDs, idModel),
+		DeletedAt:        nullableValue(value.DeletedAt),
+		DurationMs:       nullableInt(value.DurationMs),
+		IsMotionPhoto:    value.IsMotionPhoto,
+		Media:            mediaItemModel(detail.MediaView),
+		OriginalName:     nullableValue(value.OriginalName),
+		OriginalState:    gen.OriginalState(value.OriginalState),
+		OriginalUrl:      nullableValue(detail.OriginalURL),
+		PlaceId:          nullableID(value.PlaceID),
+		ProcessingStatus: gen.ProcessingStatus(value.ProcessingStatus),
+		Scenes:           &scenes,
+		TransactionIds:   mapItems(detail.TransactionIDs, idModel),
+		Variants:         mediaVariantModels(detail.Variants),
+		VisitId:          nullableID(value.VisitID),
+	}
+}
+
+// albumModel은 앨범 화면과 동기화가 함께 쓴다.
+func albumModel(value media.Album) gen.Album {
+	return gen.Album{
+		CoverMediaId: nullableID(value.CoverMediaID),
+		CoverUrl:     value.CoverURL,
+		CreatedBy:    value.CreatedBy,
+		Id:           idModel(value.ID),
+		ItemCount:    int32(len(value.MediaIDs)),
+		MediaIds:     mapItems(value.MediaIDs, idModel),
+		Title:        value.Title,
+		TripId:       nullableID(value.TripID),
+		UpdatedAt:    value.UpdatedAt,
+		Version:      int32(value.Version),
+	}
+}
+
+// trackModel은 이동 경로 조회와 동기화가 함께 쓴다.
+func trackModel(value media.Track) gen.Track {
+	return gen.Track{
+		DayId:     nullableID(value.DayID),
+		DistanceM: int32(value.DistanceM),
+		EndedAt:   value.EndedAt,
+		Id:        idModel(value.ID),
+		Mode:      gen.TrackMode(value.Mode),
+		Polyline:  value.Polyline,
+		StartedAt: value.StartedAt,
+		TripId:    idModel(value.TripID),
+		UserSub:   value.UserSub,
+		Version:   int32(value.Version),
 	}
 }
 

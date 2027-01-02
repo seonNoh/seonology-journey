@@ -195,45 +195,6 @@ func (a *API) GetMe(ctx context.Context, req gen.GetMeRequestObject) (gen.GetMeR
 	return gen.GetMe200JSONResponse(meModel(value)), nil
 }
 
-func (a *API) ListMedia(ctx context.Context, req gen.ListMediaRequestObject) (gen.ListMediaResponseObject, error) {
-	q := req.Params
-	query := ports.MediaListQuery{PageRequest: ports.PageRequest{Cursor: q.Cursor, Limit: q.Limit}, TripID: (*domain.ID)(q.TripId), DayID: (*domain.ID)(q.DayId), CardID: (*domain.ID)(q.CardId), MediaType: (*domain.MediaType)(q.MediaType), Place: q.Place, AITag: q.AiTag, Scene: (*domain.Scene)(q.Scene), Query: q.Q, CollapseBursts: q.CollapseBursts, Favorite: q.Favorite}
-
-	value, err := a.Service.ListMedia(ctx, sub(ctx), query)
-	if err != nil {
-		return nil, err
-	}
-	return gen.ListMedia200JSONResponse(gen.MediaItemPage{Items: mapItems(value.Items, mediaItemModel), NextCursor: nullableValue(value.NextCursor)}), nil
-}
-
-func (a *API) DeleteMedia(ctx context.Context, req gen.DeleteMediaRequestObject) (gen.DeleteMediaResponseObject, error) {
-
-	err := runOnce(ctx, a, func(ctx context.Context) error {
-		return a.Service.DeleteMedia(ctx, sub(ctx), domain.ID(req.MediaId))
-	})
-	if err != nil {
-		return nil, err
-	}
-	return gen.DeleteMedia204Response{}, nil
-}
-
-func (a *API) PatchMedia(ctx context.Context, req gen.PatchMediaRequestObject) (gen.PatchMediaResponseObject, error) {
-
-	model, err := saveOnce(ctx, a, http.StatusOK, func(ctx context.Context) (ports.MediaView, error) {
-		return a.Service.PatchMedia(ctx, sub(ctx), domain.ID(req.MediaId), mediaPatchInput(*req.Body))
-	}, mediaItemModel, kit.SkipStoreResponse(func(ctx context.Context) (gen.MediaItem, error) {
-		value, err := a.Service.GetMedia(ctx, sub(ctx), domain.ID(req.MediaId))
-		if err != nil {
-			return gen.MediaItem{}, err
-		}
-		return mediaItemModel(value), nil
-	}))
-	if err != nil {
-		return nil, err
-	}
-	return gen.PatchMedia200JSONResponse(model), nil
-}
-
 func (a *API) ListTrips(ctx context.Context, req gen.ListTripsRequestObject) (gen.ListTripsResponseObject, error) {
 	q := req.Params
 	query := ports.TripListQuery{PageRequest: ports.PageRequest{Cursor: q.Cursor, Limit: q.Limit}, Status: (*domain.TripStatus)(q.Status), Year: q.Year, Tag: q.Tag}
@@ -406,18 +367,6 @@ func (a *API) CreateExpense(ctx context.Context, req gen.CreateExpenseRequestObj
 	return gen.CreateExpense201JSONResponse(model), nil
 }
 
-func (a *API) ConfirmMediaUpload(ctx context.Context, req gen.ConfirmMediaUploadRequestObject) (gen.ConfirmMediaUploadResponseObject, error) {
-	body := req.Body
-	input := ports.ConfirmMediaInput{MediaID: domain.ID(body.MediaId), ObjectKey: body.ObjectKey, PosterObjectKey: body.PosterObjectKey,
-		MediaUploadInput: ports.MediaUploadInput{MediaType: domain.MediaType(body.MediaType), SHA256Hex: body.Sha256Hex, MIMEType: body.MimeType, ByteSize: body.ByteSize}}
-
-	value, err := a.Service.ConfirmMediaUpload(ctx, sub(ctx), domain.ID(req.TripId), input)
-	if err != nil {
-		return nil, err
-	}
-	return gen.ConfirmMediaUpload200JSONResponse(mediaItemModel(value)), nil
-}
-
 func (a *API) ParseTravelVoucher(ctx context.Context, req gen.ParseTravelVoucherRequestObject) (gen.ParseTravelVoucherResponseObject, error) {
 	part, err := req.Body.NextPart()
 	if err != nil {
@@ -438,35 +387,6 @@ func (a *API) ParseTravelVoucher(ctx context.Context, req gen.ParseTravelVoucher
 		return nil, err
 	}
 	return gen.ParseTravelVoucher200JSONResponse(voucherDraftModel(value)), nil
-}
-
-func (a *API) PresignMediaUpload(ctx context.Context, req gen.PresignMediaUploadRequestObject) (gen.PresignMediaUploadResponseObject, error) {
-	value, err := a.Service.PresignMediaUpload(ctx, sub(ctx), domain.ID(req.TripId), mediaUploadInput(*req.Body))
-	if err != nil {
-		return nil, err
-	}
-	var result gen.PresignUploadResponse
-	if value.Upload != nil {
-		generated := value.Upload
-		headers := generated.Headers
-		if headers == nil {
-			headers = map[string]string{}
-		}
-		upload := gen.PresignedUpload{MediaId: gen.ID(generated.MediaID), ObjectKey: generated.ObjectKey,
-			UploadUrl: generated.URL, Headers: headers, ExpiresAt: generated.ExpiresAt}
-		if poster := generated.Poster; poster != nil {
-			upload.PosterUpload = &gen.PosterUpload{ObjectKey: poster.ObjectKey, UploadUrl: poster.URL, Headers: poster.Headers, ExpiresAt: poster.ExpiresAt}
-		}
-		err = result.FromPresignUploadResponse0(gen.PresignUploadResponse0{Upload: upload})
-	} else if value.Media != nil {
-		err = result.FromPresignUploadResponse1(gen.PresignUploadResponse1{Media: mediaItemModel(*value.Media)})
-	} else {
-		err = domain.ErrProviderUnavailable
-	}
-	if err != nil {
-		return nil, err
-	}
-	return gen.PresignMediaUpload200JSONResponse(result), nil
 }
 
 func (a *API) GetHealth(context.Context, gen.GetHealthRequestObject) (gen.GetHealthResponseObject, error) {

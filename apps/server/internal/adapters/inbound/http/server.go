@@ -21,8 +21,10 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/discover"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/media"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/share"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 )
 
@@ -36,6 +38,11 @@ type API struct {
 	Places   places.UseCases
 	Batches  places.BatchUseCases
 	Discover discover.UseCases
+	Uploads  media.UploadUseCases
+	Library  media.LibraryUseCases
+	Albums   media.AlbumUseCases
+	Tracks   media.TrackUseCases
+	Shares   share.UseCases
 	Ready    func(context.Context) error
 	// ReadyLog는 /readyz의 실패 이유를 남긴다. nil이면 slog.Default()를 사용한다.
 	ReadyLog *slog.Logger
@@ -190,6 +197,8 @@ func errorResponse(err error) (int, string, string) {
 		return 404, "NOT_FOUND", "대상을 찾을 수 없습니다."
 	case errors.Is(err, domain.ErrVersionConflict):
 		return 409, "VERSION_CONFLICT", "다른 기기에서 먼저 수정했습니다."
+	case errors.Is(err, domain.ErrConflict):
+		return 409, "CONFLICT", "처리 중이거나 이미 다른 내용으로 등록된 요청입니다."
 	case errors.Is(err, domain.ErrCursorExpired):
 		return 410, "CURSOR_EXPIRED", "보관 기간이 지났습니다. 전체를 다시 받아야 합니다."
 	case errors.Is(err, errBodyLimit):

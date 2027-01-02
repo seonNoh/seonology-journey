@@ -46,6 +46,8 @@ func TestReadersFilterRows(t *testing.T) {
 		app.VisitDish:         {"JOIN place_visits v ON v.id=r.visit_id", "v.deleted_at IS NULL"},
 		app.WishPlace:         {"r.deleted_at IS NULL"},
 		app.PrivateZone:       {kit.VisibleClause("r", 2)},
+		app.Album:             {"t.deleted_at IS NULL", "LEFT JOIN trips"},
+		app.Track:             {"p.deleted_at IS NULL", "JOIN trips p"},
 	}
 	for entity, source := range maps.All(sources) {
 		if _, ok := conditions[entity]; !ok {
@@ -78,6 +80,22 @@ func TestReadersFilterRows(t *testing.T) {
 	}
 	if !strings.Contains(logSQL, kit.VisibleClause("", 2)) {
 		t.Error("sync_changes is read without the visibility condition")
+	}
+}
+
+// 공유용 사본은 기기에 보내지 않고, 앨범의 사진은 순서대로 보낸다.
+func TestMediaAndAlbumColumns(t *testing.T) {
+	for entity, parts := range map[app.Entity][]string{
+		app.Media: {"r.original_state", "r.processing_status", "r.visit_id", "r.primary_locked", "f.kind<>'share'"},
+		app.Album: {"ORDER BY i.position,i.media_id", "m.deleted_at IS NULL"},
+		app.Track: {"ST_AsEncodedPolyline(t.geom::geometry,5)"},
+	} {
+		sql, _ := sources[entity].items("sub-seon", []string{"a"})
+		for _, part := range parts {
+			if !strings.Contains(sql, part) {
+				t.Errorf("%s: %q is missing in %s", entity, part, sql)
+			}
+		}
 	}
 }
 

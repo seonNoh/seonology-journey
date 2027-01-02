@@ -12,6 +12,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +25,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/gen2brain/webp"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -744,8 +746,13 @@ func verifyS2Photo(t *testing.T, client apiClient, conn *pgx.Conn, ctx context.C
 	object := "trips/" + trip + "/" + photoID + "/original.jpg"
 	data := fixtureJPEG(t)
 	must(t, fixture.storage.PutObject(ctx, object, "image/jpeg", strings.NewReader(string(data))))
-	runSQL(t, ctx, conn, `INSERT INTO media_items (id,trip_id,uploader_sub,media_type,r2_original_key,sha256_hex,mime_type,byte_size,ai_status)
-	VALUES ($1,$2,'admin-1','photo',$3,$4,'image/jpeg',$5,'pending')`, photoID, trip, object, fmt.Sprintf("%x", sha256.Sum256(data)), len(data))
+	// 4단계까지의 썸네일은 trips/에 있다. 분석은 썸네일이 있는 사진만 처리한다.
+	thumbnail := "trips/" + trip + "/" + photoID + "/thumb-1600.webp"
+	var encoded strings.Builder
+	must(t, webp.Encode(&encoded, image.NewNRGBA(image.Rect(0, 0, 1200, 1600)), webp.Options{Quality: 80}))
+	must(t, fixture.storage.PutObject(ctx, thumbnail, "image/webp", strings.NewReader(encoded.String())))
+	runSQL(t, ctx, conn, `INSERT INTO media_items (id,trip_id,uploader_sub,media_type,r2_original_key,r2_thumb_lg_key,sha256_hex,mime_type,byte_size,ai_status)
+	VALUES ($1,$2,'admin-1','photo',$3,$4,$5,'image/jpeg',$6,'pending')`, photoID, trip, object, thumbnail, fmt.Sprintf("%x", sha256.Sum256(data)), len(data)) // gitleaks:allow 열 이름
 	runSQL(t, ctx, conn, `INSERT INTO outbox_jobs (id,job_type,dedup_key,payload) VALUES
 		($1,'media.analyze',$3,to_jsonb($3::text)),($2,'media.extract_exif','media.extract_exif:'||$3,to_jsonb($3::text))`, newFixtureID(t), newFixtureID(t), photoID)
 	defer func() {

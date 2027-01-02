@@ -25,6 +25,7 @@ func (s *Service) Jobs() map[string]func(context.Context, domain.OutboxJob) erro
 		contextPushJob:       s.runContextPush,
 		MediaAnalysisJob:     s.runAnalysis,
 		mediaDeleteJob:       s.runDelete,
+		mediaAbortJob:        s.runAbort,
 		curationJob:          s.runCuration,
 		curationPollJob:      s.runCurationPoll,
 	}
@@ -38,13 +39,50 @@ func (s *Service) runCalendar(ctx context.Context, job domain.OutboxJob) error {
 	return s.synchronizeCard(ctx, payload)
 }
 
+// runDelete는 키마다 쓰는 곳이 없는지 다시 확인하고 지운다. 작업이 늦게 실행되는 동안 같은 번호로 다시 올린 파일을 지우지 않기 위해서이다.
 func (s *Service) runDelete(ctx context.Context, job domain.OutboxJob) error {
 	var keys []string
 	if err := json.Unmarshal(job.Payload, &keys); err != nil {
 		return domain.ErrValidation
 	}
+	if len(keys) == 0 {
+		return nil
+	}
+	store, err := s.mediaStore()
+	if err != nil {
+		return err
+	}
 	for _, key := range keys {
+		used, err := store.ObjectInUse(ctx, key)
+		if err != nil {
+			return err
+		}
+		if used {
+			continue
+		}
 		if err := s.recordProvider("storage", s.Storage.DeleteObject(ctx, key)); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
+// runAbort는 만료된 조각 전송을 취소한다. 이미 합쳤거나 취소한 전송은 건너뛴다.
+func (s *Service) runAbort(ctx context.Context, job domain.OutboxJob) error {
+	var uploads []MultipartUpload
+	if err := json.Unmarshal(job.Payload, &uploads); err != nil {
+		return domain.ErrValidation
+	}
+	storage, ok := s.Storage.(ports.MediaStoragePort)
+	if !ok {
+		return domain.ErrProviderUnavailable
+	}
+	for _, upload := range uploads {
+		err := storage.AbortMultipart(ctx, upload.Key, upload.UploadID)
+		if errors.Is(err, domain.ErrNotFound) {
+			err = nil
+		}
+		if err := s.recordProvider("storage", err); err != nil {
 			return err
 		}
 	}

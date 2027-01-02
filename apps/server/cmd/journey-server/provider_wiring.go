@@ -147,7 +147,9 @@ func configureAI(cfg config, cache provider.Cache, providers *application.Provid
 	}
 	prefixes := env.list("UIEMBED_ALLOWED_URL_PREFIXES")
 	if len(prefixes) == 0 && env("R2_ENDPOINT") != "" && env("R2_BUCKET") != "" {
-		prefixes = []string{strings.TrimRight(env("R2_ENDPOINT"), "/") + "/" + env("R2_BUCKET") + "/trips/"}
+		// 5단계부터 썸네일과 동영상의 장면은 media/에 있다. trips/에는 그 전에 올린 사진이 있다.
+		folder := strings.TrimRight(env("R2_ENDPOINT"), "/") + "/" + env("R2_BUCKET")
+		prefixes = []string{folder + "/media/", folder + "/trips/"}
 	}
 	if adapter, err := ai.NewUIEmbedClipAdapter(ai.UIEmbedClipConfig{
 		HTTP: env.http("UIEMBED"), AllowedURLPrefixes: prefixes, ImageSource: signedImageSource{providers.Storage},

@@ -41,7 +41,7 @@ var openSQL = `WITH open AS (
 	FROM outbox_jobs j
 	WHERE j.status = 'dead' AND j.trip_id IS NULL AND (j.owner_sub IS NULL OR j.owner_sub = $1)
 		AND NOT EXISTS (SELECT 1 FROM media_items m
-			WHERE j.job_type IN ('media.extract_exif', 'media.analyze') AND to_jsonb(m.id) = j.payload AND m.trip_id IS NOT NULL)
+			WHERE j.job_type IN ('media.extract_exif', 'media.process', 'media.verify', 'media.analyze', 'media.group', 'share.copy') AND to_jsonb(m.id) = j.payload AND m.trip_id IS NOT NULL)
 		AND NOT EXISTS (SELECT 1 FROM receipt_scans s WHERE j.job_type = 'receipt.parse' AND s.id::text = j.payload->>'scan_id')
 	UNION ALL
 	SELECT 'transaction', t.id, coalesce(m.name, t.merchant_text, t.note, ''), m.name_ko, t.total_minor, t.currency, t.occurred_at,

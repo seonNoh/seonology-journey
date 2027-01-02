@@ -122,6 +122,34 @@ type MediaItem struct {
 	CreatedAt       time.Time
 	// DeletedAt은 휴지통으로 옮긴 시각이다.
 	DeletedAt *time.Time
+
+	// 아래는 5단계의 열이다. 읽지 않은 조회에서는 ProcessingStatus가 비어 있다.
+
+	// TakenOn은 촬영지의 날짜이다.
+	TakenOn       *Date
+	PlaceID       *ID
+	VisitID       *ID
+	AreaCode      *string
+	OriginalName  *string
+	DurationMs    *int
+	IsMotionPhoto bool
+	// DHash는 sm으로 계산한 비슷한 사진 비교용 해시이다.
+	DHash            *uint64
+	Sharpness        *float32
+	FaceScore        *float32
+	PrimaryLocked    bool
+	OriginalState    OriginalState
+	ProcessingStatus ProcessingStatus
+}
+
+// MediaVariant는 원본에서 만든 파일이다.
+type MediaVariant struct {
+	Kind     VariantKind
+	R2Key    string
+	MIMEType string
+	ByteSize int64
+	WidthPx  *int
+	HeightPx *int
 }
 
 type Expense struct {

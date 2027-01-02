@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/media"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
@@ -55,7 +56,7 @@ func (m *memory) save(key Key, visibleTo string) {
 	} else {
 		var data any = domain.Trip{Title: key.ID}
 		if key.Entity == Media {
-			data = domain.MediaItem{}
+			data = StoredMedia{}
 		}
 		m.rows = append(m.rows, row{key: key, version: version, data: data, visibleTo: visibleTo})
 	}
@@ -369,7 +370,7 @@ func TestInvalidRequests(t *testing.T) {
 		"unknown mode":     encode(`{"mode":"other","seq":1}`),
 		"negative":         encode(`{"mode":"seq","seq":-1}`),
 		"mixed":            encode(`{"mode":"seq","seq":1,"lastID":"a"}`),
-		"entity too large": encode(`{"mode":"init","seq":1,"entityIdx":23,"lastID":"` + id(1) + `"}`),
+		"entity too large": encode(`{"mode":"init","seq":1,"entityIdx":25,"lastID":"` + id(1) + `"}`),
 		"entity negative":  encode(`{"mode":"init","seq":1,"entityIdx":-1,"lastID":"` + id(1) + `"}`),
 		"no last id":       encode(`{"mode":"init","seq":1,"entityIdx":1}`),
 		"bad last id":      encode(`{"mode":"init","seq":1,"entityIdx":1,"lastID":"1' OR 1=1"}`),
@@ -402,23 +403,56 @@ func (f *fakeSigner) PresignDownload(_ context.Context, key string, _ time.Durat
 	return ports.SignedURL{URL: "https://storage.example/" + key}, f.err
 }
 
+func (f *fakeSigner) PresignObject(_ context.Context, request ports.ObjectDownload) (ports.SignedURL, error) {
+	f.calls++
+	address := "https://storage.example/" + request.Key
+	if request.Stable { // 같은 시간대에는 같은 주소를 쓴다.
+		address += "?stable"
+	}
+	return ports.SignedURL{URL: address}, f.err
+}
+
+// downloadOnly는 media.Signer를 구현하지 않은 저장소이다.
+type downloadOnly struct{}
+
+func (downloadOnly) PresignDownload(context.Context, string, time.Duration) (ports.SignedURL, error) {
+	return ports.SignedURL{URL: "https://storage.example/old"}, nil
+}
+
 func TestMediaAddresses(t *testing.T) {
 	store, thumb := newMemory(), "thumb"
 	for n := range 3 {
 		store.save(Key{Media, id(n)}, "")
-		store.rows[n].data = domain.MediaItem{R2OriginalKey: "original", R2ThumbSMKey: &thumb, Version: 1}
+		store.rows[n].data = StoredMedia{Item: domain.MediaItem{R2OriginalKey: "original", R2ThumbSMKey: &thumb, OriginalState: domain.OriginalStored, Version: 1},
+			Variants: []domain.MediaVariant{{Kind: domain.VariantLarge, R2Key: "large"}, {Kind: domain.VariantShare, R2Key: "share"}}}
 	}
+	store.save(Key{Album, id(1)}, "")
+	store.rows[3].data = media.Album{CoverKey: &thumb}
 	signer := &fakeSigner{}
 	page := list(t, &Service{Repository: store, Storage: signer}, "", "", 10)
 	view, ok := page.Changes[0].Data.(ports.MediaView)
-	if !ok || *view.OriginalURL != "https://storage.example/original" || *view.ThumbSMURL != "https://storage.example/thumb" || view.ThumbLGURL != nil {
+	if !ok || *view.OriginalURL != "https://storage.example/original" || *view.ThumbSMURL != "https://storage.example/thumb?stable" ||
+		*view.ThumbLGURL != "https://storage.example/large?stable" || len(view.Variants) != 1 || view.Variants[0].Kind != domain.VariantLarge {
 		t.Fatalf("media %+v", page.Changes[0].Data)
 	}
+	if album, ok := page.Changes[3].Data.(media.Album); !ok || album.CoverURL == nil || *album.CoverURL != "https://storage.example/thumb?stable" {
+		t.Fatalf("album %+v", page.Changes[3].Data)
+	}
 	// 저장소를 쓸 수 없어도 변경은 보낸다.
-	signer = &fakeSigner{err: domain.ErrProviderUnavailable}
-	page = list(t, &Service{Repository: store, Storage: signer}, "", "", 10)
-	if view, ok = page.Changes[2].Data.(ports.MediaView); !ok || len(page.Changes) != 3 || view.OriginalURL != nil || signer.calls != 1 {
-		t.Fatalf("media without storage %+v after %d calls", page.Changes, signer.calls)
+	failing := &fakeSigner{err: domain.ErrProviderUnavailable}
+	for name, storage := range map[string]Signer{"no storage": nil, "failing storage": failing, "old storage": downloadOnly{}} {
+		page = list(t, &Service{Repository: store, Storage: storage}, "", "", 10)
+		if len(page.Changes) != 4 {
+			t.Fatalf("%s: %d changes", name, len(page.Changes))
+		}
+		view, ok = page.Changes[2].Data.(ports.MediaView)
+		album, isAlbum := page.Changes[3].Data.(media.Album)
+		if !ok || view.Value.R2OriginalKey != "original" || view.OriginalURL != nil || view.ThumbSMURL != nil || view.Variants != nil || !isAlbum || album.CoverURL != nil {
+			t.Errorf("%s: %+v", name, page.Changes)
+		}
+	}
+	if failing.calls != 1 {
+		t.Errorf("failing storage was asked %d times", failing.calls)
 	}
 }
 
@@ -533,7 +567,7 @@ func TestPlaceEntities(t *testing.T) {
 func TestEntityOrder(t *testing.T) {
 	want := []Entity{"trip", "trip_day", "plan_card", "checklist", "checklist_template", "media", "user_settings", "notification",
 		"household_settings", "account", "category", "merchant", "category_rule", "budget", "transaction", "receipt_scan", "receipt",
-		"place", "place_profile", "visit", "visit_dish", "wish_place", "private_zone"}
+		"place", "place_profile", "visit", "visit_dish", "wish_place", "private_zone", "album", "track"}
 	if !slices.Equal(Entities(), want) {
 		t.Fatalf("entities %v, want %v", Entities(), want)
 	}

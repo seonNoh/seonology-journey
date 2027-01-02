@@ -238,12 +238,18 @@ func verifyVideoPoster(t *testing.T, api apiClient, dsn string, fixture minioFix
 	if minio.ToErrorResponse(err).Code != "NoSuchKey" {
 		t.Fatalf("poster still exists or stat failed: %v", err)
 	}
-	var jobs int
-	must(t, db.QueryRow(api.ctx, "SELECT count(*) FROM outbox_jobs WHERE job_type='media.analyze' AND payload=to_jsonb($1::text)",
-		upload.MediaId.String()).Scan(&jobs))
-	if jobs != 0 {
-		t.Fatalf("video AI jobs = %d", jobs)
-	}
+	// 확인할 때는 분석을 등록하지 않고, media.process가 끝나면 한 번 등록한다.
+	eventually(t, func() bool {
+		var processed bool
+		var jobs, followed int
+		must(t, db.QueryRow(api.ctx, `SELECT bool_and(p.status='done'),count(a.id),count(a.id) FILTER (WHERE a.dedup_key='media.analyze:'||$1||':'||p.id)
+			FROM outbox_jobs p LEFT JOIN outbox_jobs a ON a.job_type='media.analyze' AND a.payload=p.payload
+			WHERE p.job_type='media.process' AND p.payload=to_jsonb($1::text)`, upload.MediaId.String()).Scan(&processed, &jobs, &followed))
+		if jobs != followed || jobs > 1 {
+			t.Fatalf("video AI jobs = %d, registered by media.process = %d", jobs, followed)
+		}
+		return processed && jobs == 1
+	})
 	api.request("POST", endpoint+"confirm", in, 200, &media)
 	delete(in, "poster_object_key")
 	api.request("POST", endpoint+"confirm", in, 400, nil)

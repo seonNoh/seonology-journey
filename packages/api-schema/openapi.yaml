@@ -732,6 +732,37 @@ paths:
           in: query
           schema:
             type: boolean
+        - name: albumId
+          in: query
+          description: 앨범의 사진만 앨범 순서로 반환한다
+          schema:
+            $ref: '#/components/schemas/ID'
+        - name: visitId
+          in: query
+          schema:
+            $ref: '#/components/schemas/ID'
+        - name: from
+          in: query
+          description: 촬영지 날짜의 시작. 이 날짜를 포함한다. 촬영 날짜가 없는 사진은 등록한 날짜로 비교한다
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: 촬영지 날짜의 끝. 이 날짜를 포함한다
+          schema:
+            type: string
+            format: date
+        - name: deleted
+          in: query
+          description: true이면 휴지통에 있는 사진만 반환한다. 기본은 휴지통을 뺀 사진이다
+          schema:
+            type: boolean
+        - name: needs_playback
+          in: query
+          description: true이면 원본은 있고 재생본이 없어 휴대폰의 변환이 필요한 동영상만 반환한다
+          schema:
+            type: boolean
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -751,6 +782,95 @@ paths:
           $ref: '#/components/responses/Internal'
         '503':
           $ref: '#/components/responses/ProviderUnavailable'
+  /api/v1/media/dates:
+    get:
+      operationId: listMediaDates
+      tags:
+        - Media
+      summary: 날짜별 사진 수. 최근 날짜부터 전부 반환하며 조건은 q를 뺀 GET /media와 같다
+      parameters:
+        - name: tripId
+          in: query
+          schema:
+            $ref: '#/components/schemas/ID'
+        - name: dayId
+          in: query
+          schema:
+            $ref: '#/components/schemas/ID'
+        - name: cardId
+          in: query
+          schema:
+            $ref: '#/components/schemas/ID'
+        - name: mediaType
+          in: query
+          schema:
+            $ref: '#/components/schemas/MediaType'
+        - name: place
+          in: query
+          schema:
+            type: string
+        - name: aiTag
+          in: query
+          schema:
+            type: string
+        - name: scene
+          in: query
+          schema:
+            $ref: '#/components/schemas/Scene'
+        - name: collapseBursts
+          in: query
+          schema:
+            type: boolean
+        - name: favorite
+          in: query
+          schema:
+            type: boolean
+        - name: albumId
+          in: query
+          description: 앨범의 사진만 센다
+          schema:
+            $ref: '#/components/schemas/ID'
+        - name: visitId
+          in: query
+          schema:
+            $ref: '#/components/schemas/ID'
+        - name: from
+          in: query
+          description: 촬영지 날짜의 시작. 이 날짜를 포함한다. 촬영 날짜가 없는 사진은 등록한 날짜로 비교한다
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: 촬영지 날짜의 끝. 이 날짜를 포함한다
+          schema:
+            type: string
+            format: date
+        - name: deleted
+          in: query
+          description: true이면 휴지통에 있는 사진만 센다
+          schema:
+            type: boolean
+        - name: needs_playback
+          in: query
+          description: true이면 원본은 있고 재생본이 없어 휴대폰의 변환이 필요한 동영상만 센다
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaDatePage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
   /api/v1/media/{mediaId}:
     get:
       operationId: getMedia
@@ -812,7 +932,7 @@ paths:
       operationId: deleteMedia
       tags:
         - Media
-      summary: 미디어 삭제
+      summary: 미디어 삭제. 30일 동안 휴지통에 보관
       responses:
         '204':
           description: 응답 본문 없음
@@ -1337,7 +1457,13 @@ paths:
             enum:
               - start
               - now
-        - $ref: '#/components/parameters/Limit'
+        - name: limit
+          in: query
+          description: 한 페이지에 요청할 변경 수. 다른 목록과 달리 500까지 보낼 수 있다
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
       responses:
         '200':
           description: 성공
@@ -4674,8 +4800,14 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
   /api/v1/uploads/{id}:
     get:
       operationId: getUpload
@@ -4699,8 +4831,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
     delete:
       operationId: abortUpload
       tags:
@@ -4720,8 +4856,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
   /api/v1/uploads/{id}/parts:sign:
     post:
       operationId: signUploadParts
@@ -4752,8 +4892,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
   /api/v1/uploads/{id}/complete:
     post:
       operationId: completeUpload
@@ -4784,8 +4928,14 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
   /api/v1/media:batch:
     post:
       operationId: batchMedia
@@ -5115,6 +5265,7 @@ paths:
       tags:
         - Public
       summary: 공유 화면. 로그인 없음
+      description: 오류를 포함한 모든 응답에 X-Robots-Tag, Referrer-Policy, Cache-Control을 붙인다. 없는 토큰, 기간이 지난 링크, 중지한 링크는 모두 같은 404이다
       security: []
       parameters:
         - name: token
@@ -5135,8 +5286,87 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/Internal'
+  /api/v1/downloads:
+    post:
+      operationId: createDownload
+      tags:
+        - Media
+      summary: 원본 zip 주소 만들기. 2GB마다 파일 하나로 나눔
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DownloadCreateRequest'
+      responses:
+        '201':
+          description: 생성 완료
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DownloadResult'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/v1/public/downloads/{token}:
+    get:
+      operationId: getPublicDownload
+      tags:
+        - Public
+      summary: 원본 zip 내려받기. 로그인 없음
+      description: 압축하지 않은 zip을 R2에서 읽으면서 보낸다. 토큰은 만든 뒤 1시간 동안 유효하다. 이어받기는 지원하지 않는다
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 성공
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            X-Robots-Tag:
+              description: noindex, nofollow
+              schema:
+                type: string
+            Referrer-Policy:
+              description: no-referrer
+              schema:
+                type: string
+            Cache-Control:
+              description: private, no-store
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
   /api/v1/exports:
     post:
       operationId: createExport
@@ -5375,6 +5605,7 @@ components:
       schema:
         type: integer
         minimum: 1
+        maximum: 100
     SearchQuery:
       name: q
       in: query
@@ -5420,6 +5651,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/VersionConflictError'
+    Conflict:
+      description: 같은 번호의 내용이 다르거나 다른 요청이 처리하는 중
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     RateLimited:
       description: 요청 한도 초과
       content:
@@ -6601,6 +6838,45 @@ components:
           format: date-time
         version:
           $ref: '#/components/schemas/Version'
+        taken_on:
+          type: string
+          format: date
+          description: 촬영지 날짜
+        place_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        visit_id:
+          anyOf:
+            - $ref: '#/components/schemas/ID'
+            - type: 'null'
+        duration_ms:
+          type: integer
+          format: int32
+        original_name:
+          type: string
+        original_state:
+          $ref: '#/components/schemas/OriginalState'
+        processing_status:
+          $ref: '#/components/schemas/ProcessingStatus'
+        is_motion_photo:
+          type: boolean
+        primary_locked:
+          type: boolean
+          description: 사용자가 고른 대표
+        deleted_at:
+          type: string
+          format: date-time
+          description: 휴지통으로 옮긴 시각
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaVariant'
+          description: 서버와 휴대폰이 만든 파일. 공유용 사본은 들어 있지 않다
+        match_ms:
+          type: integer
+          format: int32
+          description: 문장 검색에 맞은 동영상 장면의 시각. 검색 응답에만 있다
     MediaPatchRequest:
       type: object
       required:
@@ -7452,6 +7728,7 @@ components:
       type: string
       enum:
         - VERSION_CONFLICT
+        - CONFLICT
         - UNAUTHORIZED
         - FORBIDDEN
         - NOT_FOUND
@@ -9239,6 +9516,22 @@ components:
           $ref: '#/components/schemas/ID'
         version:
           $ref: '#/components/schemas/Version'
+    BatchConflict:
+      type: object
+      required:
+        - id
+        - version
+      properties:
+        id:
+          $ref: '#/components/schemas/ID'
+        version:
+          $ref: '#/components/schemas/Version'
+        conflict_reason:
+          type: string
+          description: 없으면 version이다. version은 다른 기기가 먼저 수정한 항목, duplicate는 옮길 여행에 같은 파일이 있는 사진
+          enum:
+            - version
+            - duplicate
     BatchResult:
       type: object
       required:
@@ -9253,7 +9546,7 @@ components:
         conflicts:
           type: array
           items:
-            $ref: '#/components/schemas/VersionedId'
+            $ref: '#/components/schemas/BatchConflict'
         missing:
           type: array
           items:
@@ -13561,6 +13854,7 @@ components:
           format: date-time
         polyline:
           type: string
+          description: Google Encoded Polyline. 소수점 다섯째 자리(precision 5)
         distance_m:
           type: integer
           format: int32
@@ -13607,6 +13901,7 @@ components:
           format: date-time
         polyline:
           type: string
+          description: Google Encoded Polyline. 소수점 다섯째 자리(precision 5)
         distance_m:
           type: integer
           format: int32
@@ -13710,6 +14005,57 @@ components:
         - poster
         - preview
         - motion
+    OriginalState:
+      type: string
+      description: pending은 재생본이 먼저 올라와 원본을 기다리는 상태, skipped는 원본을 보관하지 않는 동영상
+      enum:
+        - pending
+        - stored
+        - skipped
+    ProcessingStatus:
+      type: string
+      description: failed는 SHA-256이 다르거나 형식이 맞지 않는 파일. 같은 사진 번호로 다시 올린다
+      enum:
+        - pending
+        - ready
+        - failed
+    MediaDateCount:
+      type: object
+      required:
+        - date
+        - count
+      properties:
+        date:
+          type: string
+          format: date
+          description: 촬영지 날짜. 촬영 날짜가 없으면 등록한 날짜
+        count:
+          type: integer
+          format: int32
+    MediaDatePage:
+      type: object
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaDateCount'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: 모든 날짜를 한 번에 반환하므로 항상 null이다
+    MediaScene:
+      type: object
+      required:
+        - ms
+      properties:
+        ms:
+          type: integer
+          format: int32
+          description: 동영상 처음부터의 시각
     MediaUploadCreateRequest:
       type: object
       required:
@@ -13765,6 +14111,15 @@ components:
           type:
             - string
             - 'null'
+        original_skipped:
+          type: boolean
+          description: role이 original인 동영상에만 쓴다. true이면 올릴 주소 없이 원본 정보만 등록하고 original_state를 skipped로 저장한다. 나중에 같은 media_id로 다시 요청하면 원본을 받는다
+        face_score:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: 휴대폰이 계산한 얼굴 점수. 눈을 뜨고 정면을 볼수록 1에 가깝다. 얼굴이 없거나 계산하지 못하면 보내지 않는다
     MediaUpload:
       type: object
       required:
@@ -13933,11 +14288,7 @@ components:
             - 'null'
           format: uri
         original_state:
-          type: string
-          enum:
-            - pending
-            - stored
-            - skipped
+          $ref: '#/components/schemas/OriginalState'
         original_name:
           type:
             - string
@@ -13950,11 +14301,7 @@ components:
         is_motion_photo:
           type: boolean
         processing_status:
-          type: string
-          enum:
-            - pending
-            - ready
-            - failed
+          $ref: '#/components/schemas/ProcessingStatus'
         place_id:
           anyOf:
             - $ref: '#/components/schemas/ID'
@@ -13976,6 +14323,17 @@ components:
             - string
             - 'null'
           format: date-time
+        backed_up_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: 원본이 NAS에 복사된 시각. 값이 있을 때만 휴대폰의 원본을 지울 수 있다
+        scenes:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaScene'
+          description: 문장 검색에 쓰는 동영상 장면의 시각
     MediaBatchRequest:
       type: object
       required:
@@ -14010,7 +14368,6 @@ components:
         - geom
         - count
         - media_id
-        - thumb_url
       properties:
         geom:
           $ref: '#/components/schemas/Coordinates'
@@ -14043,6 +14400,7 @@ components:
         - media_ids
         - keep_ids
         - byte_size
+        - items
       properties:
         kind:
           type: string
@@ -14062,6 +14420,11 @@ components:
         byte_size:
           type: integer
           format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaItem'
+          description: media_ids와 같은 순서의 사진. version을 /media:batch에 쓴다
     CleanupPage:
       type: object
       required:
@@ -14082,6 +14445,7 @@ components:
         - id
         - title
         - item_count
+        - media_ids
         - created_by
         - version
         - updated_at
@@ -14108,6 +14472,15 @@ components:
         updated_at:
           type: string
           format: date-time
+        cover_url:
+          type: string
+          format: uri
+          description: 표지의 작은 사진. 정한 표지가 없으면 첫 사진
+        media_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/ID'
+          description: 앨범 순서. 휴지통에 있는 사진은 빠진다
     AlbumPage:
       type: object
       required:
@@ -14296,10 +14669,14 @@ components:
     PublicShareItem:
       type: object
       required:
+        - id
         - kind
         - thumb_url
         - view_url
       properties:
+        id:
+          $ref: '#/components/schemas/ID'
+          description: 캐시 키. 사진 주소는 15분마다 바뀐다
         kind:
           type: string
           enum:
@@ -14348,6 +14725,58 @@ components:
           type: array
           items:
             type: string
+    DownloadCreateRequest:
+      type: object
+      properties:
+        trip_id:
+          $ref: '#/components/schemas/ID'
+        album_id:
+          $ref: '#/components/schemas/ID'
+        media_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/ID'
+      description: trip_id, album_id, media_ids 가운데 하나만 보낸다
+    DownloadFile:
+      type: object
+      required:
+        - url
+        - file_name
+        - item_count
+        - byte_size
+        - expires_at
+      properties:
+        url:
+          type: string
+          format: uri
+          description: 로그인 없이 1시간 동안 받을 수 있는 zip 주소
+        file_name:
+          type: string
+        item_count:
+          type: integer
+          format: int32
+        byte_size:
+          type: integer
+          format: int64
+          description: 들어 있는 원본의 합계 크기
+        expires_at:
+          type: string
+          format: date-time
+    DownloadResult:
+      type: object
+      required:
+        - items
+        - skipped_count
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DownloadFile'
+          description: 촬영 시각 순서
+        skipped_count:
+          type: integer
+          format: int32
+          description: 원본이 서버에 없어 뺀 사진과 동영상의 수
     ExportKind:
       type: string
       enum:

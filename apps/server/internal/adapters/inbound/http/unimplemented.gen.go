@@ -106,6 +106,10 @@ func (unimplemented) PatchVisitDish(context.Context, gen.PatchVisitDishRequestOb
 	return nil, errNotImplemented
 }
 
+func (unimplemented) CreateDownload(context.Context, gen.CreateDownloadRequestObject) (gen.CreateDownloadResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 func (unimplemented) DeleteExpense(context.Context, gen.DeleteExpenseRequestObject) (gen.DeleteExpenseResponseObject, error) {
 	return nil, errNotImplemented
 }
@@ -370,6 +374,10 @@ func (unimplemented) ListCleanupGroups(context.Context, gen.ListCleanupGroupsReq
 	return nil, errNotImplemented
 }
 
+func (unimplemented) ListMediaDates(context.Context, gen.ListMediaDatesRequestObject) (gen.ListMediaDatesResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 func (unimplemented) ListMediaClusters(context.Context, gen.ListMediaClustersRequestObject) (gen.ListMediaClustersResponseObject, error) {
 	return nil, errNotImplemented
 }
@@ -427,6 +435,10 @@ func (unimplemented) CreatePrivateZone(context.Context, gen.CreatePrivateZoneReq
 }
 
 func (unimplemented) DeletePrivateZone(context.Context, gen.DeletePrivateZoneRequestObject) (gen.DeletePrivateZoneResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+func (unimplemented) GetPublicDownload(context.Context, gen.GetPublicDownloadRequestObject) (gen.GetPublicDownloadResponseObject, error) {
 	return nil, errNotImplemented
 }
 

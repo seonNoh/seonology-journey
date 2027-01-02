@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/places"
+	mediafile "git.seonology.com/seonology/seonology-journey/apps/server/internal/domain/media"
 )
 
 type config struct {
@@ -35,6 +36,12 @@ type config struct {
 	HotPepperKey string
 	// BoundariesURL은 시·군·구 경계 파일 폴더의 주소이며 /로 끝난다.
 	BoundariesURL string
+	// MediaLimit은 /uploads로 올리는 동영상의 최대 크기이다. 사진은 domain/media.MaxPhotoBytes까지이다.
+	MediaLimit int64
+	// ShareBaseURL은 공유 화면의 주소이며 /로 끝난다. 뒤에 토큰을 붙인다.
+	ShareBaseURL string
+	// APIBaseURL은 이 서버의 공개 주소이며 /로 끝나지 않는다. 로그인 없이 받는 zip의 주소를 만든다.
+	APIBaseURL string
 }
 
 func loadConfig() (config, error) {
@@ -52,10 +59,12 @@ func loadConfig() (config, error) {
 		},
 		AdminSubs:  setOf(os.Getenv("JOURNEY_ALLOWED_ADMIN_SUBS")),
 		Origins:    setOf(env("JOURNEY_ALLOWED_ORIGINS", "https://journey.seonology.com")),
-		UploadMIME: setOf(env("JOURNEY_UPLOAD_MIME_TYPES", "image/jpeg,image/png,video/mp4,video/webm,video/quicktime,application/pdf")),
+		UploadMIME: setOf(env("JOURNEY_UPLOAD_MIME_TYPES", "image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,video/mp4,video/webm,video/quicktime,application/pdf")),
 
 		HotPepperKey:  os.Getenv("JOURNEY_HOTPEPPER_API_KEY"),
 		BoundariesURL: env("JOURNEY_BOUNDARIES_URL", "https://journey.seonology.com/areas/"),
+		ShareBaseURL:  env("JOURNEY_SHARE_BASE_URL", "https://journey.seonology.com/s/"),
+		APIBaseURL:    strings.TrimRight(env("JOURNEY_API_BASE_URL", "https://journey-api.seonology.com"), "/"),
 	}
 	for pattern := range setOf(env("JOURNEY_WS_ORIGIN_PATTERNS", "journey.seonology.com")) {
 		cfg.WSOriginPatterns = append(cfg.WSOriginPatterns, pattern)
@@ -77,15 +86,25 @@ func loadConfig() (config, error) {
 	if cfg.GoogleLimits, err = places.ParseGoogleDailyLimits(os.Getenv("JOURNEY_GOOGLE_DAILY_LIMITS")); err != nil {
 		return config{}, fmt.Errorf("JOURNEY_GOOGLE_DAILY_LIMITS: %w", err)
 	}
-	if boundaries, err := url.Parse(cfg.BoundariesURL); err != nil || boundaries.Host == "" || (boundaries.Scheme != "http" && boundaries.Scheme != "https") ||
-		!strings.HasSuffix(boundaries.Path, "/") || boundaries.RawQuery != "" || boundaries.Fragment != "" {
-		return config{}, errors.New("JOURNEY_BOUNDARIES_URL")
+	for name, folder := range map[string]string{"JOURNEY_BOUNDARIES_URL": cfg.BoundariesURL, "JOURNEY_SHARE_BASE_URL": cfg.ShareBaseURL} {
+		if value, err := url.Parse(folder); err != nil || value.Host == "" || (value.Scheme != "http" && value.Scheme != "https") || value.User != nil ||
+			!strings.HasSuffix(value.Path, "/") || value.RawQuery != "" || value.Fragment != "" {
+			return config{}, errors.New(name)
+		}
+	}
+	if value, err := url.Parse(cfg.APIBaseURL); err != nil || value.Host == "" || (value.Scheme != "http" && value.Scheme != "https") || value.User != nil ||
+		value.RawQuery != "" || value.Fragment != "" {
+		return config{}, errors.New("JOURNEY_API_BASE_URL")
 	}
 	cfg.JSONLimit, err = positiveBytes("JOURNEY_MAX_JSON_BYTES", 1<<20, 16<<20)
 	if err != nil {
 		return config{}, err
 	}
 	cfg.UploadLimit, err = positiveBytes("JOURNEY_MAX_UPLOAD_BYTES", 50<<20, 512<<20)
+	if err != nil {
+		return config{}, err
+	}
+	cfg.MediaLimit, err = positiveBytes("JOURNEY_MAX_MEDIA_BYTES", mediafile.MaxVideoBytes, mediafile.MaxVideoBytes)
 	if err != nil {
 		return config{}, err
 	}

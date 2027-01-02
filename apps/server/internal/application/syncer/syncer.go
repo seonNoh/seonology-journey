@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/media"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
@@ -45,13 +46,15 @@ const (
 	VisitDish         Entity = "visit_dish"
 	WishPlace         Entity = "wish_place"
 	PrivateZone       Entity = "private_zone"
+	Album             Entity = "album"
+	Track             Entity = "track"
 )
 
 // entities는 읽기 함수가 있는 항목 종류이며 처음 받기의 순서이다.
 // 처음 받기의 커서가 이 목록의 번호를 담으므로 새 종류는 끝에만 추가한다.
 var entities = []Entity{Trip, TripDay, PlanCard, Checklist, ChecklistTemplate, Media, UserSettings, Notification,
 	HouseholdSettings, Account, Category, Merchant, CategoryRule, Budget, Transaction, ReceiptScan, Receipt,
-	Place, PlaceProfile, Visit, VisitDish, WishPlace, PrivateZone}
+	Place, PlaceProfile, Visit, VisitDish, WishPlace, PrivateZone, Album, Track}
 
 // Entities는 읽기 함수가 있는 항목 종류를 처음 받기의 순서대로 반환한다.
 func Entities() []Entity { return slices.Clone(entities) }
@@ -82,10 +85,18 @@ type Key struct {
 //	merchant ledger.Merchant, category_rule ledger.CategoryRule, budget ledger.Budget,
 //	transaction ledger.Transaction, receipt_scan receipts.Scan, receipt receipts.Receipt,
 //	place places.SavedPlace, place_profile places.Profile, visit places.Visit(SpentJPY는 항상 nil),
-//	visit_dish places.Dish, wish_place places.Wish, private_zone places.Zone
+//	visit_dish places.Dish, wish_place places.Wish, private_zone places.Zone,
+//	album media.Album, track media.Track
 type Item struct {
 	Version int
 	Data    any
+}
+
+// StoredMedia는 저장소가 읽은 사진이다. Service가 조회 주소를 붙여 ports.MediaView로 바꾼다.
+type StoredMedia struct {
+	Item domain.MediaItem
+	// Variants에는 공유용 사본을 넣지 않는다.
+	Variants []domain.MediaVariant
 }
 
 // Template은 준비물 틀이다.
@@ -190,7 +201,8 @@ type Signer interface {
 // Service는 변경 목록을 만들고 연결이 끊긴 휴대폰에 보낼 신호를 등록한다.
 type Service struct {
 	Repository Repository
-	// Storage가 nil이면 사진과 장소 대표 사진의 주소, 영수증의 이미지를 비워 보낸다.
+	// Storage가 nil이면 사진, 앨범 표지, 장소 대표 사진의 주소와 영수증의 이미지를 비워 보낸다.
+	// 사진과 앨범의 주소는 6시간 동안 같은 주소를 만드는 media.Signer도 구현한 저장소에서만 만든다.
 	Storage Signer
 
 	// Phones, Jobs, Sender는 휴대폰 신호에 쓴다. 하나라도 nil이면 신호를 등록하지 않는다.
@@ -341,7 +353,9 @@ func (s *Service) items(ctx context.Context, userSub string, keys []Key) (map[Ke
 	if err != nil {
 		return nil, err
 	}
-	signer := s.Storage // 저장소를 쓸 수 없으면 nil로 바꿔 나머지 항목에는 묻지 않는다.
+	// 저장소를 쓸 수 없으면 nil로 바꿔 나머지 항목에는 묻지 않는다.
+	signer := s.Storage
+	objects, _ := s.Storage.(media.Signer)
 	for _, key := range keys {
 		item, ok := items[key]
 		if !ok {
@@ -349,22 +363,29 @@ func (s *Service) items(ctx context.Context, userSub string, keys []Key) (map[Ke
 		}
 		switch key.Entity {
 		case Media:
-			media, ok := item.Data.(domain.MediaItem)
+			stored, ok := item.Data.(StoredMedia)
 			if !ok {
 				return nil, fmt.Errorf("media item has type %T", item.Data)
 			}
-			view := ports.MediaView{Versioned: ports.Versioned[domain.MediaItem]{Value: media, Version: media.Version}}
-			if signer != nil && !sign(ctx, signer, &view) {
-				signer = nil
+			if item.Data, ok = signMedia(ctx, objects, stored); !ok {
+				signer, objects = nil, nil
 			}
-			item.Data = view
+		case Album:
+			album, ok := item.Data.(media.Album)
+			if !ok {
+				return nil, fmt.Errorf("album item has type %T", item.Data)
+			}
+			if album.CoverURL, ok = signAlbum(ctx, objects, album.CoverKey); !ok {
+				signer, objects = nil, nil
+			}
+			item.Data = album
 		case Receipt:
 			receipt, ok := item.Data.(receipts.Receipt)
 			if !ok {
 				return nil, fmt.Errorf("receipt item has type %T", item.Data)
 			}
 			if receipt.Images, ok = signImages(ctx, signer, receipt.Images); !ok {
-				signer = nil
+				signer, objects = nil, nil
 			}
 			item.Data = receipt
 		case Place:
@@ -373,7 +394,7 @@ func (s *Service) items(ctx context.Context, userSub string, keys []Key) (map[Ke
 				return nil, fmt.Errorf("place item has type %T", item.Data)
 			}
 			if place.CoverURL, ok = signCover(ctx, signer, place.CoverKey); !ok {
-				signer = nil
+				signer, objects = nil, nil
 			}
 			item.Data = place
 		default:
@@ -413,24 +434,25 @@ func signCover(ctx context.Context, signer Signer, key *string) (*string, bool) 
 	return &signed.URL, true
 }
 
-// sign은 사진의 조회 주소를 채운다. 주소는 선택 값이라 만들지 못해도 다른 변경까지 막지 않는다.
-func sign(ctx context.Context, signer Signer, view *ports.MediaView) bool {
-	for _, target := range []struct {
-		key *string
-		url **string
-	}{
-		{&view.Value.R2OriginalKey, &view.OriginalURL},
-		{view.Value.R2ThumbSMKey, &view.ThumbSMURL},
-		{view.Value.R2ThumbLGKey, &view.ThumbLGURL},
-	} {
-		if target.key == nil || *target.key == "" {
-			continue
+// signMedia는 사진과 파생 파일의 조회 주소를 채운다. 주소는 선택 값이라 만들지 못해도 다른 변경까지 막지 않는다.
+func signMedia(ctx context.Context, signer media.Signer, stored StoredMedia) (ports.MediaView, bool) {
+	if signer != nil {
+		view, err := media.Sign(ctx, signer, stored.Item, stored.Variants)
+		if err == nil {
+			return view, true
 		}
-		signed, err := signer.PresignDownload(ctx, *target.key, signedURLTTL)
-		if err != nil {
-			return false
-		}
-		*target.url = &signed.URL
 	}
-	return true
+	return ports.MediaView{Versioned: ports.Versioned[domain.MediaItem]{Value: stored.Item, Version: stored.Item.Version}}, signer == nil
+}
+
+// signAlbum은 앨범 표지의 조회 주소이다. 표지가 없거나 주소를 만들지 못하면 nil이다.
+func signAlbum(ctx context.Context, signer media.Signer, key *string) (*string, bool) {
+	if signer == nil || key == nil || *key == "" {
+		return nil, true
+	}
+	signed, err := signer.PresignObject(ctx, ports.ObjectDownload{Key: *key, TTL: media.VariantURLTTL, Stable: true})
+	if err != nil {
+		return nil, false
+	}
+	return &signed.URL, true
 }

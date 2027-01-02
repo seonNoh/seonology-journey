@@ -67,6 +67,10 @@ func (r Trips) bumpChildren(ctx context.Context, id domain.ID) error {
 		"UPDATE checklists SET updated_at=now(), version=version+1 WHERE trip_id=$1 AND deleted_at IS NULL",
 		"UPDATE media_items SET updated_at=now(), version=version+1 WHERE trip_id=$1 AND deleted_at IS NULL",
 		"UPDATE budgets SET updated_at=now(), version=version+1 WHERE trip_id=$1",
+		// 다른 앨범에 넣은 이 여행의 사진도 앨범의 사진 목록에서 빠지거나 돌아온다.
+		`UPDATE albums SET updated_at=now(), version=version+1 WHERE trip_id=$1 OR id IN (
+			SELECT i.album_id FROM album_items i JOIN media_items m ON m.id=i.media_id WHERE m.trip_id=$1 AND m.deleted_at IS NULL)`,
+		"UPDATE trip_tracks SET version=version+1 WHERE trip_id=$1",
 	} {
 		if err := execute(ctx, r.db(ctx), sql, id); err != nil {
 			return err

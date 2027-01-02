@@ -23,8 +23,10 @@ import (
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres"
 	pgkit "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/kit"
 	pgledger "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/ledger"
+	pgmedia "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/media"
 	pgsync "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/syncer"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/media"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/places"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/syncer"
@@ -103,6 +105,8 @@ func TestSyncIntegration(t *testing.T) {
 	t.Run("LedgerVisibility", func(t *testing.T) { checkSyncLedgerVisibility(t, ctx, f, store) })
 	t.Run("Places", func(t *testing.T) { checkSyncPlaces(t, ctx, f) })
 	t.Run("PlaceVisibility", func(t *testing.T) { checkSyncPlaceVisibility(t, ctx, f, store) })
+	t.Run("MediaAndAlbums", func(t *testing.T) { checkSyncMedia(t, ctx, f, store) })
+	t.Run("Tracks", func(t *testing.T) { checkSyncTracks(t, ctx, f, store) })
 	t.Run("Phones", func(t *testing.T) { checkSyncPhones(t, ctx, f) })
 	t.Run("ExpiredCursor", func(t *testing.T) { checkSyncExpired(t, ctx, f) })
 }
@@ -110,21 +114,25 @@ func TestSyncIntegration(t *testing.T) {
 // seededRows는 마이그레이션이 넣는 분류 38건과 가구 설정 1건이다. 처음 받기에만 나온다.
 const seededRows = 38 + 1
 
-// 2단계까지의 8종을 한 건씩 넣고 처음 받기와 커서 뒤의 변경이 같은 본문을 주는지 확인한다.
+// 2단계까지의 8종과 5단계의 2종을 한 건씩 넣고 처음 받기와 커서 뒤의 변경이 같은 본문을 주는지 확인한다.
 func checkSyncEntities(t *testing.T, ctx context.Context, f syncFixture) {
 	now, err := f.service.ListChanges(ctx, "admin-1", "", syncer.FromNow, nil)
 	must(t, err)
 	trip := f.trip(t, ctx)
-	day, card, check, template, media, notice := kitID(t), kitID(t), kitID(t), kitID(t), kitID(t), kitID(t)
+	day, card, check, template, photo, notice, album, track := kitID(t), kitID(t), kitID(t), kitID(t), kitID(t), kitID(t), kitID(t), kitID(t)
 	f.exec(t, ctx, "INSERT INTO trip_days (id,trip_id,day_number,travel_date) VALUES ($1,$2,1,'2026-12-30')", day, trip)
 	f.exec(t, ctx, `INSERT INTO plan_cards (id,trip_id,day_id,category,title,start_at,geom,cost_amount,details,created_by,updated_by)
 		VALUES ($1,$2,$3,'dining','저녁',now(),ST_SetSRID(ST_MakePoint(135.5,34.7),4326)::geography,1200.50,'{}','admin-1','admin-1')`, card, trip, day)
 	f.exec(t, ctx, "INSERT INTO checklists (id,trip_id,group_name,title) VALUES ($1,$2,'packing','여권')", check, trip)
 	f.exec(t, ctx, `INSERT INTO checklist_templates (id,name,items,season) VALUES ($1,'겨울','[{"group":"packing","title":"장갑"}]','winter')`, template)
 	f.exec(t, ctx, `INSERT INTO media_items (id,trip_id,uploader_sub,media_type,r2_original_key,sha256_hex,mime_type,byte_size,geom,ai_tags)
-		VALUES ($1::uuid,$2,'admin-1','photo','media/'||$1::text,repeat('a',64),'image/jpeg',10,ST_SetSRID(ST_MakePoint(135.5,34.7),4326)::geography,'{sea}')`, media, trip)
+		VALUES ($1::uuid,$2,'admin-1','photo','media/'||$1::text,repeat('a',64),'image/jpeg',10,ST_SetSRID(ST_MakePoint(135.5,34.7),4326)::geography,'{sea}')`, photo, trip)
 	f.exec(t, ctx, `INSERT INTO user_settings (user_sub,settings) VALUES ('admin-1','{"locale":"ja"}')`)
 	f.exec(t, ctx, `INSERT INTO notifications (id,user_sub,kind,dedup_key,params) VALUES ($1,'admin-1','trip.daily_digest','k','{"minutes":15}')`, notice)
+	f.exec(t, ctx, "INSERT INTO albums (id,title,trip_id,created_by) VALUES ($1,'앨범',$2,'admin-2')", album, trip)
+	f.exec(t, ctx, "INSERT INTO album_items (album_id,media_id,position) VALUES ($1,$2,1)", album, photo)
+	f.exec(t, ctx, `INSERT INTO trip_tracks (id,trip_id,user_sub,mode,started_at,ended_at,geom,distance_m)
+		VALUES ($1,$2,'admin-2','walk','2026-12-30T01:00:00Z','2026-12-30T02:00:00Z',ST_LineFromEncodedPolyline('_p~iF~ps|U_ulLnnqC',5)::geography,7)`, track, trip)
 
 	want := map[syncer.Key]func(any) bool{
 		{Entity: syncer.Trip, ID: trip.String()}: func(v any) bool {
@@ -141,9 +149,17 @@ func checkSyncEntities(t *testing.T, ctx context.Context, f syncFixture) {
 			d, ok := v.(syncer.Template)
 			return ok && *d.Season == "winter" && len(d.Items) == 1 && d.Items[0].Group == domain.ChecklistPacking
 		},
-		{Entity: syncer.Media, ID: media.String()}: func(v any) bool {
+		{Entity: syncer.Media, ID: photo.String()}: func(v any) bool {
 			d, ok := v.(ports.MediaView)
-			return ok && *d.Value.TripID == trip && d.Value.Geom.Lat == 34.7 && d.Value.AITags[0] == "sea"
+			return ok && *d.Value.TripID == trip && d.Value.Geom.Lat == 34.7 && d.Value.AITags[0] == "sea" && d.Value.OriginalState == domain.OriginalStored && d.Value.ProcessingStatus == domain.ProcessingReady
+		},
+		{Entity: syncer.Album, ID: album.String()}: func(v any) bool {
+			d, ok := v.(media.Album)
+			return ok && d.CreatedBy == "admin-2" && *d.TripID == trip && slices.Equal(d.MediaIDs, []domain.ID{photo})
+		},
+		{Entity: syncer.Track, ID: track.String()}: func(v any) bool {
+			d, ok := v.(media.Track)
+			return ok && d.UserSub == "admin-2" && d.TripID == trip && d.Polyline == "_p~iF~ps|U_ulLnnqC" && d.DistanceM == 7
 		},
 		{Entity: syncer.UserSettings, ID: "admin-1"}:       func(v any) bool { d, ok := v.(syncer.Settings); return ok && len(d.Values) > 2 },
 		{Entity: syncer.Notification, ID: notice.String()}: func(v any) bool { d, ok := v.(syncer.Notice); return ok && d.Params["minutes"] == "15" },
@@ -631,6 +647,167 @@ func checkSyncPlaceVisibility(t *testing.T, ctx context.Context, f syncFixture, 
 		if fresh[key] != 0 {
 			t.Errorf("initial copy has %s", key.Entity)
 		}
+	}
+}
+
+// addressMaker는 저장소의 키를 그대로 주소로 쓴다.
+type addressMaker struct{}
+
+func (addressMaker) PresignDownload(_ context.Context, key string, _ time.Duration) (ports.SignedURL, error) {
+	return ports.SignedURL{URL: "https://storage.example/" + key}, nil
+}
+
+func (addressMaker) PresignObject(_ context.Context, request ports.ObjectDownload) (ports.SignedURL, error) {
+	return ports.SignedURL{URL: "https://storage.example/" + request.Key}, nil
+}
+
+// 상대가 만든 앨범과 사진의 5단계 필드를 받고, 여행을 휴지통에 옮기거나 되살리면 앨범도 함께 바뀌는지 확인한다.
+func checkSyncMedia(t *testing.T, ctx context.Context, f syncFixture, store *postgres.Store) {
+	f.service = &syncer.Service{Repository: f.service.Repository, Storage: addressMaker{}}
+	trips := postgres.Trips{Store: store}
+	trip := f.trip(t, ctx)
+	first, second, loose := kitID(t), kitID(t), kitID(t)
+	for id, parent := range map[domain.ID]*domain.ID{first: &trip, second: &trip, loose: nil} {
+		f.exec(t, ctx, `INSERT INTO media_items (id,trip_id,uploader_sub,media_type,r2_original_key,sha256_hex,mime_type,byte_size,original_name,duration_ms,original_state,taken_on)
+			VALUES ($1::uuid,$2,'admin-1','video','media/'||$1::text,replace($1::text,'-','')||repeat('0',32),'video/mp4',10,'a.mp4',5000,'pending','2026-12-30')`, id, parent)
+		for _, kind := range []string{"sm", "playback", "share"} {
+			f.exec(t, ctx, "INSERT INTO media_variants (media_id,kind,r2_key,mime_type,byte_size,width_px) VALUES ($1::uuid,$2::text,$2||'/'||$1::text,'image/webp',9,512)", id, kind)
+		}
+	}
+	shared, mixed := kitID(t), kitID(t)
+	f.exec(t, ctx, "INSERT INTO albums (id,title,trip_id,created_by) VALUES ($1,'여행 앨범',$2,'admin-1')", shared, trip)
+	f.exec(t, ctx, "INSERT INTO albums (id,title,created_by) VALUES ($1,'모음','admin-1')", mixed)
+	f.exec(t, ctx, "INSERT INTO album_items (album_id,media_id,position) VALUES ($1,$3,2),($1,$4,1),($2,$3,1),($2,$5,2)", shared, mixed, first, second, loose)
+
+	// receive는 상대의 기기가 cursor 뒤에 받은 앨범을 device에 적용한다. 값이 nil이면 삭제이다.
+	receive := func(cursor string) (map[domain.ID]*media.Album, map[string]ports.MediaView, string) {
+		t.Helper()
+		albums, photos := map[domain.ID]*media.Album{}, map[string]ports.MediaView{}
+		for more := true; more; {
+			page := f.list(t, ctx, "admin-2", cursor, 100)
+			for _, change := range page.Changes {
+				switch data := change.Data.(type) {
+				case media.Album:
+					albums[data.ID] = &data
+				case ports.MediaView:
+					photos[change.ID] = data
+				default:
+					if change.Entity == syncer.Album {
+						id, err := domain.ParseID(change.ID)
+						must(t, err)
+						albums[id] = nil
+					}
+				}
+			}
+			cursor, more = page.NextCursor, page.HasMore
+		}
+		return albums, photos, cursor
+	}
+	albums, photos, cursor := receive("")
+	if got := albums[shared]; got == nil || got.CreatedBy != "admin-1" || !slices.Equal(got.MediaIDs, []domain.ID{second, first}) ||
+		got.CoverURL == nil || *got.CoverURL != "https://storage.example/sm/"+second.String() {
+		t.Fatalf("partner's album %+v", got)
+	}
+	if got := albums[mixed]; got == nil || !slices.Equal(got.MediaIDs, []domain.ID{first, loose}) {
+		t.Fatalf("partner's album without a trip %+v", got)
+	}
+	photo := photos[first.String()]
+	kinds := make([]string, 0, 2)
+	for _, variant := range photo.Variants {
+		kinds = append(kinds, string(variant.Kind)+" "+variant.URL)
+	}
+	if want := []string{"playback https://storage.example/playback/" + first.String(), "sm https://storage.example/sm/" + first.String()}; !slices.Equal(kinds, want) {
+		t.Errorf("variants %v, want %v", kinds, want)
+	}
+	if v := photo.Value; v.OriginalName == nil || *v.OriginalName != "a.mp4" || v.DurationMs == nil || *v.DurationMs != 5000 || v.OriginalState != domain.OriginalPending ||
+		v.TakenOn == nil || *v.TakenOn != "2026-12-30" || photo.OriginalURL != nil || photo.ThumbSMURL == nil {
+		t.Errorf("media %+v", photo)
+	}
+
+	must(t, trips.Delete(ctx, trip))
+	albums, _, cursor = receive(cursor)
+	if got, found := albums[shared]; !found || got != nil {
+		t.Errorf("album of a trashed trip %+v %v", got, found)
+	}
+	if got := albums[mixed]; got == nil || !slices.Equal(got.MediaIDs, []domain.ID{loose}) {
+		t.Errorf("album with photos of a trashed trip %+v", got)
+	}
+	if fresh, _, _ := receive(""); fresh[shared] != nil {
+		t.Errorf("initial copy has the album of a trashed trip")
+	}
+	_, err := trips.Restore(ctx, trip, "admin-1", time.Now().Add(-time.Hour))
+	must(t, err)
+	albums, _, _ = receive(cursor)
+	if albums[shared] == nil || len(albums[shared].MediaIDs) != 2 || albums[mixed] == nil || len(albums[mixed].MediaIDs) != 2 {
+		t.Errorf("albums after the trip was restored %+v %+v", albums[shared], albums[mixed])
+	}
+}
+
+// 기록 제외 구역에 닿는 경로는 저장하지 않고, 저장한 경로는 상대에게도 같은 내용으로 간다.
+func checkSyncTracks(t *testing.T, ctx context.Context, f syncFixture, store *postgres.Store) {
+	service := &media.Tracks{Tx: store, Store: pgmedia.TrackStore{Source: store}}
+	trip, day := f.trip(t, ctx), kitID(t)
+	f.exec(t, ctx, "INSERT INTO trip_days (id,trip_id,day_number,travel_date) VALUES ($1,$2,1,'2026-12-30')", day, trip)
+	// 위도 10도에서 동쪽으로 0.01도씩 네 번 간다. 구역은 둘째와 셋째 점 사이이고, 같은 자리의 상대 구역은 셋째와 넷째 점 사이이다.
+	const line = "_c`|@_gayB?o}@?o}@?o}@?o}@"
+	f.exec(t, ctx, "INSERT INTO private_zones (id,user_sub,label,geom) VALUES ($1,'admin-1','시험',ST_SetSRID(ST_MakePoint(20.015,10),4326)::geography)", kitID(t))
+	f.exec(t, ctx, "INSERT INTO private_zones (id,user_sub,label,geom) VALUES ($1,'admin-2','시험',ST_SetSRID(ST_MakePoint(20.035,10),4326)::geography)", kitID(t))
+	now, err := f.service.ListChanges(ctx, "admin-2", "", syncer.FromNow, nil)
+	must(t, err)
+	began := time.Date(2026, 12, 29, 15, 30, 0, 0, time.UTC) // 일본 시각으로는 30일 0시 30분
+	track := media.TrackInput{ID: kitID(t), Mode: "walk", StartedAt: began, EndedAt: began.Add(40 * time.Minute), Polyline: line, DistanceM: 4380}
+	must(t, service.UploadTracks(ctx, "admin-1", trip, []media.TrackInput{track}))
+
+	limit := 1
+	var saved []media.Track
+	for cursor, more := (*string)(nil), true; more; {
+		page, err := service.ListTracks(ctx, "admin-2", trip, ports.PageRequest{Cursor: cursor, Limit: &limit})
+		must(t, err)
+		saved = append(saved, page.Items...)
+		cursor, more = page.NextCursor, page.NextCursor != nil
+	}
+	if len(saved) != 2 || saved[0].ID != track.ID || !saved[0].StartedAt.Equal(began) || saved[0].DayID == nil || *saved[0].DayID != day || !saved[1].EndedAt.Equal(track.EndedAt) {
+		t.Fatalf("tracks %+v", saved)
+	}
+	var inside int
+	must(t, f.db.QueryRow(ctx, `SELECT count(*) FROM trip_tracks t JOIN private_zones z ON z.user_sub=t.user_sub
+		WHERE t.trip_id=$1 AND ST_DWithin(t.geom,z.geom,z.radius_m)`, trip).Scan(&inside))
+	if inside != 0 {
+		t.Errorf("%d tracks touch the private zone", inside)
+	}
+	page := f.list(t, ctx, "admin-2", now.NextCursor, syncer.MaxLimit)
+	if len(page.Changes) != 2 {
+		t.Fatalf("partner's changes %+v", page.Changes)
+	}
+	for i, change := range page.Changes {
+		if got, ok := change.Data.(media.Track); change.Op != syncer.Upsert || !ok || got.UserSub != "admin-1" || !slices.ContainsFunc(saved, func(v media.Track) bool { return reflect.DeepEqual(v, got) }) {
+			t.Errorf("partner's track %d: %+v", i, change)
+		}
+	}
+
+	// 같은 구간은 번호를 바꿔 보내도 시작 시각이 같으면 저장하지 않는다.
+	renamed := track
+	renamed.ID = kitID(t)
+	must(t, service.UploadTracks(ctx, "admin-1", trip, []media.TrackInput{track, renamed}))
+	if again := f.list(t, ctx, "admin-2", page.NextCursor, 100); len(again.Changes) != 0 {
+		t.Errorf("repeated upload made %+v", again.Changes)
+	}
+
+	must(t, postgres.Trips{Store: store}.Delete(ctx, trip))
+	deleted := 0
+	for _, change := range f.list(t, ctx, "admin-2", page.NextCursor, 100).Changes {
+		if change.Entity == syncer.Track && change.Op == syncer.Delete {
+			deleted++
+		}
+	}
+	if deleted != 2 {
+		t.Errorf("%d tracks of the trashed trip were deleted", deleted)
+	}
+	if _, err := service.ListTracks(ctx, "admin-2", trip, ports.PageRequest{}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("tracks of a trashed trip: %v", err)
+	}
+	if err := service.UploadTracks(ctx, "admin-1", trip, []media.TrackInput{track}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("upload to a trashed trip: %v", err)
 	}
 }
 
