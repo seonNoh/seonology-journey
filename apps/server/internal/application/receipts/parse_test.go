@@ -483,9 +483,10 @@ func TestParseBooking(t *testing.T) {
 	bookings.document = nil
 	id, job = f.submit(t, owner, ledger.VisibilityShared, nil, jpegFile(t, 2))
 	f.run(t, job)
-	if scan := f.db.scans[id]; scan.State != ScanDone || scan.Booking != nil || bookings.document != nil {
-		t.Error("여행이 없는 예약표로 카드 초안을 만들었습니다")
+	if scan := f.db.scans[id]; scan.State != ScanDone || scan.Booking == nil || *scan.BookingState != BookingOpen || *scan.BookingAction != BookingCreate || bookings.trip.Valid() {
+		t.Error("여행이 없는 예약표로 카드 초안을 만들지 않았습니다")
 	}
+	bookings.document = nil
 	id, job = f.submit(t, owner, ledger.VisibilityPrivate, &trip, jpegFile(t, 3))
 	f.run(t, job)
 	if scan := f.db.scans[id]; scan.State != ScanDone || scan.Booking != nil || bookings.document != nil {

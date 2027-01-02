@@ -20,7 +20,9 @@ import (
 // 테이블의 별칭은 r이고 $2는 조회하는 사람의 식별자이다. 하위 조회에도 공개 범위 조건이 들어 있다.
 var (
 	ScanColumns = prefixed(`id,source,owner_sub,visibility,trip_id,captured_at,captured_tz,state,doc_type,device_draft,model,prompt_version,
-		attempts,usage,raw_result,failure_code,version,created_at,updated_at,deleted_at`) + `,
+		attempts,usage,raw_result,failure_code,version,created_at,updated_at,deleted_at,mail_id,booking_action,booking_state,booking_card_id`) + `,
+		` + bookingTarget + `,
+		` + bookingTrip + `,
 		CASE WHEN r.geom IS NOT NULL THEN json_build_object('lat',ST_Y(r.geom::geometry),'lng',ST_X(r.geom::geometry)) END,
 		(SELECT coalesce(jsonb_agg(jsonb_build_object('id',f.id,'page',f.page,'r2_key',f.r2_key,'mime_type',f.mime_type,'byte_size',f.byte_size,
 			'sha256_hex',f.sha256_hex,'dhash',f.dhash::text,'width_px',f.width_px,'height_px',f.height_px) ORDER BY f.page),'[]')
@@ -43,6 +45,18 @@ var (
 		coalesce((SELECT m.default_scope FROM merchants m WHERE m.id=r.merchant_id),CASE r.visibility WHEN 'private' THEN 'personal' ELSE 'shared' END),
 		` + suggestedTrip
 )
+
+// bookingTarget의 이름은 app.BookingCard의 칸과 같다. 카드나 여행을 지웠으면 NULL이므로 사람이 다시 고른다.
+const bookingTarget = `(SELECT jsonb_build_object('ID',k.id,'Version',k.version,'Title',k.title,'BookingRef',k.booking_ref,'StartAt',k.start_at,'EndAt',k.end_at,
+		'PlaceName',k.place_name,'PlaceNameLocal',k.place_name_local,'CostAmount',k.cost_amount,'CostCurrency',k.cost_currency)
+		FROM plan_cards k JOIN trips kt ON kt.id=k.trip_id AND kt.deleted_at IS NULL
+		WHERE k.id=r.booking_card_id AND k.deleted_at IS NULL AND r.booking_state='open')`
+
+// bookingTrip은 스캔에 지정한 여행이고, 없으면 예약을 시작하는 날짜가 들어 있는 여행이다. 여행이 겹치면 고르지 않는다.
+const bookingTrip = `CASE WHEN r.booking_state='open' THEN coalesce(
+		(SELECT bt.id FROM trips bt WHERE bt.id=r.trip_id AND bt.deleted_at IS NULL),
+		(SELECT (array_agg(bt.id))[1] FROM trips bt WHERE bt.deleted_at IS NULL
+			AND ((r.raw_result->'booking'->>'start_at')::timestamptz AT TIME ZONE bt.timezone)::date BETWEEN bt.start_date AND bt.end_date HAVING count(*)=1)) END`
 
 // itemObject의 이름은 app.ReceiptItem의 칸과 같다. numeric은 자릿수를 잃지 않도록 글자로 읽는다.
 const itemObject = `jsonb_build_object('ID',i.id,'Line',i.line,'NameRaw',i.name_raw,'NameNorm',i.name_norm,'NameKo',i.name_ko,
@@ -86,17 +100,17 @@ type fileJSON struct {
 // ScanScan은 ScanColumns를 읽는다.
 func ScanScan(row pgx.Row) (app.Scan, error) {
 	var v app.Scan
-	var usage, location, files, ids []byte
+	var usage, target, location, files, ids []byte
 	if err := row.Scan(&v.ID, &v.Source, &v.OwnerSub, &v.Visibility, &v.TripID, &v.CapturedAt, &v.CapturedTZ, &v.State, &v.DocType, &v.DeviceDraft,
 		&v.Model, &v.PromptVersion, &v.Attempts, &usage, &v.RawResult, &v.FailureCode, &v.Version, &v.CreatedAt, &v.UpdatedAt, &v.DeletedAt,
-		&location, &files, &ids); err != nil {
+		&v.MailID, &v.BookingAction, &v.BookingState, &v.BookingCardID, &target, &v.SuggestedTripID, &location, &files, &ids); err != nil {
 		return app.Scan{}, err
 	}
 	var rows []fileJSON
 	for _, part := range []struct {
 		data   []byte
 		target any
-	}{{usage, &v.Usage}, {location, &v.Location}, {files, &rows}, {ids, &v.ReceiptIDs}} {
+	}{{usage, &v.Usage}, {target, &v.BookingTarget}, {location, &v.Location}, {files, &rows}, {ids, &v.ReceiptIDs}} {
 		if err := decode(part.data, part.target); err != nil {
 			return app.Scan{}, err
 		}

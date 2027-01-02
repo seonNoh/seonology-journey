@@ -256,7 +256,7 @@ func receiptConfirmInput(body gen.ReceiptConfirmRequest) receipts.ConfirmInput {
 
 func receiptScanModel(value receipts.Scan) gen.ReceiptScan {
 	model := gen.ReceiptScan{
-		Booking:     nullableValue(mapPointer(value.Booking, bookingDraftModel)),
+		Booking:     nullableValue(bookingDraftModel(value)),
 		CapturedAt:  nullableValue(value.CapturedAt),
 		CapturedTz:  nullableValue(value.CapturedTZ),
 		CreatedAt:   value.CreatedAt,

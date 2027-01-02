@@ -68,13 +68,20 @@ type Scan struct {
 	Usage         UsageLog
 	RawResult     json.RawMessage // 모델의 답. 예약표이면 카드 초안도 여기에 저장한다
 	FailureCode   *string
-	Booking       *domain.VoucherDraft // 여행이 있는 예약표 스캔에만 있다
-	Files         []ScanFile
-	ReceiptIDs    []domain.ID // 조회하는 사람이 볼 수 있는 영수증만
-	Version       int
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	DeletedAt     *time.Time
+	MailID        *domain.ID           // 전달받은 메일에서 만든 스캔
+	Booking       *domain.VoucherDraft // 예약 초안. 원본을 여행 사진으로 저장하지 않았으면 MediaID가 비어 있다
+	BookingAction *BookingAction       // create, update, cancel. 초안이 없으면 nil
+	BookingState  *BookingState        // 초안이 없으면 nil
+	BookingCardID *domain.ID           // 바꾸거나 취소할 카드. 처리한 뒤에는 결과 카드
+	// BookingTarget과 SuggestedTripID는 처리하지 않은 초안을 읽을 때 저장소가 지금 값으로 채운다. 저장하지 않는다.
+	BookingTarget   *BookingCard
+	SuggestedTripID *domain.ID
+	Files           []ScanFile
+	ReceiptIDs      []domain.ID // 조회하는 사람이 볼 수 있는 영수증만
+	Version         int
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	DeletedAt       *time.Time
 }
 
 type ScanFile struct {
@@ -108,6 +115,7 @@ type ScanInput struct {
 	Location    *domain.Point
 	DeviceDraft json.RawMessage
 	Files       []ScanFileInput
+	MailID      *domain.ID // 메일의 첨부 파일이면 그 메일. HTTP로는 받지 않는다
 }
 
 // PageUpload의 Target은 만료되는 서명 주소이므로 응답을 멱등 키에 저장하지 않는다.

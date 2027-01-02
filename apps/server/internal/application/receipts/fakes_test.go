@@ -507,10 +507,14 @@ func (*fakeModel) ShouldFallback(err error, hasPDF bool) bool {
 	return err == transientError{} && !hasPDF
 }
 
-type fakeBookings struct{ document []byte }
+type fakeBookings struct {
+	document []byte
+	trip     domain.ID
+}
 
-func (b *fakeBookings) ParseBooking(_ context.Context, _ string, _ domain.ID, file ports.Document) (domain.VoucherDraft, error) {
+func (b *fakeBookings) ParseBooking(_ context.Context, _ string, trip domain.ID, file ports.Document) (domain.VoucherDraft, error) {
 	b.document, _ = io.ReadAll(file.Body)
+	b.trip = trip
 	return domain.VoucherDraft{Category: domain.CategoryLodging, Title: "예약", Details: &domain.LodgingDetails{}}, nil
 }
 

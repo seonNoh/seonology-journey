@@ -199,8 +199,8 @@ func (r *recognition) execute(ctx context.Context) error {
 		document = r.recheck(ctx, parts, document)
 	}
 	var booking *domain.VoucherDraft
-	// 예약표 원본은 두 사람이 함께 보는 여행 사진으로 저장된다. 개인으로 올린 스캔은 상대에게 보이지 않도록 초안을 만들지 않는다.
-	draft := document.DocType == receipt.DocBooking && r.trip != nil && s.Bookings != nil && r.scan.Visibility == ledger.VisibilityShared
+	// 여행이 있으면 예약표 원본을 두 사람이 함께 보는 여행 사진으로 저장한다. 개인으로 올린 스캔은 상대에게 보이지 않도록 초안을 만들지 않는다.
+	draft := document.DocType == receipt.DocBooking && s.Bookings != nil && r.scan.Visibility == ledger.VisibilityShared
 	if draft {
 		if draft, err = r.stillShared(ctx); err != nil {
 			return err
@@ -552,7 +552,11 @@ func (r *recognition) parseBooking(ctx context.Context) (*domain.VoucherDraft, e
 		}
 		mimeType = mimeJPEG
 	}
-	draft, err := r.service.Bookings.ParseBooking(limited, r.owner, *r.scan.TripID, ports.Document{MIMEType: mimeType, Body: bytes.NewReader(data)})
+	var tripID domain.ID
+	if r.trip != nil { // 휴지통으로 옮긴 여행에는 저장하지 않는다
+		tripID = *r.scan.TripID
+	}
+	draft, err := r.service.Bookings.ParseBooking(limited, r.owner, tripID, ports.Document{MIMEType: mimeType, Body: bytes.NewReader(data)})
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -577,7 +581,10 @@ func (r *recognition) save(ctx context.Context, document receipt.ParsedDocument,
 	store := func(confirm bool) error {
 		return r.service.finish(ctx, r, func(ctx context.Context, scan Scan) error {
 			scan.State, scan.FailureCode, scan.DocType = ScanDone, nil, &document.DocType
-			scan.RawResult, scan.Booking = raw, booking
+			scan.RawResult = raw
+			if err := r.service.openBooking(ctx, r.owner, &scan, booking, false); err != nil {
+				return err
+			}
 			r.describe(&scan)
 			scan, err := r.service.Repo.SaveScan(ctx, r.owner, scan, scan.Version)
 			if err != nil {
