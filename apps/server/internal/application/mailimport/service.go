@@ -883,7 +883,7 @@ func (b Booking) draft() (domain.VoucherDraft, bool) {
 	if draft.StartAt != nil && draft.EndAt != nil && draft.EndAt.Before(*draft.StartAt) {
 		draft.EndAt = nil
 	}
-	if b.Cost != nil && currency != nil { // 통화를 모르면 카드가 엔으로 저장된다
+	if b.Cost != nil && currency != nil && amountPattern.MatchString(b.Cost.String()) { // 통화를 모르면 카드가 엔으로 저장된다
 		amount := new(domain.Amount)
 		if amount.UnmarshalJSON([]byte(b.Cost.String())) == nil && *amount >= 0 {
 			draft.CostAmount, draft.CostCurrency = amount, currency
@@ -909,6 +909,9 @@ func (b Booking) draft() (domain.VoucherDraft, bool) {
 	return draft, draft.Details.Validate() == nil
 }
 
+// amountPattern은 금액으로 받는 숫자이다. 지수를 받으면 짧은 글자로 아주 큰 수를 만들 수 있다.
+var amountPattern = regexp.MustCompile(`^[0-9]{1,15}(\.[0-9]{1,4})?$`)
+
 var captureKinds = map[string]ledger.CaptureKind{"payment": ledger.CapturePayment, "refund": ledger.CaptureRefund, "cancel": ledger.CaptureCancel}
 
 // newCaptures는 결제를 수집 기록으로 바꾼다. 금액이나 통화를 읽을 수 없는 결제는 뺀다.
@@ -917,7 +920,7 @@ func newCaptures(owner string, message Message, payments []Payment) ([]ledger.Ne
 	var captures []ledger.NewCapture
 	for i, payment := range payments {
 		currency, kind := strings.ToUpper(strings.TrimSpace(payment.Currency)), captureKinds[payment.Kind]
-		if kind == "" {
+		if kind == "" || !amountPattern.MatchString(payment.Amount.String()) {
 			continue
 		}
 		exponent, err := money.CurrencyExponent(currency)
@@ -957,6 +960,9 @@ func newCaptures(owner string, message Message, payments []Payment) ([]ledger.Ne
 	return captures, nil
 }
 
+// maxDepth는 schema.org 객체를 따라가는 깊이이다.
+const maxDepth = 8
+
 // node는 JSON-LD의 객체이다. microdata도 같은 모양으로 바꿔 읽는다.
 type node map[string]any
 
@@ -985,7 +991,7 @@ func structuredBookings(source string) []Booking {
 				return
 			}
 			if _, ok := attribute(element, "itemscope"); ok {
-				roots = append(roots, microdata(element))
+				roots = append(roots, microdata(element, 0))
 				return
 			}
 		}
@@ -997,7 +1003,7 @@ func structuredBookings(source string) []Booking {
 	var bookings []Booking
 	var collect func(any, int)
 	collect = func(value any, depth int) {
-		if depth > 8 || len(bookings) >= 20 {
+		if depth > maxDepth || len(bookings) >= 20 {
 			return
 		}
 		switch value := value.(type) {
@@ -1042,8 +1048,8 @@ func innerText(element *html.Node) string {
 	return content.String()
 }
 
-// microdata는 itemscope 하나를 JSON-LD와 같은 모양의 객체로 바꾼다.
-func microdata(scope *html.Node) map[string]any {
+// microdata는 itemscope 하나를 JSON-LD와 같은 모양의 객체로 바꾼다. 예약에 필요한 깊이보다 깊은 객체는 읽지 않는다.
+func microdata(scope *html.Node, depth int) map[string]any {
 	kind, _ := attribute(scope, "itemtype")
 	item := map[string]any{"@type": kind}
 	var visit func(*html.Node)
@@ -1054,14 +1060,17 @@ func microdata(scope *html.Node) map[string]any {
 			}
 			names, _ := attribute(child, "itemprop")
 			_, nested := attribute(child, "itemscope")
-			for _, name := range strings.Fields(names) {
-				if _, ok := item[name]; ok {
-					continue
-				}
+			if fields := strings.Fields(names); len(fields) > 0 && (!nested || depth < maxDepth) {
+				var value any // 이름이 여러 개여도 한 번만 읽는다
 				if nested {
-					item[name] = microdata(child)
+					value = microdata(child, depth+1)
 				} else {
-					item[name] = propertyValue(child)
+					value = propertyValue(child)
+				}
+				for _, name := range fields {
+					if _, ok := item[name]; !ok {
+						item[name] = value
+					}
 				}
 			}
 			if !nested {
@@ -1209,11 +1218,7 @@ func (n node) price() (*json.Number, *string) {
 	if value == nil {
 		return nil, nil
 	}
-	number := json.Number(strings.ReplaceAll(*value, ",", ""))
-	if _, err := number.Float64(); err != nil {
-		return nil, nil
-	}
-	return &number, currency
+	return pointer(json.Number(strings.ReplaceAll(*value, ",", ""))), currency
 }
 
 // transit은 교통 예약이 함께 쓰는 칸을 채운다.

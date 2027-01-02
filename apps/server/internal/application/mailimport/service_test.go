@@ -461,3 +461,20 @@ func TestBookingTimeZone(t *testing.T) {
 		}
 	}
 }
+
+// 전달한 메일의 본문은 모르는 사람이 썼을 수 있다. 짧은 글로 처리 시간이나 메모리를 크게 쓰게 할 수 없어야 한다.
+func TestHostileContent(t *testing.T) {
+	const scope = `<div itemprop="a b c d" itemscope itemtype="http://schema.org/Thing">`
+	started := time.Now()
+	found := structuredBookings(`<div itemscope itemtype="http://schema.org/LodgingReservation">` + strings.Repeat(scope, 200) + "x" + strings.Repeat("</div>", 201))
+	if len(found) != 0 || time.Since(started) > 5*time.Second {
+		t.Errorf("중첩한 본문: 예약 %d건, %s", len(found), time.Since(started))
+	}
+	for _, number := range []json.Number{"1e999999999", "1e-999999999", "-1", "0x10", "1/3", json.Number(strings.Repeat("9", 100000))} {
+		draft, ok := Booking{Category: domain.CategoryDining, Title: "식당", Cost: &number, Currency: pointer("JPY")}.draft()
+		captures, err := newCaptures(owner, Message{ReceivedAt: received}, []Payment{{Kind: "payment", Amount: number, Currency: "JPY"}})
+		if !ok || draft.CostAmount != nil || err != nil || len(captures) != 0 {
+			t.Error("범위를 벗어난 금액을 받았습니다")
+		}
+	}
+}
