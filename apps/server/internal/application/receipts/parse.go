@@ -599,6 +599,7 @@ func (r *recognition) save(ctx context.Context, document receipt.ParsedDocument,
 			if err != nil {
 				return err
 			}
+			var confirmed []ledger.Transaction
 			for _, receipt := range saved {
 				if confirm && drafts[receipt.Seq-1].auto {
 					result, err := r.service.confirm(ctx, r.owner, receipt, ConfirmInput{SplitByItem: true}, true)
@@ -606,6 +607,7 @@ func (r *recognition) save(ctx context.Context, document receipt.ParsedDocument,
 						return fmt.Errorf("%w: %w", errAutoConfirm, err)
 					}
 					receipt = result.Receipt
+					confirmed = append(confirmed, result.Transaction)
 				}
 				if receipt.ReviewState == ReviewDuplicate {
 					continue
@@ -615,7 +617,7 @@ func (r *recognition) save(ctx context.Context, document receipt.ParsedDocument,
 					return err
 				}
 			}
-			return nil
+			return r.service.notifyConfirmed(ctx, r.owner, confirmed) // 다른 행을 모두 저장한 뒤에 부른다
 		})
 	}
 	if err := store(true); !errors.Is(err, errAutoConfirm) {
@@ -623,6 +625,19 @@ func (r *recognition) save(ctx context.Context, document receipt.ParsedDocument,
 	}
 	r.service.log().Warn("receipt auto confirm failed", "scan_id", r.scan.ID.String())
 	return store(false)
+}
+
+// notifyConfirmed는 사람의 확인 없이 저장한 거래를 알린다.
+func (s *Service) notifyConfirmed(ctx context.Context, userSub string, transactions []ledger.Transaction) error {
+	if s.Notifier == nil {
+		return nil
+	}
+	for _, transaction := range transactions {
+		if _, err := s.Notifier.Notify(ctx, ledger.AutoConfirmedNotice(userSub, transaction)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 var errAutoConfirm = errors.New("receipt auto confirm failed")

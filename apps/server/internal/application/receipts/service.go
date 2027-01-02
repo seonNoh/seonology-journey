@@ -61,8 +61,9 @@ type Service struct {
 	Merchants  Merchants
 	Storage    Storage
 	Recognizer Recognizer
-	Bookings   BookingParser // nil이면 예약표의 카드 초안을 만들지 않는다
-	Log        *slog.Logger  // nil이면 slog.Default()
+	Bookings   BookingParser   // nil이면 예약표의 카드 초안을 만들지 않는다
+	Notifier   ledger.Notifier // nil이면 자동 확정을 알리지 않는다
+	Log        *slog.Logger    // nil이면 slog.Default()
 	// Now는 시험에서만 바꾼다. nil이면 time.Now이다.
 	Now func() time.Time
 }

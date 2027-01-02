@@ -50,8 +50,10 @@ func openTx(t *testing.T) txFixture {
 	f := txFixture{T: t, ctx: ctx, store: store, repo: repo, service: &app.Service{Tx: store, Settings: repo, Accounts: repo, Categories: repo,
 		Merchants: repo, Rules: repo, Transactions: repo, Rates: repo, History: repo}}
 	for _, sql := range []string{
+		"DELETE FROM ledger_captures", "DELETE FROM ledger_imports", "DELETE FROM card_statements", "DELETE FROM savings_goals",
 		"DELETE FROM receipt_scans", "DELETE FROM balance_snapshots", "DELETE FROM category_rules",
-		"UPDATE ledger_transactions SET refund_of=NULL", "DELETE FROM ledger_transactions", "DELETE FROM merchants",
+		"UPDATE ledger_transactions SET refund_of=NULL", "DELETE FROM ledger_transactions",
+		"DELETE FROM recurring_dismissals", "DELETE FROM recurring_rules", "DELETE FROM merchants",
 		"UPDATE ledger_accounts SET settle_account_id=NULL", "DELETE FROM ledger_accounts", "DELETE FROM fx_rates",
 		"DELETE FROM ledger_categories WHERE sort_order>540",
 		"UPDATE household_settings SET share_mode='equal',share_bps='{}',updated_by=NULL,month_start_day=1,home_geom=NULL", "DELETE FROM trips", "DELETE FROM users",

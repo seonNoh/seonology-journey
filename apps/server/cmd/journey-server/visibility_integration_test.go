@@ -185,6 +185,48 @@ func comparable(t *testing.T, body []byte) any {
 	return clean(decoded)
 }
 
+// withoutBalances는 가계 현황에서 계정의 잔액으로 계산한 값을 뺀 응답이다. 잔액은 개인 거래를 포함하므로(D1) checkNetWorth가 따로 확인한다.
+func withoutBalances(node any) any {
+	switch node := node.(type) {
+	case []any:
+		for _, item := range node {
+			withoutBalances(item)
+		}
+	case map[string]any:
+		for _, key := range []string{"assets", "debts", "net_worth_minor_jpy", "net_worth_change_minor_jpy", "month_end_cash_minor_jpy", "cash_minor_jpy"} {
+			delete(node, key)
+		}
+		if node["code"] == "net_worth" {
+			delete(node, "params")
+		}
+		for _, item := range node {
+			withoutBalances(item)
+		}
+	}
+	return node
+}
+
+// checkNetWorth는 밥의 순자산이 밥의 계정 화면에 나오는 잔액의 합계와 같은지 확인한다. 같으면 계정 화면에 없는 금액이 섞이지 않았다.
+func checkNetWorth(t *testing.T, f *secretFixture, replies map[string]reply) {
+	t.Helper()
+	var accounts struct{ Items []gen.Account }
+	var overview gen.HouseholdOverview
+	must(t, json.Unmarshal(replies["/api/v1/ledger/accounts?limit=100"].body, &accounts))
+	must(t, json.Unmarshal(replies["/api/v1/household/overview?month="+f.now.Format("2006-01")].body, &overview))
+	var total int64
+	for _, account := range accounts.Items {
+		if account.Currency != "JPY" {
+			t.Errorf("엔으로 바꿔야 비교할 수 있는 계정 %s", account.Currency)
+		}
+		if account.InNetWorth {
+			total += account.BalanceMinor
+		}
+	}
+	if len(accounts.Items) == 0 || overview.NetWorthMinorJpy != total || overview.HiddenAccounts != 1 {
+		t.Errorf("계정 %d개의 잔액 합계 %d, 순자산 %d, 제외한 계정 %d개", len(accounts.Items), total, overview.NetWorthMinorJpy, overview.HiddenAccounts)
+	}
+}
+
 func (f *secretFixture) leaks(body []byte) (found []string) {
 	for name, word := range f.words {
 		if bytes.Contains(body, []byte(word)) {
@@ -362,10 +404,16 @@ func checkEveryRead(t *testing.T, f *secretFixture, before map[string]reply) {
 		if !ok || strings.HasPrefix(path, "/api/v1/sync/") {
 			continue
 		}
-		if one, two := comparable(t, was.body), comparable(t, answer.body); was.status != answer.status || !reflect.DeepEqual(one, two) {
+		one, two := comparable(t, was.body), comparable(t, answer.body)
+		if strings.HasPrefix(path, "/api/v1/household/") {
+			one, two = withoutBalances(one), withoutBalances(two)
+		}
+		if was.status != answer.status || !reflect.DeepEqual(one, two) {
 			t.Errorf("밥의 GET %s가 앨리스의 개인 자료 때문에 달라졌습니다\n전 %v\n후 %v", path, one, two)
 		}
 	}
+	checkNetWorth(t, f, before)
+	checkNetWorth(t, f, theirs)
 	for path, status := range map[string]int{"/api/v1/ledger/transactions/" + f.secret.Id.String(): 404, "/api/v1/receipts/" + f.receipt.Id.String(): 404,
 		"/api/v1/receipt-scans/" + f.scan.String(): 404, "/api/v1/receipt-scans/" + f.booking.String(): 404} {
 		if theirs[path].status != status || mine[path].status != 200 {

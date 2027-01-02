@@ -30,9 +30,12 @@ func within(before string) string {
 }
 
 // monthsSQL은 작년 같은 달부터 조회하는 달까지의 마지막 날이다. 마지막 날이 오늘이거나 뒤이면 지금의 잔액을 보려고 until을 infinity로 둔다.
-const monthsSQL = `SELECT m.month::date AS month, e.last, CASE WHEN e.last >= $3::text::date THEN 'infinity'::date ELSE e.last END AS until
-	FROM household_settings h CROSS JOIN generate_series($2::text::date::timestamp - interval '12 months', $2::text::date::timestamp, interval '1 month') AS m(month)
-	CROSS JOIN LATERAL (SELECT (m.month + interval '1 month')::date + (h.month_start_day - 2) AS last) e`
+//
+// 설정은 id로 읽고 달은 정수로 센다. DB가 1행과 13행으로 정확히 추정해야 한다. 날짜로 세면 1,000행으로 추정하고,
+// 통계가 없는 설정 표는 수백 행으로 추정해서 비용이 jit_above_cost를 넘는다. 그러면 몇 행을 읽는 데 JIT 컴파일만 몇 초가 걸린다.
+const monthsSQL = `SELECT m.month, e.last, CASE WHEN e.last >= $3::text::date THEN 'infinity'::date ELSE e.last END AS until
+	FROM generate_series(0, 12) AS n CROSS JOIN LATERAL (SELECT ($2::text::date - n * interval '1 month')::date AS month) m
+	CROSS JOIN LATERAL (SELECT (m.month + interval '1 month')::date + (h.month_start_day - 2) AS last FROM household_settings h WHERE h.id = 1) e`
 
 // ownAccount가 거짓이면 잔액만 공개한 상대의 계정이다. 계정 화면처럼 평가액과 포인트의 가치를 읽지 않는다.
 const ownAccount = "(a.visibility <> 'balance_only' OR a.owner_sub = $1)"

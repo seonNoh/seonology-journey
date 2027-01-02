@@ -102,10 +102,11 @@ func (c StoredCapture) local() *money.Money {
 }
 
 // deadline은 영수증이나 원래 결제를 기다리는 기한이다. 명세서와 교통카드는 더 기다려도 새로운 근거가 오지 않으므로 바로 처리한다.
+// 그때는 DB의 시각(CreatedAt)과 비교하지 않는다. 서버의 시계가 조금 늦으면 1분을 더 기다리게 된다.
 func (c StoredCapture) deadline() time.Time {
 	switch {
 	case c.Source != CaptureNotification && c.Source != CaptureEmail:
-		return c.CreatedAt
+		return time.Time{}
 	case c.cancels():
 		return c.CreatedAt.Add(receiptWait + cancelWait)
 	}

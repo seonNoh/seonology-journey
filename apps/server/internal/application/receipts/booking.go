@@ -253,6 +253,9 @@ func (b *Bookings) ConfirmBooking(ctx context.Context, userSub string, scanID do
 				}
 			}
 			scan.BookingState, scan.BookingAction, scan.BookingCardID = pointer(BookingAccepted), &in.Action, &card.ID
+			if in.Action == BookingCancel {
+				scan.BookingCardID = nil // 카드의 행을 지웠으므로 가리킬 수 없다
+			}
 			if scan.TripID == nil {
 				scan.TripID = &card.TripID
 			}

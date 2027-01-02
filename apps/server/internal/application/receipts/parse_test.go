@@ -2,6 +2,7 @@ package receipts
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"image"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/notices"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	money "git.seonology.com/seonology/seonology-journey/apps/server/internal/domain/ledger"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain/receipt"
@@ -238,6 +240,13 @@ func TestParseRefundAutoConfirm(t *testing.T) {
 	}
 }
 
+type noticeLog struct{ notices []notices.Notice }
+
+func (l *noticeLog) Notify(_ context.Context, notice notices.Notice) (bool, error) {
+	l.notices = append(l.notices, notice)
+	return true, nil
+}
+
 func TestParseAutoConfirm(t *testing.T) {
 	run := func(t *testing.T, stats ReviewStats, changes map[string]any, prepare func(fixture)) (fixture, Receipt) {
 		t.Helper()
@@ -266,6 +275,23 @@ func TestParseAutoConfirm(t *testing.T) {
 		}
 		if match := f.db.jobs[len(f.db.jobs)-1]; match.DedupKey != MatchKey(got.ID, got.Version) {
 			t.Error("확정한 버전으로 receipt.match를 등록하지 않았습니다")
+		}
+	})
+	t.Run("자동 확정 알림", func(t *testing.T) {
+		sent := new(noticeLog)
+		_, got := run(t, ready, nil, func(f fixture) { f.Notifier = sent })
+		if len(sent.notices) != 1 {
+			t.Fatalf("알림 %d건", len(sent.notices))
+		}
+		if notice := sent.notices[0]; notice.UserSub != owner || notice.Kind != notices.KindAutoConfirmed || notice.DedupKey != "auto_confirmed:"+got.TransactionID.String() ||
+			notice.Link != "/ledger/"+got.TransactionID.String() || notice.Params["amount_minor"] != "500" {
+			t.Error("알림의 내용이 다릅니다")
+		}
+		sent = new(noticeLog)
+		run(t, ReviewStats{Reviewed: 99}, nil, func(f fixture) { f.Notifier = sent })
+		run(t, ready, nil, func(f fixture) { f.Notifier, f.db.createError = sent, domain.ErrValidation })
+		if len(sent.notices) != 0 {
+			t.Errorf("사람이 확인할 영수증의 알림 %d건", len(sent.notices))
 		}
 	})
 	for name, test := range map[string]struct {

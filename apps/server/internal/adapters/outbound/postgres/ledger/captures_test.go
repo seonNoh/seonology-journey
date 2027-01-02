@@ -34,10 +34,10 @@ func openCaptures(t *testing.T) *captureFixture {
 	return f
 }
 
-// run은 RunAt에 관계없이 아직 실행하지 않은 작업을 한 번씩 실행한다.
+// run은 f.now까지 실행할 작업을 한 번씩 실행한다. 바로 실행할 작업의 시각은 DB의 시계이므로 그 시각도 함께 본다.
 func (f *captureFixture) run() {
 	f.Helper()
-	rows, err := f.store.DB(f.ctx).Query(f.ctx, "UPDATE outbox_jobs SET status='done' WHERE job_type='capture.match' AND status='queued' AND next_run_at<=$1 RETURNING payload,owner_sub", f.now)
+	rows, err := f.store.DB(f.ctx).Query(f.ctx, "UPDATE outbox_jobs SET status='done' WHERE job_type='capture.match' AND status='queued' AND next_run_at<=greatest($1,now()) RETURNING payload,owner_sub", f.now)
 	check(f, rows, err)
 	type job struct {
 		payload json.RawMessage

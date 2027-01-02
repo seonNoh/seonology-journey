@@ -13,7 +13,7 @@ import (
 //
 // 첫날은 마지막 기록의 다음 날이다. 마지막 기록을 만든 날부터 거래가 바뀐 계정은 가장 이른 거래나 기록의 날짜이다.
 // 거래를 저장하거나 지우면 계정의 updated_at이 바뀐다. 거래의 updated_at으로 찾으면 날짜나 계정을 옮기기 전의 날을 놓친다.
-// 환율이 없는 통화는 거래를 저장할 때의 엔 금액을 더한다.
+// 환율이 없는 통화는 거래를 저장할 때의 엔 금액을 더한다. rateSQL이 x를 쓰므로 여기에서는 y를 쓴다.
 var snapSQL = `WITH scope AS (
 		SELECT a.id,a.currency,a.point_rate,c.exponent,least($1::text::date,CASE
 			WHEN m.last_on IS NULL OR a.updated_at>=m.last_on::timestamp AT TIME ZONE 'Asia/Tokyo' THEN least(m.first_on,(SELECT min(t.booked_on)
@@ -35,9 +35,9 @@ var snapSQL = `WITH scope AS (
 		FROM scope s CROSS JOIN LATERAL generate_series(s.from_on::timestamp,$1::text::timestamp,interval '1 day') AS d(day)
 			LEFT JOIN moves v ON v.id=s.id AND v.on_date=d.day::date)
 	INSERT INTO balance_snapshots AS b (account_id,on_date,balance_minor,base_minor_jpy,source)
-	SELECT x.id,x.on_date,x.balance::bigint,(CASE WHEN x.point_rate IS NOT NULL THEN round(x.balance*x.point_rate) WHEN x.currency='JPY' THEN x.balance
-			ELSE coalesce(round(x.balance/power(10::numeric,x.exponent::numeric)/f.rate),x.booked) END)::bigint,'computed'
-	FROM balances x LEFT JOIN LATERAL (` + rateSQL("x.currency", "x.on_date") + `) f ON x.currency<>'JPY'
+	SELECT y.id,y.on_date,y.balance::bigint,(CASE WHEN y.point_rate IS NOT NULL THEN round(y.balance*y.point_rate) WHEN y.currency='JPY' THEN y.balance
+			ELSE coalesce(round(y.balance/power(10::numeric,y.exponent::numeric)/f.rate),y.booked) END)::bigint,'computed'
+	FROM balances y LEFT JOIN LATERAL (` + rateSQL("y.currency", "y.on_date") + `) f ON y.currency<>'JPY'
 	ON CONFLICT (account_id,on_date) DO UPDATE SET balance_minor=excluded.balance_minor,base_minor_jpy=excluded.base_minor_jpy
 		WHERE b.source='computed' AND (b.balance_minor,b.base_minor_jpy) IS DISTINCT FROM (excluded.balance_minor,excluded.base_minor_jpy)`
 

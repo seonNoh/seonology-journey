@@ -111,8 +111,8 @@ func TestSyncIntegration(t *testing.T) {
 	t.Run("ExpiredCursor", func(t *testing.T) { checkSyncExpired(t, ctx, f) })
 }
 
-// seededRows는 마이그레이션이 넣는 분류 38건과 가구 설정 1건이다. 처음 받기에만 나온다.
-const seededRows = 38 + 1
+// seededRows는 마이그레이션이 넣는 분류 38건, 가구 설정 1건, 결제 알림 규칙 1건이다. 처음 받기에만 나온다.
+const seededRows = 38 + 1 + 1
 
 // 2단계까지의 8종과 5단계의 2종을 한 건씩 넣고 처음 받기와 커서 뒤의 변경이 같은 본문을 주는지 확인한다.
 func checkSyncEntities(t *testing.T, ctx context.Context, f syncFixture) {
@@ -179,7 +179,7 @@ func checkSyncEntities(t *testing.T, ctx context.Context, f syncFixture) {
 			t.Fatalf("%s: %d changes, want %d: %+v", name, len(page.Changes), rows, page.Changes)
 		}
 		for _, change := range page.Changes {
-			if change.Entity == syncer.Category || change.Entity == syncer.HouseholdSettings {
+			if change.Entity == syncer.Category || change.Entity == syncer.HouseholdSettings || change.Entity == syncer.CaptureRule {
 				seeded[change.Entity]++
 				continue
 			}
@@ -187,7 +187,7 @@ func checkSyncEntities(t *testing.T, ctx context.Context, f syncFixture) {
 				t.Errorf("%s: %+v", name, change)
 			}
 		}
-		if cursor == "" && (seeded[syncer.Category] != 38 || seeded[syncer.HouseholdSettings] != 1) || cursor != "" && len(seeded) != 0 {
+		if cursor == "" && (seeded[syncer.Category] != 38 || seeded[syncer.HouseholdSettings] != 1 || seeded[syncer.CaptureRule] != 1) || cursor != "" && len(seeded) != 0 {
 			t.Errorf("%s: seeded rows %v", name, seeded)
 		}
 	}

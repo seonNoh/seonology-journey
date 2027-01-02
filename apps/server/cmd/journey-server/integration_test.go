@@ -274,6 +274,9 @@ func TestServerProcess(t *testing.T) {
 	must(t, run(ctx, cfg, slog.New(slog.NewJSONHandler(os.Stdout, nil)), override))
 }
 
+// serverLogSetting 뒤에 적은 파일에 서버의 로그를 함께 쓴다. 로그에 남으면 안 되는 값을 확인하는 시험에서 쓴다.
+const serverLogSetting = "JOURNEY_TEST_LOG_FILE="
+
 func launchServer(t *testing.T, ctx context.Context, dsn, issuer string, fixture minioFixture, settings ...string) (string, string) {
 	t.Helper()
 	web, metrics := freePort(t), freePort(t)
@@ -295,6 +298,15 @@ func launchServer(t *testing.T, ctx context.Context, dsn, issuer string, fixture
 	cmd.Env = append(cmd.Env, settings...)
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs
+	for _, setting := range settings {
+		if path, ok := strings.CutPrefix(setting, serverLogSetting); ok {
+			file, err := os.Create(path) //nolint:gosec // 시험이 정한 임시 폴더의 파일이다.
+			must(t, err)
+			t.Cleanup(func() { _ = file.Close() })
+			cmd.Stdout = io.MultiWriter(&logs, file)
+			cmd.Stderr = cmd.Stdout
+		}
+	}
 	must(t, cmd.Start())
 	t.Cleanup(func() {
 		_ = cmd.Process.Signal(os.Interrupt)

@@ -111,11 +111,12 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 			ObserveConfirm:        func(stage string, elapsed time.Duration) { confirm.WithLabelValues(stage).Observe(elapsed.Seconds()) }},
 	}
 	receiptStore, matchStore := pgreceipts.Store{Source: store}, pgreceipts.MatchStore{Source: store}
-	ledgerService.AudienceChanged = receiptVisits{receipts: receiptStore, jobs: jobs}.audienceChanged
 	receiptService := &receipts.Service{Tx: store, Jobs: jobs, Repo: receiptStore, Trips: receiptStore, Matches: matchStore, Ledger: ledgerService,
 		Merchants: ledgerRepo, Storage: providers.Storage, Recognizer: newReceiptRecognizer(cfg.ProviderEnv), Bookings: service, Log: log}
 	matcher := &receipts.Matcher{Tx: store, Jobs: jobs, Receipts: receiptStore, Targets: matchStore, Transactions: ledgerRepo, Ledger: ledgerService}
 	placeStore, signals := pgplaces.Store{Source: store}, pgplaces.SignalStore{Source: store}
+	stage6 := newStage6(stage6Deps{Config: cfg, Store: store, Jobs: jobs, Ledger: ledgerService, Repo: ledgerRepo, Receipts: receiptService,
+		Cards: service, Providers: providers, Log: log})
 	recorder, err := places.NewRecorder(places.RecorderDeps{Tx: store, Jobs: jobs, Places: placeStore, Visits: placeStore, Zones: placeStore,
 		Signals: signals, Receipts: signals, Coordinates: signals, Legs: signals, Ledger: ledgerService, Search: placeAPIs.Search, Log: log})
 	if err != nil {
@@ -186,37 +187,40 @@ func run(ctx context.Context, cfg config, log *slog.Logger, override func(*appli
 	}
 	system := application.SystemJobs{Store: postgres.System{Store: store}, Tx: store, Jobs: jobs, Storage: providers.Storage,
 		FX: rates, Log: log, ObserveProvider: observeProvider}
-	for _, group := range []map[string]func(context.Context, domain.OutboxJob) error{
+	for _, group := range append([]jobHandlers{
 		system.SystemJobHandlers(), receiptService.JobHandlers(), matcher.JobHandlers(), recorder.JobHandlers(), discoverService.JobHandlers(),
 		mediaProcessor.JobHandlers(),
 		analyzer.JobHandlers(), // service.Jobs()의 media.analyze를 바꾼다.
 		shares.JobHandlers(),
-	} {
+	}, stage6.jobs()...) {
 		for kind, handler := range group {
 			handlers[kind] = handler
 		}
 	}
 	handlers[syncer.PushJob] = changes.RunPush
-	processor := worker.Worker{Outbox: repositories.Outbox, Handlers: handlers, Log: log, Defer: outbox.Defer,
-		Concurrency: map[string]int{media.ProcessJob: 1, media.VerifyJob: 1, media.AnalyzeJob: 1, media.GroupJob: 1, share.CopyJob: 1, receipts.ParseJob: 2, receipts.MatchJob: 4,
+	concurrency, timeouts := limitJobs(
+		map[string]int{media.ProcessJob: 1, media.VerifyJob: 1, media.AnalyzeJob: 1, media.GroupJob: 1, share.CopyJob: 1, receipts.ParseJob: 2, receipts.MatchJob: 4,
 			places.VisitClusterJob: 1, places.CardLegsJob: 2},
-		Timeouts: map[string]time.Duration{media.ProcessJob: media.ProcessTimeout, media.VerifyJob: media.VerifyTimeout,
+		map[string]time.Duration{media.ProcessJob: media.ProcessTimeout, media.VerifyJob: media.VerifyTimeout,
 			media.AnalyzeJob: media.AnalyzeTimeout, media.GroupJob: media.GroupTimeout, share.CopyJob: share.CopyTimeout,
 			application.SystemCleanupJob: 10 * time.Minute,
 			receipts.ParseJob:            280 * time.Second, receipts.MatchJob: 20 * time.Second,
 			places.VisitReceiptJob: time.Minute, places.VisitClusterJob: time.Minute, places.CardLegsJob: 30 * time.Second,
-			places.TripCoordinatesJob: time.Minute, discover.WeatherJob: time.Minute, discover.WeekendJob: 2 * time.Minute},
+			places.TripCoordinatesJob: time.Minute, discover.WeatherJob: time.Minute, discover.WeekendJob: 2 * time.Minute})
+	processor := worker.Worker{Outbox: repositories.Outbox, Handlers: handlers, Log: log, Defer: outbox.Defer, Concurrency: concurrency, Timeouts: timeouts,
 		ObserveJob: api.ObserveJobDuration(jobDuration)}
 	scheduler := worker.Scheduler{Store: postgres.Schedules{Store: store}, JobTypes: slices.Collect(maps.Keys(handlers)), Log: log}
 
 	auth := &api.Authenticator{Issuer: cfg.Issuer, Audience: cfg.Audience, ClientIDs: cfg.ClientIDs, AdminSubs: cfg.AdminSubs, Users: repositories.Users,
 		JWKS: &api.KeySet{URL: cfg.JWKSURL, Client: &http.Client{Timeout: 8 * time.Second}}}
-	handler := (&api.API{Service: service, Sync: changes, Ledger: ledgerService, Receipts: receiptService,
+	routes := &api.API{Service: service, Sync: changes, Receipts: receiptService,
 		Review: &review.Service{Repository: pgreview.Repository{Source: store}, Storage: providers.Storage},
 		Places: placeService, Batches: recorder, Discover: discoverService,
 		Uploads: uploads, Library: library, Albums: library, Shares: shares,
 		Tracks: &media.Tracks{Tx: store, Store: pgmedia.TrackStore{Source: store}},
-		Ready:  store.Ping, ReadyLog: log}).Handler()
+		Ready:  store.Ping, ReadyLog: log}
+	stage6.route(routes)
+	handler := routes.Handler()
 	mux := http.NewServeMux()
 	mux.Handle("GET /ws/v1/trips/{tripId}", ws.Handler{Auth: auth, Hub: hub, OriginPatterns: cfg.WSOriginPatterns, Context: ctx, Here: service, Alert: service.QueueContextAlert, PushSessions: repositories.PushDevices})
 	mux.Handle("GET /ws/v1/sync", ws.SyncHandler{Auth: auth, Hub: syncHub, OriginPatterns: cfg.WSOriginPatterns, Context: ctx, PushSessions: repositories.PushDevices})
