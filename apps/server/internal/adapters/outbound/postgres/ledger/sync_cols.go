@@ -116,6 +116,7 @@ func ScanRule(row pgx.Row) (app.CategoryRule, error) {
 }
 
 // transactionColumns는 줄, 분담, 첨부를 하위 조회로 읽는다. 원래 거래, 영수증, 수집한 결제는 볼 수 있는 것만 넣는다.
+// 상대가 공개하지 않은 카드의 할부는 있다는 것만 알리고 조건은 읽지 않는다.
 var transactionColumns = `r.id,r.type,r.status,r.review_state,r.reviewer_sub,r.occurred_at,r.occurred_tz,r.booked_on::text,
 	r.total_minor,r.currency,r.base_minor_jpy,r.merchant_id,
 	coalesce((SELECT m.name FROM merchants m WHERE m.id=r.merchant_id),r.merchant_text),
@@ -123,7 +124,10 @@ var transactionColumns = `r.id,r.type,r.status,r.review_state,r.reviewer_sub,r.o
 	r.trip_id,r.day_id,r.card_id,r.place_id,r.visit_id,r.scope,r.beneficiary_sub,r.visibility,r.one_off,
 	(SELECT o.id FROM ledger_transactions o WHERE o.id=r.refund_of AND ` + kit.VisibleClause("o", viewerParam) + `),
 	r.recurring_id,r.recurring_on::text,r.statement_id,
-	(SELECT jsonb_build_object('count',q.count,'fee',q.fee_minor,'due',q.first_due) FROM installment_plans q WHERE q.purchase_transaction_id=r.id),
+	(SELECT CASE WHEN EXISTS (SELECT 1 FROM ledger_accounts p WHERE p.id=q.account_id AND ` + kit.VisibleClause("p", viewerParam) + `
+			AND (p.visibility<>'balance_only' OR p.owner_sub=$2))
+		THEN jsonb_build_object('count',q.count,'fee',q.fee_minor,'due',q.first_due) ELSE '{}'::jsonb END
+		FROM installment_plans q WHERE q.purchase_transaction_id=r.id),
 	r.tags,r.note,r.warranty_until::text,
 	(SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'account',e.account_id,'minor',e.amount_minor,
 		'original',e.original_minor,'original_currency',e.original_currency,'jpy',e.base_minor_jpy,
@@ -194,7 +198,11 @@ func ScanTransaction(row pgx.Row) (app.Transaction, error) {
 		if err := json.Unmarshal(installment, &plan); err != nil {
 			return v, err
 		}
-		if plan != nil {
+		switch {
+		case plan == nil:
+		case plan.Count == 0:
+			v.HiddenInstallment = true
+		default:
 			v.Installment = &app.Installment{Count: plan.Count, FeeMinor: plan.Fee, FirstDue: plan.Due}
 		}
 	}

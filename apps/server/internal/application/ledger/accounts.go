@@ -104,8 +104,10 @@ func (s *Service) PatchAccount(ctx context.Context, userSub string, id domain.ID
 		if err := s.checkAccount(ctx, userSub, &account); err != nil {
 			return err
 		}
-		saved, err = s.Accounts.SaveAccount(ctx, userSub, account, in.Version)
-		return err
+		if saved, err = s.Accounts.SaveAccount(ctx, userSub, account, in.Version); err != nil || saved.Visibility == before {
+			return err
+		}
+		return s.Accounts.AccountAudienceChanged(ctx, userSub, saved)
 	})
 	return saved, err
 }

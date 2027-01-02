@@ -157,6 +157,17 @@ func (s *Store) WithinTx(ctx context.Context, run func(context.Context) error) e
 	})
 }
 
+// Savepoint는 트랜잭션 밖에서 부르면 오류이다. 콜백에서 얻은 행 잠금과 권고 잠금은 되돌릴 때 함께 풀린다.
+func (s *Store) Savepoint(ctx context.Context, run func(context.Context) error) error {
+	value, ok := ctx.Value(txKey{}).(transaction)
+	if !ok || value.store != s {
+		return errors.New("savepoint requires a transaction")
+	}
+	return pgx.BeginFunc(ctx, value.tx, func(tx pgx.Tx) error {
+		return run(context.WithValue(ctx, txKey{}, transaction{s, tx}))
+	})
+}
+
 // LockTrip은 휴지통에 없는 여행을 잠근다.
 func (s *Store) LockTrip(ctx context.Context, id domain.ID) error {
 	return s.lockTrip(ctx, "SELECT id FROM trips WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", id)

@@ -108,7 +108,7 @@ func (f *fakeLedger) ListTransactions(_ context.Context, user string, in ledger.
 func (f *fakeLedger) GetTransaction(_ context.Context, user string, _ domain.ID) (ledger.Transaction, error) {
 	return f.tx, f.seen("GetTransaction", user, nil)
 }
-func (f *fakeLedger) Create(_ context.Context, user string, in ledger.TransactionInput) (ledger.Transaction, error) {
+func (f *fakeLedger) CreateTransaction(_ context.Context, user string, in ledger.TransactionInput) (ledger.Transaction, error) {
 	f.insert++
 	return f.tx, f.seen("Create", user, in)
 }

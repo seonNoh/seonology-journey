@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -155,9 +156,33 @@ func (r Repository) SaveMatch(ctx context.Context, userSub string, v app.StoredC
 	return r.StoredCapture(ctx, userSub, v.ID)
 }
 
-func (r Repository) LockAmount(ctx context.Context, amount money.Money) error {
-	_, err := r.DB(ctx).Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "capture.match:"+amount.Currency+":"+strconv.FormatInt(amount.Minor, 10))
-	return kit.DatabaseError(err)
+func (r Repository) LockAmounts(ctx context.Context, amounts []money.Money) error {
+	keys := make([]string, len(amounts))
+	for i, amount := range amounts {
+		keys[i] = "capture.match:" + amount.Currency + ":" + strconv.FormatInt(amount.Minor, 10)
+	}
+	slices.Sort(keys)
+	db := r.DB(ctx)
+	for _, key := range slices.Compact(keys) {
+		if _, err := db.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", key); err != nil {
+			return kit.DatabaseError(err)
+		}
+	}
+	return nil
+}
+
+// CardBills는 은행에서 나간 금액과 같은 카드 대금의 카드이다. 청구액을 모르면 예상 금액과 비교한다.
+// 출금 계정을 정하지 않은 카드도 찾고, 다른 계정에서 나가는 카드는 뺀다.
+func (r Repository) CardBills(ctx context.Context, userSub string, bank domain.ID, amount money.Money, from, to domain.Date) ([]domain.ID, error) {
+	rows, err := r.DB(ctx).Query(ctx, `SELECT DISTINCT r.account_id FROM card_statements r INNER JOIN ledger_accounts a ON a.id=r.account_id
+		WHERE `+kit.VisibleClause("r", viewerParam)+` AND `+kit.VisibleClause("a", viewerParam)+` AND a.kind='credit_card' AND a.currency=$3
+			AND (a.settle_account_id=$1 OR a.settle_account_id IS NULL) AND r.due_on BETWEEN $5::text::date AND $6::text::date
+			AND coalesce(r.billed_minor,`+statementExpected+`)=$4 ORDER BY r.account_id`, bank, userSub, amount.Currency, amount.Minor, string(from), string(to))
+	if err != nil {
+		return nil, kit.DatabaseError(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[domain.ID])
+	return ids, kit.DatabaseError(err)
 }
 
 // targetRow는 TargetQuery를 SQL에 넘기는 형식이다. 명세서는 줄이 많으므로 조건을 모아 한 번에 찾는다.
@@ -175,6 +200,7 @@ type targetRow struct {
 	Estimates     bool        `json:"estimates"`
 	Source        *string     `json:"source"`
 	Exclude       *domain.ID  `json:"exclude"`
+	Hidden        bool        `json:"hidden"`
 }
 
 const maxCaptureTargets = 200
@@ -186,10 +212,10 @@ var usableAccount = kit.VisibleClause("a", 1) + ` AND (a.visibility<>'balance_on
 // targetsSQL의 $1은 조회하는 사람이고 $2는 targetRow의 배열이다.
 //
 //   - 외화는 현지 금액이 같거나, 현지 금액을 모르면 추정한 청구액이 5% 이내인 거래이다.
-//   - 정기 지출의 예정 거래는 규칙의 허용 오차 안이면 후보이다.
+//   - 정기 지출의 예정 거래는 규칙의 허용 오차 안이면 후보이다. 금액이 달라도 늘거나 줄어든 방향이 같으면 같은 계정으로 본다.
 //   - 같은 경로의 결제가 붙은 거래는 다른 결제이므로 뺀다. 상대의 결제가 붙었는지도 확인하지만 결과에는 넣지 않는다.
 var targetsSQL = `WITH q AS (SELECT * FROM jsonb_to_recordset($2::text::jsonb) AS x(idx int,type text,minor bigint,currency text,local_minor bigint,
-	local_currency text,account uuid,sign int,from_on date,to_on date,estimates boolean,source text,exclude uuid))
+	local_currency text,account uuid,sign int,from_on date,to_on date,estimates boolean,source text,exclude uuid,hidden boolean))
 SELECT q.idx,f.id,f.occurred_at,f.timed,f.booked_on,f.total_minor,f.currency,f.merchant,f.name_ko,f.last4,f.same_account,f.estimated
 FROM q CROSS JOIN LATERAL (
 	SELECT t.id,t.occurred_at,t.booked_on::text AS booked_on,t.total_minor,t.currency,coalesce(m.name,t.merchant_text) AS merchant,m.name_ko,
@@ -200,11 +226,11 @@ FROM q CROSS JOIN LATERAL (
 			WHERE e.transaction_id=t.id AND a.mask ~ '^[0-9]{4}$' AND ` + usableAccount + ` ORDER BY e.amount_minor,e.id LIMIT 1) AS last4,
 		EXISTS (SELECT 1 FROM ledger_entries e INNER JOIN ledger_accounts a ON a.id=e.account_id
 			WHERE e.transaction_id=t.id AND a.id=q.account AND ` + usableAccount + `
-				AND (q.sign=0 OR e.amount_minor=q.sign*q.minor)) AS same_account,
+				AND (q.sign=0 OR e.amount_minor=q.sign*q.minor OR t.status='pending' AND sign(e.amount_minor)=q.sign)) AS same_account,
 		q.minor IS NOT NULL AND NOT (t.total_minor=q.minor AND t.currency=q.currency) AS estimated
 	FROM ledger_transactions t LEFT JOIN merchants m ON m.id=t.merchant_id
 	WHERE ` + kit.VisibleClause("t", 1) + ` AND t.deleted_at IS NULL AND t.status<>'voided' AND t.type=q.type
-		AND t.booked_on BETWEEN q.from_on AND q.to_on AND t.id IS DISTINCT FROM q.exclude
+		AND t.booked_on BETWEEN q.from_on AND q.to_on AND t.id IS DISTINCT FROM q.exclude AND (NOT q.hidden OR t.visible_to IS NOT NULL)
 		AND (q.minor IS NULL
 			OR t.total_minor=q.minor AND t.currency=q.currency
 			OR t.total_minor=q.local_minor AND t.currency=q.local_currency
@@ -225,7 +251,7 @@ func (r Repository) PaymentTargets(ctx context.Context, userSub string, queries 
 	input := make([]targetRow, len(queries))
 	for i, query := range queries {
 		row := targetRow{Index: i, Type: string(query.Type), Account: query.AccountID, Sign: query.Sign, From: query.From, To: query.To,
-			Estimates: query.Estimates, Exclude: query.Exclude}
+			Estimates: query.Estimates, Exclude: query.Exclude, Hidden: query.Hidden}
 		if query.Amount != nil {
 			row.Minor, row.Currency = &query.Amount.Minor, &query.Amount.Currency
 		}

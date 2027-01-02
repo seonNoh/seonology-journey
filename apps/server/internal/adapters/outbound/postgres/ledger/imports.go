@@ -40,6 +40,7 @@ func (r Repository) SaveImportProfile(ctx context.Context, v app.ImportProfile) 
 	return saved[0], nil
 }
 
+// SaveImport는 같은 파일을 같은 계정에 다시 올리면 확정하지 않은 이전 미리 보기를 지운다. 두 문장은 한 트랜잭션으로 실행된다.
 func (r Repository) SaveImport(ctx context.Context, userSub string, v app.StoredImport) error {
 	var raw []byte
 	var key, spec *string // 형식을 찾지 못한 명세서의 spec은 NULL이다
@@ -50,10 +51,12 @@ func (r Repository) SaveImport(ctx context.Context, userSub string, v app.Stored
 		text := string(v.Spec)
 		spec = &text
 	}
-	_, err := r.DB(ctx).Exec(ctx, `INSERT INTO ledger_imports (id,owner_sub,account_id,profile_id,spec,encoding,sha256,raw_enc,raw_key_id,raw_expires_at,state)
+	batch := new(pgx.Batch)
+	batch.Queue("DELETE FROM ledger_imports WHERE owner_sub=$1 AND account_id=$2 AND sha256=$3 AND state='previewed'", userSub, v.AccountID, v.SHA256)
+	batch.Queue(`INSERT INTO ledger_imports (id,owner_sub,account_id,profile_id,spec,encoding,sha256,raw_enc,raw_key_id,raw_expires_at,state)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
 		v.ID, userSub, v.AccountID, v.ProfileID, spec, v.Encoding, v.SHA256, raw, key, v.RawExpiresAt, v.State)
-	return kit.DatabaseError(err)
+	return runBatch(ctx, r.DB(ctx), batch, nil)
 }
 
 func (r Repository) LockImport(ctx context.Context, userSub string, id domain.ID) (app.StoredImport, error) {
@@ -77,8 +80,8 @@ func (r Repository) CommitImport(ctx context.Context, userSub string, v app.Stor
 	if lines == nil {
 		lines = []int{}
 	}
-	tag, err := r.DB(ctx).Exec(ctx, `UPDATE ledger_imports SET state='committed',profile_id=$3,excluded_lines=$4,committed_at=now(),updated_at=now()
-		WHERE id=$1 AND owner_sub=$2 AND state='previewed'`, v.ID, userSub, v.ProfileID, lines)
+	tag, err := r.DB(ctx).Exec(ctx, `UPDATE ledger_imports SET state='committed',profile_id=$3,excluded_lines=$4,raw_expires_at=$5,committed_at=now(),updated_at=now()
+		WHERE id=$1 AND owner_sub=$2 AND state='previewed'`, v.ID, userSub, v.ProfileID, lines, v.RawExpiresAt)
 	if err == nil && tag.RowsAffected() != 1 {
 		return domain.ErrNotFound
 	}

@@ -41,9 +41,15 @@ type memory struct {
 	receipts     []Visibility
 	aliases      []string
 	depth        int
+	began        time.Time // 바깥 트랜잭션을 연 시각. DB의 now()처럼 한 트랜잭션에서 같은 값이다
+	locked       [][]money.Money
+	audiences    []Account
 }
 
 func (m *memory) WithinTx(ctx context.Context, run func(context.Context) error) error {
+	if m.depth == 0 {
+		m.began = time.Now()
+	}
 	m.depth++
 	defer func() { m.depth-- }()
 	return run(ctx)
@@ -66,6 +72,25 @@ func (m *memory) AccountsByID(_ context.Context, userSub string, ids []domain.ID
 }
 func (m *memory) TouchAccounts(_ context.Context, _ string, ids []domain.ID) error {
 	m.touched = append(m.touched, ids)
+	return nil
+}
+func (m *memory) SaveAccount(_ context.Context, _ string, account Account, expected int) (Account, error) {
+	account.Version = expected + 1
+	m.accounts[account.ID] = account
+	return account, nil
+}
+func (m *memory) AccountAudienceChanged(_ context.Context, _ string, account Account) error {
+	if m.depth == 0 {
+		return errors.New("트랜잭션 밖의 변경")
+	}
+	m.audiences = append(m.audiences, account)
+	return nil
+}
+func (m *memory) LockAmounts(_ context.Context, amounts []money.Money) error {
+	if m.depth == 0 {
+		return errors.New("트랜잭션 밖의 잠금")
+	}
+	m.locked = append(m.locked, amounts)
 	return nil
 }
 func (m *memory) Category(_ context.Context, _ string, id domain.ID) (Category, error) {
@@ -151,11 +176,20 @@ func (m *memory) SaveTransaction(_ context.Context, _ string, tx Transaction, ex
 }
 func (m *memory) DeleteTransaction(_ context.Context, _ string, id domain.ID) error {
 	tx := m.transactions[id]
-	now := time.Now()
-	tx.DeletedAt = &now
+	tx.DeletedAt = pointer(m.began)
 	tx.Version++
 	m.transactions[id] = tx
 	return nil
+}
+func (m *memory) RestoreTransaction(_ context.Context, _ string, id domain.ID, expected int) (Transaction, error) {
+	tx := m.transactions[id]
+	if tx.DeletedAt == nil || tx.Version != expected {
+		return Transaction{}, domain.ErrVersionConflict
+	}
+	tx.DeletedAt = nil
+	tx.Version++
+	m.transactions[id] = tx
+	return tx, nil
 }
 func (m *memory) SetReceiptVisibility(_ context.Context, _ string, _ domain.ID, visibility Visibility) error {
 	m.receipts = append(m.receipts, visibility)

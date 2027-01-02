@@ -699,8 +699,10 @@ func (s *Service) attach(ctx context.Context, owner string, message Message, att
 		if slices.Contains(ids, id) {
 			continue
 		}
+		// 메일 목록과 결제처럼 전달한 본인에게만 보인다. 본인이 확인할 때 공개할지 정한다.
 		created, err := s.Scans.CreateScan(ctx, owner, receipts.ScanInput{ID: id, Source: receipts.SourceEmail, MailID: &message.ID,
-			Files: []receipts.ScanFileInput{{Page: 1, MIMEType: mimePDF, ByteSize: int64(len(data)), SHA256Hex: hex.EncodeToString(sum[:])}}})
+			Visibility: pointer(ledger.VisibilityPrivate),
+			Files:      []receipts.ScanFileInput{{Page: 1, MIMEType: mimePDF, ByteSize: int64(len(data)), SHA256Hex: hex.EncodeToString(sum[:])}}})
 		if err != nil {
 			return nil, err
 		}

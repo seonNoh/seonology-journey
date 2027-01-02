@@ -103,6 +103,9 @@ func TestAddMailBooking(t *testing.T) {
 		t.Fatal("초안을 저장하지 않았습니다")
 	}
 	for id, scan := range f.db.scans {
+		if scan.Visibility != ledger.VisibilityPrivate {
+			t.Errorf("메일의 예약 초안이 %s입니다", scan.Visibility)
+		}
 		if scan.State != ScanDone || scan.Source != SourceEmail || *scan.DocType != receipt.DocBooking || *scan.BookingAction != BookingCancel ||
 			*scan.BookingCardID != card || *scan.MailID != mail || len(scan.RawResult) == 0 {
 			t.Errorf("저장한 스캔 %s %v", scan.State, scan.BookingAction)

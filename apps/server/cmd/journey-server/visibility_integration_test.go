@@ -338,12 +338,15 @@ func (f *secretFixture) hideBooks(t *testing.T) {
 	f.failed = f.finished(f.alice, f.upload(f.alice, "image/jpeg", receiptPhoto(t, 32), private).Scan.Id).Id
 	f.model.taken(t)
 
-	// 예약표 원본은 공용 여행 사진이 되므로 개인 스캔에서는 만들지 않는다.
-	f.model.expect(answer(t, "booking"))
+	// 개인 예약표의 초안은 본인에게만 보이고, 원본은 두 사람이 함께 보는 여행 사진으로 저장하지 않는다.
+	voucher, err := json.Marshal(object{"category": "lodging", "title": "ひみつの宿", "booking_ref": "HIMITSU-7", "start_at": nil, "end_at": nil, "place_name": nil,
+		"place_name_local": nil, "seat_info": nil, "room_type": nil, "cost_amount": nil, "cost_currency": nil})
+	must(t, err)
+	f.model.expect(answer(t, "booking"), modelAnswer{content: string(voucher)})
 	booking := f.finished(f.alice, f.upload(f.alice, "image/jpeg", receiptPhoto(t, 33), private, object{"trip_id": f.trip}).Scan.Id)
 	f.booking = booking.Id
-	if booking.State != "done" || !booking.Booking.IsNull() || f.count(t, "media_items") != 2 {
-		t.Errorf("개인 예약표 %s, 초안 %v, 여행 사진 %d건", booking.State, booking.Booking, f.count(t, "media_items"))
+	if draft := value(booking.Booking); booking.State != "done" || draft.Title != "ひみつの宿" || draft.State != "open" || value(draft.MediaId) != (gen.ID{}) || f.count(t, "media_items") != 2 {
+		t.Errorf("개인 예약표 %s, 초안 %s, 여행 사진 %d건", booking.State, draft.State, f.count(t, "media_items"))
 	}
 	f.model.taken(t)
 
@@ -364,7 +367,7 @@ func (f *secretFixture) hideBooks(t *testing.T) {
 		"환불의 메모": "비밀 환불", "확인할 거래": "ひみつの確認", "휴지통의 거래": "ひみつのごみ箱", "영수증의 가게": "ひみつの領収書", "확인할 영수증": "ひみつの待ち",
 		"거래 ID": f.secret.Id.String(), "여행 거래 ID": f.tripped.Id.String(), "휴지통 거래 ID": f.trashed.Id.String(), "수입 ID": income.Id.String(), "환불 ID": refund.Id.String(),
 		"확인할 거래 ID": review.Id.String(), "영수증 ID": f.receipt.Id.String(), "스캔 ID": f.scan.String(), "영수증 거래 ID": value(f.receipt.TransactionId).String(),
-		"확인할 영수증 ID": waiting.Id.String(), "실패한 스캔 ID": f.failed.String(), "예약표 스캔 ID": f.booking.String(),
+		"확인할 영수증 ID": waiting.Id.String(), "실패한 스캔 ID": f.failed.String(), "예약표 스캔 ID": f.booking.String(), "예약표의 이름": "ひみつの宿", "예약 번호": "HIMITSU-7",
 		"거래 금액": "7654321", "여행 금액": "3456789", "수입 금액": "9876543", "환불 금액": "2345671", "확인할 금액": "4567891", "휴지통 금액": "5678912",
 		"구역의 이름": "비밀 구역", "구역의 ID": zone.Id.String(), "구역의 위도": "43.0123456", "구역의 경도": "141.0345678",
 		"장소의 거래 가게": "ひみつの食堂", "장소의 거래 ID": dinner.Id.String(), "장소의 거래 금액": "6543217",

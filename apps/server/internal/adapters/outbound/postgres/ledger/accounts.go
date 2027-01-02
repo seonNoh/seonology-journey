@@ -3,8 +3,11 @@ package ledger
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5"
+
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/kit"
 	app "git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/notices"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
@@ -65,6 +68,26 @@ func (r Repository) TouchAccounts(ctx context.Context, _ string, ids []domain.ID
 			SELECT id FROM ledger_accounts WHERE id=ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE)
 		UPDATE ledger_accounts r SET updated_at=now() FROM (SELECT id FROM locked ORDER BY id) l WHERE r.id=l.id`, ids)
 	return kit.DatabaseError(err)
+}
+
+// AccountAudienceChanged의 알림은 중복 키에 들어 있는 정기 지출과 카드 대금의 ID로 찾는다. 알림에는 계정을 가리키는 열이 없다.
+// 공개 범위가 바뀐 계정의 정기 지출과 카드 대금의 version은 journey_account_visibility 트리거가 올린다.
+func (r Repository) AccountAudienceChanged(ctx context.Context, _ string, v app.Account) error {
+	batch := new(pgx.Batch)
+	if v.Visibility != app.VisibilityShared {
+		batch.Queue("UPDATE recurring_rules SET scope='personal',version=version+1,updated_at=now() WHERE account_id=$1 AND scope<>'personal'", v.ID)
+		batch.Queue(`DELETE FROM notifications n USING (
+				SELECT $3::text||':'||u.id||':' AS prefix FROM recurring_rules u WHERE u.account_id=$1
+				UNION ALL SELECT $4::text||':'||s.id||':' FROM card_statements s WHERE s.account_id=$1) x
+			WHERE n.user_sub<>$2 AND n.kind IN ($3,$4) AND starts_with(n.dedup_key,x.prefix)`,
+			v.ID, v.OwnerSub, string(notices.KindRecurringDue), string(notices.KindCardStatementDue))
+	}
+	batch.Queue("UPDATE savings_goals SET version=version+1,updated_at=now() WHERE account_id=$1", v.ID)
+	batch.Queue("UPDATE recurring_rules SET version=version+1,updated_at=now() WHERE to_account_id=$1 AND account_id<>$1", v.ID)
+	// 거래를 고치는 쪽은 거래, 계정 순서로 잠근다. 잠긴 거래는 그쪽이 version을 올리므로 건너뛰어야 교착되지 않는다.
+	batch.Queue(`UPDATE ledger_transactions r SET version=version+1,updated_at=now() WHERE r.id IN (SELECT t.id FROM ledger_transactions t
+		INNER JOIN installment_plans q ON q.purchase_transaction_id=t.id WHERE q.account_id=$1 ORDER BY t.id FOR UPDATE OF t SKIP LOCKED)`, v.ID)
+	return runBatch(ctx, r.DB(ctx), batch, nil)
 }
 
 func (r Repository) BalanceOn(ctx context.Context, userSub string, id domain.ID, on domain.Date) (int64, error) {

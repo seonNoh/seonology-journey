@@ -65,6 +65,52 @@ func (s *Service) Create(ctx context.Context, userSub string, in TransactionInpu
 	return saved, err
 }
 
+func (s *Service) CreateTransaction(ctx context.Context, userSub string, in TransactionInput) (Transaction, error) {
+	var saved Transaction
+	err := s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		amounts, err := s.paidAmounts(ctx, userSub, in)
+		if err != nil {
+			return err
+		}
+		if err := s.Transactions.LockAmounts(ctx, amounts); err != nil {
+			return err
+		}
+		saved, err = s.Create(ctx, userSub, in)
+		return err
+	})
+	return saved, err
+}
+
+// paidAmounts는 이 거래로 연결될 결제의 금액이다. 현지 통화로 냈으면 카드의 청구액도 넣는다. 명세서는 청구액으로 찾는다.
+func (s *Service) paidAmounts(ctx context.Context, userSub string, in TransactionInput) ([]money.Money, error) {
+	amounts := []money.Money{in.Total}
+	var ids []domain.ID
+	for _, entry := range in.Entries {
+		if entry.Original != nil {
+			ids = append(ids, entry.AccountID)
+		}
+	}
+	if len(ids) == 0 {
+		return amounts, nil
+	}
+	accounts, err := s.Accounts.AccountsByID(ctx, userSub, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range in.Entries {
+		account, ok := accounts[entry.AccountID]
+		if entry.Original == nil || !ok {
+			continue
+		}
+		billed, err := absMinor(entry.AmountMinor)
+		if err != nil {
+			return nil, err
+		}
+		amounts = append(amounts, money.Money{Minor: billed, Currency: account.Currency})
+	}
+	return amounts, nil
+}
+
 func (s *Service) Patch(ctx context.Context, userSub string, id domain.ID, in TransactionPatch) (Transaction, error) {
 	var saved Transaction
 	err := s.Tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -90,7 +136,11 @@ func (s *Service) Delete(ctx context.Context, userSub string, id domain.ID) erro
 		if err := s.Transactions.DeleteTransaction(ctx, userSub, id); err != nil {
 			return err
 		}
-		return s.Accounts.TouchAccounts(ctx, userSub, accountIDs(old.Entries))
+		fees, err := s.purchaseChanged(ctx, userSub, old, s.trashed(old))
+		if err != nil {
+			return err
+		}
+		return s.Accounts.TouchAccounts(ctx, userSub, append(fees, accountIDs(old.Entries)...))
 	})
 }
 
@@ -111,6 +161,21 @@ func (s *Service) saveInstallment(ctx context.Context, userSub string, saved *Tr
 		saved.Installment = made
 	}
 	return err
+}
+
+// trashed는 방금 휴지통으로 옮긴 거래이다. 삭제한 시각은 DB가 정하므로 purchaseChanged에만 쓴다.
+func (s *Service) trashed(tx Transaction) Transaction {
+	now := s.now()
+	tx.DeletedAt = &now
+	return tx
+}
+
+// purchaseChanged는 구매를 취소하거나 지우거나 되돌린 것을 할부 수수료에도 적용하고, 잔액이 바뀐 계정을 반환한다.
+func (s *Service) purchaseChanged(ctx context.Context, userSub string, before, after Transaction) ([]domain.ID, error) {
+	if s.Installments == nil || before.Installment == nil && !before.HiddenInstallment {
+		return nil, nil
+	}
+	return s.Installments.PurchaseChanged(ctx, userSub, before, after)
 }
 
 // splitsPayment는 회차를 다시 계산해야 하는 변경인지 확인한다.
@@ -398,17 +463,38 @@ func (s *Service) apply(ctx context.Context, userSub string, old Transaction, in
 			return fail(err)
 		}
 	}
-	installment := old.Installment
-	setPatch(&installment, in.Installment)
-	if old.Installment != nil && (in.Installment.Set || splitsPayment(old, saved)) || installment != nil && in.Installment.Set {
-		if err := s.saveInstallment(ctx, userSub, &saved, installment); err != nil {
-			return fail(err)
-		}
+	if err := s.applyInstallment(ctx, userSub, old, &saved, in.Installment); err != nil {
+		return fail(err)
+	}
+	fees, err := s.purchaseChanged(ctx, userSub, old, saved)
+	if err != nil {
+		return fail(err)
 	}
 	if err := s.transactionSaved(ctx, userSub, saved); err != nil {
 		return fail(err)
 	}
-	return saved, append(accountIDs(old.Entries), accountIDs(saved.Entries)...), nil
+	return saved, append(append(accountIDs(old.Entries), accountIDs(saved.Entries)...), fees...), nil
+}
+
+// applyInstallment는 할부의 조건이 바뀌었거나 거래의 금액과 날짜가 바뀌었을 때 회차를 다시 계산한다.
+// 상대가 공개하지 않은 카드의 할부는 조건을 바꿀 수 없고, 거래를 고치면 저장된 조건으로 다시 계산한다.
+func (s *Service) applyInstallment(ctx context.Context, userSub string, old Transaction, saved *Transaction, in ports.PatchField[Installment]) error {
+	exists := old.Installment != nil || old.HiddenInstallment
+	switch {
+	case in.Set && old.HiddenInstallment:
+		return domain.ErrForbidden
+	case in.Set && (exists || in.Value != nil):
+		return s.saveInstallment(ctx, userSub, saved, in.Value)
+	case exists && splitsPayment(old, *saved):
+		if s.Installments == nil {
+			return ErrNotReady
+		}
+		if old.HiddenInstallment && !slices.Equal(accountIDs(old.Entries), accountIDs(saved.Entries)) {
+			return domain.ErrForbidden // 자기 카드로 바꾸면 가려 둔 조건이 그 카드의 할부가 되어 보인다
+		}
+		return s.Installments.SplitAgain(ctx, userSub, *saved)
+	}
+	return nil
 }
 
 // patchPlan은 다시 계산할 줄을 정한다. 금액과 관련된 칸이 그대로이면 false이고 저장된 줄을 유지한다.

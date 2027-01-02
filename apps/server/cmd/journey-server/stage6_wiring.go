@@ -64,7 +64,7 @@ func newStage6(d stage6Deps) stage6Services {
 
 	s.plans = &ledger.Plans{Ledger: books, Repo: d.Repo, Jobs: d.Jobs, Log: d.Log}
 	s.planned = ledger.PlannedService{Service: books, Plans: s.plans}
-	s.captures = &ledger.Captures{Ledger: books, Repo: d.Repo, Jobs: d.Jobs, Cipher: cfg.LedgerSecret, Hasher: cfg.LedgerSecret,
+	s.captures = &ledger.Captures{Ledger: books, Repo: d.Repo, Savepoints: d.Store, Jobs: d.Jobs, Cipher: cfg.LedgerSecret, Hasher: cfg.LedgerSecret,
 		Notifier: s.notices, Log: d.Log}
 	books.Installments = s.plans
 	books.TransactionSaved = s.captures.TransactionSaved

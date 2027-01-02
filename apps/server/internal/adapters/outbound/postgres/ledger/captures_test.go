@@ -28,7 +28,7 @@ func openCaptures(t *testing.T) *captureFixture {
 	f.exec("DELETE FROM transit_station_codes")
 	box, err := secret.New(bytes.Repeat([]byte{1}, 32), nil)
 	check(t, box, err)
-	f.captures = &app.Captures{Ledger: f.service, Repo: f.repo, Jobs: pgkit.Jobs{Source: f.store}, Cipher: box, Hasher: box, Now: func() time.Time { return f.now }}
+	f.captures = &app.Captures{Ledger: f.service, Repo: f.repo, Savepoints: f.store, Jobs: pgkit.Jobs{Source: f.store}, Cipher: box, Hasher: box, Now: func() time.Time { return f.now }}
 	f.service.TransactionSaved = f.captures.TransactionSaved
 	f.card = f.account(subA, app.AccountInput{Name: "카드", Kind: app.AccountCreditCard, OwnerSub: of(subA), Mask: of("1234"), FXFeeBps: of(363)})
 	return f

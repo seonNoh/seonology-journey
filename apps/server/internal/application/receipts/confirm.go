@@ -628,7 +628,7 @@ func (s *Service) createTransaction(ctx context.Context, userSub string, current
 	if input.Splits, err = splits(current.Items, in.SplitByItem, category, sign*total.Minor); err != nil {
 		return domain.ID{}, err
 	}
-	created, err := s.Ledger.Create(ctx, userSub, input)
+	created, err := s.Ledger.CreateTransaction(ctx, userSub, input)
 	return created.ID, err
 }
 

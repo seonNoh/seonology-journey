@@ -407,6 +407,8 @@ type Transaction struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	DeletedAt      *time.Time
+	// HiddenInstallment는 상대가 공개하지 않은 카드로 낸 할부가 있는지를 뜻한다. 조건은 Installment에 없고 응답에도 넣지 않는다.
+	HiddenInstallment bool
 }
 
 // TransactionEntry는 계정 쪽 금액이다. 나가면 음수이고 AmountMinor는 계정 통화이다.

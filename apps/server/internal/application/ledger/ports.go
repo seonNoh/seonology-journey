@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
+	money "git.seonology.com/seonology/seonology-journey/apps/server/internal/domain/ledger"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/ports"
 )
 
@@ -32,6 +33,9 @@ import (
 //   - 비공개 거래의 새 가게 이름은 merchant_text에만 저장하고, Learn이 참이어도 분류 규칙을 만들지 않는다.
 type Writer interface {
 	Create(ctx context.Context, userSub string, in TransactionInput) (Transaction, error)
+	// CreateTransaction은 같은 금액의 결제 연결이 끝나기를 기다린 뒤에 Create를 실행한다. 직접 입력, 영수증, 정기 지출이 쓴다.
+	// 잠금의 순서가 엇갈리지 않도록 거래나 계정의 행을 잠그기 전에 부른다.
+	CreateTransaction(ctx context.Context, userSub string, in TransactionInput) (Transaction, error)
 	Patch(ctx context.Context, userSub string, id domain.ID, in TransactionPatch) (Transaction, error)
 	// Delete는 거래를 휴지통으로 옮긴다. 연결된 영수증은 지우지 않는다.
 	Delete(ctx context.Context, userSub string, id domain.ID) error
@@ -122,6 +126,11 @@ type AccountRepo interface {
 	// TouchAccounts는 계정의 updated_at만 바꿔 새 잔액을 다른 기기에 알린다. version은 올리지 않는다.
 	// 교착을 막기 위해 중복을 없애고 ID 오름차순으로 잠근 뒤 갱신한다. 공동 거래에 쓴 상대의 비공개 계정도 갱신한다.
 	TouchAccounts(ctx context.Context, userSub string, ids []domain.ID) error
+	// AccountAudienceChanged는 계정의 공개 범위를 바꾼 트랜잭션에서 SaveAccount 뒤에 부른다.
+	//
+	//   - 공유가 아닌 계정이 되면 그 계정의 정기 지출을 개인 지출로 바꾸고, 상대에게 이미 보낸 정기 지출과 카드 대금 알림을 지운다.
+	//   - 상대에게 계정 ID나 할부를 가리는 행(적립 목표, 이체할 계정으로 쓴 정기 지출, 할부 구매)의 version을 올려 기기에 남은 값을 바꾸게 한다.
+	AccountAudienceChanged(ctx context.Context, userSub string, account Account) error
 }
 
 type CategoryRepo interface {
@@ -159,6 +168,9 @@ type TransactionRepo interface {
 	// Transaction은 휴지통에 있는 거래를 반환하지 않는다.
 	Transaction(ctx context.Context, userSub string, id domain.ID) (Transaction, error)
 	Transactions(ctx context.Context, userSub string, query TransactionQuery) (TransactionPage, error)
+	// LockAmounts는 같은 통화와 금액의 결제 연결과 거래 생성을 한 번에 하나만 실행하게 한다. 트랜잭션이 끝나면 풀린다.
+	// 중복을 없애고 항상 같은 순서로 잠그며, 거래의 행보다 먼저 잠근다.
+	LockAmounts(ctx context.Context, amounts []money.Money) error
 	// LockTransactions는 휴지통에 있는 거래도 반환하고, 없거나 볼 수 없는 거래는 결과에서 뺀다.
 	LockTransactions(ctx context.Context, userSub string, ids []domain.ID) ([]Transaction, error)
 	// SaveTransaction은 거래와 줄, 분담, 첨부를 함께 저장하고 version을 올린다. Writer만 부른다.

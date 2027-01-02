@@ -183,6 +183,12 @@ type TxManager interface {
 	WithinTx(ctx context.Context, fn func(context.Context) error) error
 }
 
+// Savepointer는 트랜잭션의 일부만 되돌릴 수 있게 한다.
+type Savepointer interface {
+	// Savepoint는 이미 열린 트랜잭션 안에서 콜백을 실행하고, 오류를 반환하면 콜백이 바꾼 것만 되돌린다. 바깥의 변경은 그대로 남는다.
+	Savepoint(ctx context.Context, fn func(context.Context) error) error
+}
+
 // Clock은 유스케이스가 현재 시각을 읽는 기준이다.
 type Clock interface {
 	// Now는 현재 시각을 반환한다.

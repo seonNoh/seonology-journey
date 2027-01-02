@@ -405,6 +405,7 @@ type CaptureResolution struct {
 	CategoryID    *domain.ID
 	Scope         *Scope
 	TripID        ports.PatchField[domain.ID]
+	Visibility    *Visibility // 서버만 정한다. HTTP로 받지 않는다
 }
 
 // CaptureRule은 휴대폰이 알림을 읽는 규칙이다.

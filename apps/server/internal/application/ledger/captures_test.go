@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -38,6 +39,7 @@ type captureWorld struct {
 	clock   time.Time
 	links   map[domain.ID][]domain.ID // 거래에 붙은 영수증
 	daily   domain.ID
+	bills   []CardStatement
 }
 
 type captureAccounts struct {
@@ -96,7 +98,7 @@ func newCaptureWorld(t *testing.T) *captureWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.app = &Captures{Ledger: base.service, Repo: captureStore{w}, Jobs: w, Cipher: box, Hasher: box, Notifier: w, Now: func() time.Time { return w.clock }}
+	w.app = &Captures{Ledger: base.service, Repo: captureStore{w}, Savepoints: w, Jobs: w, Cipher: box, Hasher: box, Notifier: w, Now: func() time.Time { return w.clock }}
 	base.service.TransactionSaved = w.app.TransactionSaved
 	card := base.accounts[base.card]
 	card.Mask = pointer("1234")
@@ -204,14 +206,43 @@ func (w *captureWorld) SaveMatch(_ context.Context, _ string, v StoredCapture, u
 	return v, nil
 }
 
-func (w *captureWorld) LockAmount(context.Context, money.Money) error { return nil }
+// Savepoint는 오류가 나면 거래와 결제를 되돌린다.
+func (w *captureWorld) Savepoint(ctx context.Context, run func(context.Context) error) error {
+	if w.depth == 0 {
+		return errors.New("트랜잭션 밖의 저장 지점")
+	}
+	transactions, records := maps.Clone(w.transactions), map[domain.ID]captureRecord{}
+	for id, record := range w.records {
+		records[id] = *record
+	}
+	jobs, sent := slices.Clone(w.jobs), slices.Clone(w.notices)
+	err := run(ctx)
+	if err != nil {
+		w.transactions, w.jobs, w.notices = transactions, jobs, sent
+		for id, record := range records {
+			*w.records[id] = record
+		}
+	}
+	return err
+}
+
+func (w *captureWorld) CardBills(_ context.Context, _ string, _ domain.ID, amount money.Money, from, to domain.Date) ([]domain.ID, error) {
+	var cards []domain.ID
+	for _, bill := range w.bills {
+		if bill.DueOn >= from && bill.DueOn <= to && *bill.BilledMinor == amount.Minor {
+			cards = append(cards, bill.AccountID)
+		}
+	}
+	return cards, nil
+}
 
 func (w *captureWorld) PaymentTargets(_ context.Context, userSub string, queries []TargetQuery) ([][]PaymentTarget, error) {
 	result := make([][]PaymentTarget, len(queries))
 	for i, query := range queries {
 		for id, tx := range w.transactions {
 			exact := query.Amount == nil || tx.Total == *query.Amount
-			near := exact || query.Local != nil && tx.Total == *query.Local
+			near := exact || query.Local != nil && tx.Total == *query.Local || tx.Status == StatusPending && tx.RecurringID != nil && // 규칙의 허용 오차는 10%이다
+				tx.Total.Currency == query.Amount.Currency && max(tx.Total.Minor-query.Amount.Minor, query.Amount.Minor-tx.Total.Minor)*10 <= tx.Total.Minor
 			target := PaymentTarget{TransactionID: id, OccurredAt: tx.OccurredAt, Timed: true, BookedOn: tx.BookedOn, Total: tx.Total,
 				MerchantName: tx.MerchantName, Estimated: !exact}
 			for _, entry := range tx.Entries {
@@ -221,7 +252,8 @@ func (w *captureWorld) PaymentTargets(_ context.Context, userSub string, queries
 					continue
 				}
 				target.Last4 = account.Mask
-				if query.AccountID != nil && entry.AccountID == *query.AccountID && (query.Sign == 0 || entry.AmountMinor == int64(query.Sign)*query.Amount.Minor) {
+				if query.AccountID != nil && entry.AccountID == *query.AccountID && (query.Sign == 0 || entry.AmountMinor == int64(query.Sign)*query.Amount.Minor ||
+					tx.Status == StatusPending && (entry.AmountMinor < 0) == (query.Sign < 0)) {
 					target.Account = true
 				}
 			}
@@ -233,7 +265,7 @@ func (w *captureWorld) PaymentTargets(_ context.Context, userSub string, queries
 				}
 			}
 			if near && !used && tx.DeletedAt == nil && tx.Status != StatusVoided && tx.Type == query.Type && tx.BookedOn >= query.From && tx.BookedOn <= query.To &&
-				(tx.Visibility == VisibilityShared || tx.CreatedBy == userSub) && (query.Exclude == nil || *query.Exclude != id) {
+				(tx.Visibility == VisibilityShared && !query.Hidden || tx.Visibility == VisibilityPrivate && tx.CreatedBy == userSub) && (query.Exclude == nil || *query.Exclude != id) {
 				result[i] = append(result[i], target)
 			}
 		}

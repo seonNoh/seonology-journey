@@ -550,7 +550,7 @@ func (p *Plans) postRule(ctx context.Context, due PlanTarget, today domain.Date)
 				if err != nil {
 					return err
 				}
-				if _, err := p.Ledger.Create(ctx, due.UserSub, in); err != nil {
+				if _, err := p.Ledger.CreateTransaction(ctx, due.UserSub, in); err != nil {
 					return err
 				}
 			}
@@ -631,7 +631,7 @@ func (p *Plans) ResolveOccurrence(ctx context.Context, userSub string, id domain
 			}
 			status, review := StatusPosted, ReviewConfirmed
 			input.Status, input.ReviewState = &status, &review
-			tx, err := p.Ledger.Create(ctx, userSub, input)
+			tx, err := p.Ledger.CreateTransaction(ctx, userSub, input)
 			if err != nil {
 				return err
 			}

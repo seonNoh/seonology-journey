@@ -138,6 +138,7 @@ func (s *Service) openBooking(ctx context.Context, userSub string, scan *Scan, d
 }
 
 // AddMailBooking은 메일 본문의 예약을 파일이 없는 스캔으로 저장한다. 같은 메일에 같은 예약이 있으면 저장하지 않고 false를 반환한다.
+// 스캔은 비공개이므로 전달한 본인의 확인함에만 나오고, 확정한 일정 카드부터 두 사람이 함께 본다.
 // 바깥의 트랜잭션을 이어 쓴다.
 func (s *Service) AddMailBooking(ctx context.Context, userSub string, in MailBooking) (bool, error) {
 	draft := in.Draft
@@ -155,7 +156,7 @@ func (s *Service) AddMailBooking(ctx context.Context, userSub string, in MailBoo
 	}
 	added := false
 	err = s.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		scan := Scan{ID: id, Source: SourceEmail, OwnerSub: userSub, Visibility: ledger.VisibilityShared, State: ScanDone, MailID: &in.MailID}
+		scan := Scan{ID: id, Source: SourceEmail, OwnerSub: userSub, Visibility: ledger.VisibilityPrivate, State: ScanDone, MailID: &in.MailID}
 		if err := s.openBooking(ctx, userSub, &scan, &draft, in.Cancel); err != nil || scan.Booking == nil {
 			return err
 		}

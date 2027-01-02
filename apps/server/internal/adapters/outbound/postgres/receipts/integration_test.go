@@ -511,11 +511,12 @@ func checkBooking(t *testing.T, f *fixture) {
 	}
 	received := time.Date(2027, 1, 2, 3, 0, 0, 0, time.UTC)
 	message := mailimport.NewMessage{ID: newID(t), OwnerSub: alice, Keys: [][]byte{{1}, {2}}, ReceivedAt: received, ExpiresAt: received.AddDate(0, 3, 0)}
-	again := mailimport.NewMessage{ID: newID(t), OwnerSub: bob, Keys: [][]byte{{9}, {1}}, ReceivedAt: received, ExpiresAt: received}
+	again := mailimport.NewMessage{ID: newID(t), OwnerSub: alice, Keys: [][]byte{{9}, {1}}, ReceivedAt: received, ExpiresAt: received}
+	shared := mailimport.NewMessage{ID: newID(t), OwnerSub: bob, Keys: [][]byte{{1}, {2}}, ReceivedAt: received, ExpiresAt: received}
 	for _, c := range []struct {
 		message mailimport.NewMessage
 		want    bool
-	}{{message, true}, {message, false}, {again, false}} { // 이전 키로 저장한 중복도 찾는다
+	}{{message, true}, {message, false}, {again, false}, {shared, true}, {shared, false}} { // 이전 키로 저장한 중복도 찾고, 두 사람이 받은 같은 메일은 따로 저장한다
 		if added, err := mails.Create(ctx, c.message); err != nil || added != c.want {
 			t.Fatalf("저장 %v, %v", added, err)
 		}
@@ -546,7 +547,11 @@ func checkBooking(t *testing.T, f *fixture) {
 	}
 	last := func() app.Scan {
 		t.Helper()
-		scan, err := f.GetScan(ctx, bob, value[domain.ID](t, f, "SELECT id FROM receipt_scans ORDER BY created_at DESC,id DESC LIMIT 1"))
+		id := value[domain.ID](t, f, "SELECT id FROM receipt_scans ORDER BY created_at DESC,id DESC LIMIT 1")
+		if _, err := f.GetScan(ctx, bob, id); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("상대가 확인하지 않은 메일의 예약을 읽었습니다: %v", err)
+		}
+		scan, err := f.GetScan(ctx, alice, id)
 		must(t, err)
 		return scan
 	}
@@ -576,13 +581,16 @@ func checkBooking(t *testing.T, f *fixture) {
 		}
 		return mails.Finish(ctx, alice, outcome)
 	}))
-	for user, want := range map[string]int{alice: 2, bob: 0} {
+	for user, want := range map[string]int{alice: 2, bob: 1} {
 		page, err := mails.List(ctx, user, ports.PageRequest{})
 		must(t, err)
 		if len(page.Items) != want {
 			t.Errorf("%s의 메일 %d통", user, len(page.Items))
 		}
-		if want > 0 && (page.Items[0].ID != message.ID || page.Items[0].SealedSubject == nil || len(page.Items[0].ScanIDs) != 1 || page.Items[1].SealedSubject != nil) {
+		if user == bob && page.Items[0].ID != shared.ID {
+			t.Error("상대의 메일이 목록에 있습니다")
+		}
+		if user == alice && (page.Items[0].ID != message.ID || page.Items[0].SealedSubject == nil || len(page.Items[0].ScanIDs) != 1 || page.Items[1].SealedSubject != nil) {
 			t.Error("메일 목록이 다릅니다")
 		}
 	}

@@ -6,7 +6,9 @@ import (
 	"math/big"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/kit"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/notices"
@@ -40,11 +42,13 @@ type TargetQuery struct {
 	// Source가 있으면 같은 경로의 결제가 이미 붙은 거래를 뺀다. 한 경로는 같은 결제를 한 번만 알린다.
 	Source  CaptureSource
 	Exclude *domain.ID
+	Hidden  bool // 비공개 거래만 찾는다
 }
 
 // PaymentTarget은 점수를 계산할 거래이다.
 type PaymentTarget struct {
 	TransactionID domain.ID
+	Type          TransactionType // 찾은 조건의 종류
 	OccurredAt    time.Time
 	Timed         bool // 시각을 모르는 결제만으로 만든 거래이면 거짓이다
 	BookedOn      domain.Date
@@ -190,11 +194,11 @@ func (c *Captures) MatchCapture(ctx context.Context, userSub string, id domain.I
 				return err
 			}
 		}
-		lock := *capture.Amount
-		if local := capture.local(); local != nil {
-			lock = *local
+		if capture.Source == CaptureEmail && capture.cancels() {
+			// 메일은 누구나 보낼 수 있다. 다른 자료와 맞아도 이미 저장한 지출은 사람이 확인한 뒤에만 취소한다.
+			return c.review(ctx, userSub, capture)
 		}
-		if err := c.Repo.LockAmount(ctx, lock); err != nil {
+		if err := c.Ledger.Transactions.LockAmounts(ctx, capture.amounts()); err != nil {
 			return err
 		}
 		targets, decision, err := c.decide(ctx, userSub, capture)
@@ -203,6 +207,9 @@ func (c *Captures) MatchCapture(ctx context.Context, userSub string, id domain.I
 		}
 		if decision.Link != nil {
 			done, err := c.linkAuto(ctx, userSub, capture, targets, *decision.Link)
+			if errors.Is(err, errAskPerson) {
+				return c.review(ctx, userSub, capture)
+			}
 			if err != nil || done {
 				return err
 			}
@@ -220,8 +227,96 @@ func (c *Captures) MatchCapture(ctx context.Context, userSub string, id domain.I
 		if capture.cancels() || capture.moves() || len(decision.Review) > 0 || decision.Link != nil {
 			return c.review(ctx, userSub, capture)
 		}
+		if ask, err := c.moneyMove(ctx, userSub, capture); err != nil {
+			return err
+		} else if ask {
+			return c.review(ctx, userSub, capture)
+		}
 		return c.draft(ctx, userSub, capture)
 	})
+}
+
+// errAskPerson은 자동으로 처리할 수 없어 사람이 정해야 하는 결제이다.
+var errAskPerson = errors.New("확인이 필요한 결제")
+
+// attempt는 자동 처리를 저장 지점 안에서 실행한다. 거래를 바꿀 수 없으면 바꾸던 것을 되돌리고 errAskPerson을 반환한다.
+func (c *Captures) attempt(ctx context.Context, run func(context.Context) error) error {
+	err := c.Savepoints.Savepoint(ctx, run)
+	if errors.Is(err, domain.ErrValidation) || errors.Is(err, domain.ErrForbidden) {
+		return errAskPerson
+	}
+	return err
+}
+
+// moneyMove는 지출로 저장하면 안 되는 은행 거래인지 확인한다. 입금은 급여, 환불, 계정 사이의 이체를 구분할 수 없고,
+// 카드 대금은 카드로 산 지출을 이미 세었으므로 다시 지출로 만들면 두 번 센다.
+func (c *Captures) moneyMove(ctx context.Context, userSub string, capture StoredCapture) (bool, error) {
+	account, err := c.account(ctx, userSub, capture.AccountID)
+	if err != nil || account.Kind != AccountBank {
+		return false, err
+	}
+	if capture.Kind == CaptureRefund {
+		return true, nil
+	}
+	bill, _, err := c.cardBill(ctx, userSub, capture)
+	return bill, err
+}
+
+const (
+	billDaysBefore = 7 // 출금일이 휴일이면 다음 영업일에 나간다
+	billDaysAfter  = 1
+	issuerRunes    = 3 // 이보다 짧은 발급사 이름은 다른 가게의 이름에도 들어 있다
+)
+
+// cardBill은 은행에서 나간 결제가 카드 대금인지 확인한다. 금액이 같은 카드 대금이 있거나, 이름이 카드 회사이거나, 내가 볼 수 있는
+// 신용카드의 이름이나 발급사와 같으면 참이다. 카드가 하나로 정해지지 않으면 카드는 nil이다.
+func (c *Captures) cardBill(ctx context.Context, userSub string, capture StoredCapture) (bool, *domain.ID, error) {
+	day, err := time.Parse(time.DateOnly, string(capture.date()))
+	if err != nil || capture.AccountID == nil || !capture.paid() {
+		return false, nil, nil
+	}
+	only := func(ids []domain.ID) *domain.ID {
+		if len(ids) != 1 {
+			return nil
+		}
+		return &ids[0]
+	}
+	bills, err := c.Repo.CardBills(ctx, userSub, *capture.AccountID, *capture.Amount,
+		dateOf(day.AddDate(0, 0, -billDaysBefore)), dateOf(day.AddDate(0, 0, billDaysAfter)))
+	if err != nil || len(bills) > 0 {
+		return len(bills) > 0, only(bills), err
+	}
+	if capture.MerchantText == nil {
+		return false, nil, nil
+	}
+	limit := 100
+	page, err := c.Ledger.Accounts.Accounts(ctx, userSub, AccountQuery{PageRequest: ports.PageRequest{Limit: &limit}})
+	if err != nil {
+		return false, nil, err
+	}
+	merchant := money.NormalizeMerchant(*capture.MerchantText)
+	var named []domain.ID
+	for _, account := range page.Items {
+		if account.Kind == AccountCreditCard && slices.ContainsFunc([]string{account.Name, valueOr(account.Issuer, "")}, func(name string) bool {
+			name = money.NormalizeMerchant(name)
+			return utf8.RuneCountInString(name) >= issuerRunes && strings.Contains(merchant, name)
+		}) {
+			named = append(named, account.ID)
+		}
+	}
+	return len(named) > 0 || money.NamesCard(*capture.MerchantText), only(named), nil
+}
+
+// amounts는 결제를 연결하는 동안 잠글 금액이다. 현지 금액으로 입력한 거래와 청구액으로 입력한 거래를 모두 막는다.
+func (c StoredCapture) amounts() []money.Money {
+	if !c.paid() {
+		return nil
+	}
+	amounts := []money.Money{*c.Amount}
+	if local := c.local(); local != nil {
+		amounts = append(amounts, *local)
+	}
+	return amounts
 }
 
 // review는 결제를 확인함에 올린다.
@@ -335,16 +430,54 @@ func (c StoredCapture) query() (TargetQuery, bool) {
 	return query, true
 }
 
+// queries는 결제와 연결할 수 있는 거래의 조건을 종류마다 나눈 것이다. 은행의 입금은 급여나 이체일 수 있고 출금은 카드 대금이나 이체일 수 있다.
+func (c StoredCapture) queries(bank bool) []TargetQuery {
+	query, ok := c.query()
+	if !ok {
+		return nil
+	}
+	queries := []TargetQuery{query}
+	if !bank || c.cancels() || c.moves() {
+		return queries
+	}
+	transfer := query
+	transfer.Type, transfer.Sign, transfer.Estimates = TypeTransfer, -1, false
+	if c.Kind == CaptureRefund {
+		income := query
+		income.Type, transfer.Sign = TypeIncome, 1
+		queries = append(queries, income)
+	}
+	return append(queries, transfer)
+}
+
+// targets는 조건마다 찾은 후보를 queries의 순서대로 반환한다.
+func (c *Captures) targets(ctx context.Context, userSub string, queries []TargetQuery) ([][]PaymentTarget, error) {
+	if len(queries) == 0 {
+		return nil, nil
+	}
+	found, err := c.Repo.PaymentTargets(ctx, userSub, queries)
+	if err != nil {
+		return nil, err
+	}
+	for i := range found {
+		for j := range found[i] {
+			found[i][j].Type = queries[i].Type
+		}
+	}
+	return found, nil
+}
+
 // decide는 후보를 찾아 자동으로 연결할 거래를 고른다.
 func (c *Captures) decide(ctx context.Context, userSub string, capture StoredCapture) ([]PaymentTarget, money.MatchDecision, error) {
-	query, ok := capture.query()
-	if !ok {
-		return nil, money.MatchDecision{}, nil
-	}
-	found, err := c.Repo.PaymentTargets(ctx, userSub, []TargetQuery{query})
-	if err != nil || len(found) != 1 {
+	account, err := c.account(ctx, userSub, capture.AccountID)
+	if err != nil {
 		return nil, money.MatchDecision{}, err
 	}
+	groups, err := c.targets(ctx, userSub, capture.queries(account.Kind == AccountBank))
+	if err != nil || len(groups) == 0 {
+		return nil, money.MatchDecision{}, err
+	}
+	found := slices.Concat(groups...)
 	var repeats []time.Time
 	if capture.OccurredAt != nil {
 		if repeats, err = c.Repo.RepeatTimes(ctx, userSub, capture); err != nil {
@@ -352,23 +485,23 @@ func (c *Captures) decide(ctx context.Context, userSub string, capture StoredCap
 		}
 		repeats = append(repeats, *capture.OccurredAt)
 	}
-	card, err := c.card(ctx, userSub, capture)
-	if err != nil {
-		return nil, money.MatchDecision{}, err
+	return found, judgeCapture(capture, capture.card(account), found, money.HasRepeatedPayment(repeats)), nil
+}
+
+// account는 ID를 모르거나 볼 수 없는 계정이면 빈 값이다.
+func (c *Captures) account(ctx context.Context, userSub string, id *domain.ID) (Account, error) {
+	if id == nil {
+		return Account{}, nil
 	}
-	return found[0], judgeCapture(capture, card, found[0], money.HasRepeatedPayment(repeats)), nil
+	accounts, err := c.Ledger.Accounts.AccountsByID(ctx, userSub, []domain.ID{*id})
+	return accounts[*id], err
 }
 
 // card는 결제한 카드의 끝 4자리이다. 알림에 없으면 계정에 적힌 값을 쓴다.
-func (c *Captures) card(ctx context.Context, userSub string, capture StoredCapture) (*string, error) {
-	if capture.CardLast4 != nil || capture.AccountID == nil {
-		return capture.CardLast4, nil
+func (c StoredCapture) card(account Account) *string {
+	if c.CardLast4 != nil {
+		return c.CardLast4
 	}
-	accounts, err := c.Ledger.Accounts.AccountsByID(ctx, userSub, []domain.ID{*capture.AccountID})
-	return captureMask(accounts[*capture.AccountID]), err
-}
-
-func captureMask(account Account) *string {
 	if account.Mask == nil || !captureLast4.MatchString(*account.Mask) {
 		return nil
 	}
@@ -384,6 +517,9 @@ func judgeCapture(capture StoredCapture, card *string, targets []PaymentTarget, 
 		sameCard := target.Account || card != nil && sameValue(card, target.Last4)
 		if !sameCard && card != nil && target.Last4 != nil {
 			continue
+		}
+		if target.Type == TypeTransfer && !capture.moves() && !target.Account {
+			continue // 이 은행에서 같은 방향으로 움직인 이체가 아니다
 		}
 		var minutes *int
 		if capture.OccurredAt != nil && target.Timed {
@@ -449,6 +585,7 @@ func (c *Captures) candidates(ctx context.Context, userSub string, capture Store
 }
 
 // linkAuto는 사람의 확인 없이 연결한다. 점수를 계산한 뒤에 거래가 바뀌었거나 자동으로 바꾸면 안 되는 거래이면 거짓이다.
+// 거래를 실제 금액으로 바꿀 수 없거나 저장이 거절되면 errAskPerson이고 아무것도 바꾸지 않는다.
 func (c *Captures) linkAuto(ctx context.Context, userSub string, capture StoredCapture, targets []PaymentTarget, chosen money.MatchCandidate) (bool, error) {
 	id, err := domain.ParseID(chosen.ID)
 	if err != nil {
@@ -460,21 +597,26 @@ func (c *Captures) linkAuto(ctx context.Context, userSub string, capture StoredC
 	}
 	tx := locked[id]
 	target := targets[slices.IndexFunc(targets, func(target PaymentTarget) bool { return target.TransactionID == id })]
-	query, _ := capture.query()
-	if tx == nil || tx.DeletedAt != nil || tx.Status == StatusVoided || tx.Type != query.Type || tx.Total != target.Total {
+	if tx == nil || tx.DeletedAt != nil || tx.Status == StatusVoided || tx.Type != target.Type || tx.Total != target.Total {
 		return false, nil
 	}
 	capture.MatchScore = &chosen.Score
 	if !capture.cancels() {
-		_, err = c.link(ctx, userSub, capture, *tx, CaptureResolution{}, false)
+		err = c.attempt(ctx, func(ctx context.Context) error {
+			_, err := c.link(ctx, userSub, capture, *tx, CaptureResolution{}, false)
+			return err
+		})
 		return err == nil, err
 	}
 	// 영수증이나 정산이 연결되었거나 사람이 확인한 거래는 자동으로 취소하지 않는다.
-	if !untouched(*tx) || len(tx.ReceiptIDs) > 0 || tx.Installment != nil ||
+	if !untouched(*tx) || len(tx.ReceiptIDs) > 0 || tx.Installment != nil || tx.HiddenInstallment ||
 		slices.ContainsFunc(tx.Shares, func(share TransactionShare) bool { return share.SettledJPY != 0 || share.SettlementID != nil }) {
 		return false, nil
 	}
-	_, err = c.void(ctx, userSub, capture, *tx, CaptureResolution{}, false)
+	err = c.attempt(ctx, func(ctx context.Context) error {
+		_, err := c.void(ctx, userSub, capture, *tx, CaptureResolution{}, false)
+		return err
+	})
 	return err == nil, err
 }
 
@@ -510,8 +652,11 @@ func (c *Captures) draft(ctx context.Context, userSub string, capture StoredCapt
 	if capture.AccountID == nil {
 		return c.review(ctx, userSub, capture)
 	}
-	_, err := c.create(ctx, userSub, capture, CaptureResolution{}, nil, false)
-	if errors.Is(err, domain.ErrValidation) {
+	err := c.attempt(ctx, func(ctx context.Context) error {
+		_, err := c.create(ctx, userSub, capture, CaptureResolution{}, nil, false)
+		return err
+	})
+	if errors.Is(err, errAskPerson) {
 		return c.review(ctx, userSub, capture) // 환율이 없거나 계정을 쓸 수 없다
 	}
 	return err
@@ -519,15 +664,23 @@ func (c *Captures) draft(ctx context.Context, userSub string, capture StoredCapt
 
 // create는 결제로 만든 거래를 저장하고 연결한다. original은 정정한 원래 거래이고, confirm은 사람이 확인한 경우이다.
 func (c *Captures) create(ctx context.Context, userSub string, capture StoredCapture, in CaptureResolution, original *Transaction, confirm bool) (StoredCapture, error) {
-	input, err := c.input(ctx, userSub, capture, in)
+	var refund refundSource
+	var err error
+	if capture.Kind == CaptureRefund {
+		if refund, err = c.refundSource(ctx, userSub, capture); err != nil {
+			return capture, err
+		}
+	}
+	// 비공개 거래를 공동 계정으로 결제했으면 기본값이 공유이므로 원래 거래의 공개 범위를 그대로 쓴다.
+	hidden := refund.hidden || original != nil && original.Visibility == VisibilityPrivate
+	if shared := in.Scope != nil && *in.Scope == ScopeShared; in.Visibility == nil && hidden && !shared {
+		in.Visibility = capturePtr(VisibilityPrivate)
+	}
+	input, err := c.input(ctx, userSub, capture, in, refund)
 	if err != nil {
 		return capture, err
 	}
 	if original != nil && (in.Scope == nil || *in.Scope != ScopeShared) {
-		// 비공개 거래를 공동 계정으로 결제했으면 기본값이 공유이므로 원래 거래의 공개 범위를 그대로 쓴다.
-		if original.Visibility == VisibilityPrivate {
-			input.Visibility = &original.Visibility
-		}
 		input.BeneficiarySub = original.BeneficiarySub
 	}
 	review := ReviewNeeded
@@ -556,7 +709,7 @@ func (c *Captures) create(ctx context.Context, userSub string, capture StoredCap
 	return c.close(ctx, userSub, capture)
 }
 
-func (c *Captures) input(ctx context.Context, userSub string, capture StoredCapture, in CaptureResolution) (TransactionInput, error) {
+func (c *Captures) input(ctx context.Context, userSub string, capture StoredCapture, in CaptureResolution, refund refundSource) (TransactionInput, error) {
 	if !capture.paid() {
 		return TransactionInput{}, invalid("금액")
 	}
@@ -565,7 +718,7 @@ func (c *Captures) input(ctx context.Context, userSub string, capture StoredCapt
 		return TransactionInput{}, err
 	}
 	input := TransactionInput{ID: draftID(capture), Type: TypeExpense, OccurredAt: at, OccurredTZ: capture.OccurredTZ, Total: *capture.Amount,
-		MerchantName: capture.MerchantText, CategoryID: in.CategoryID, Scope: in.Scope, TripID: in.TripID.Value}
+		MerchantName: capture.MerchantText, CategoryID: in.CategoryID, Scope: in.Scope, TripID: in.TripID.Value, Visibility: in.Visibility}
 	if capture.moves() {
 		input.Type, input.CategoryID, input.MerchantName = TypeTransfer, nil, nil
 		input.Note = capture.MerchantText
@@ -579,18 +732,20 @@ func (c *Captures) input(ctx context.Context, userSub string, capture StoredCapt
 		input.Entries = []EntryInput{{AccountID: from, AmountMinor: -capture.Amount.Minor}, {AccountID: to, AmountMinor: capture.Amount.Minor}}
 		return input, nil
 	}
-	if capture.Kind == CaptureRefund {
-		input.Type = TypeRefund
-		if input.RefundOf, err = c.refundOf(ctx, userSub, capture); err != nil {
-			return input, err
-		}
-	}
 	account := in.AccountID
 	if account == nil {
 		account = capture.AccountID
 	}
 	if account == nil {
 		return input, invalid("계정")
+	}
+	if capture.Kind == CaptureRefund {
+		if input.Type, err = c.depositType(ctx, userSub, *account, in.CategoryID, refund); err != nil {
+			return input, err
+		}
+		if input.Type == TypeRefund {
+			input.RefundOf = refund.of
+		}
 	}
 	if err := c.pay(ctx, userSub, capture, *account, &input); err != nil {
 		return input, err
@@ -633,6 +788,63 @@ func (c *Captures) pay(ctx context.Context, userSub string, capture StoredCaptur
 	return nil
 }
 
+// refundSource는 환불한 지출을 찾은 결과이다. hidden은 금액이 달라 원래 지출을 정하지 못했지만 같은 계정과 가게에 내 비공개 지출이
+// 있는 경우이다. 부분 환불을 공유로 저장하면 비공개 지출의 가게가 상대에게 보인다.
+type refundSource struct {
+	of     *domain.ID
+	hidden bool
+}
+
+func (c *Captures) refundSource(ctx context.Context, userSub string, capture StoredCapture) (refundSource, error) {
+	of, err := c.refundOf(ctx, userSub, capture)
+	if err != nil || of != nil {
+		return refundSource{of: of}, err
+	}
+	day, err := time.Parse(time.DateOnly, string(capture.date()))
+	if err != nil || capture.MerchantText == nil {
+		return refundSource{}, nil
+	}
+	from, to := money.CancelPeriod(day, false)
+	groups, err := c.targets(ctx, userSub, []TargetQuery{{Type: TypeExpense, AccountID: capture.AccountID, From: dateOf(from), To: dateOf(to), Hidden: true}})
+	if err != nil {
+		return refundSource{}, err
+	}
+	account, err := c.account(ctx, userSub, capture.AccountID)
+	if err != nil {
+		return refundSource{}, err
+	}
+	card := capture.card(account)
+	return refundSource{hidden: slices.ContainsFunc(slices.Concat(groups...), func(target PaymentTarget) bool {
+		return (target.Account || card != nil && sameValue(card, target.Last4)) && money.SameName(captureSimilarity(capture.MerchantText, target))
+	})}, nil
+}
+
+// depositType은 들어온 돈의 종류이다. 은행이 아니면 환불이다. 은행의 입금은 고른 분류를 따르고, 분류를 고르지 않았으면
+// 환불한 지출을 찾았을 때만 환불로 저장한다.
+func (c *Captures) depositType(ctx context.Context, userSub string, id domain.ID, categoryID *domain.ID, refund refundSource) (TransactionType, error) {
+	account, err := c.account(ctx, userSub, &id)
+	if err != nil || account.Kind != AccountBank {
+		return TypeRefund, err
+	}
+	if categoryID == nil {
+		if refund.of != nil || refund.hidden {
+			return TypeRefund, nil
+		}
+		return TypeIncome, nil
+	}
+	category, err := c.Ledger.Categories.Category(ctx, userSub, *categoryID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return TypeRefund, invalid("분류")
+	}
+	if err != nil {
+		return TypeRefund, err
+	}
+	if category.Flow == FlowIncome {
+		return TypeIncome, nil
+	}
+	return TypeRefund, nil
+}
+
 // refundOf는 환불한 원래 지출이다. 카드나 가게가 같은 거래가 하나일 때만 연결한다.
 func (c *Captures) refundOf(ctx context.Context, userSub string, capture StoredCapture) (*domain.ID, error) {
 	capture.Kind = CaptureCancel
@@ -672,9 +884,12 @@ func (c *Captures) attachTrip(ctx context.Context, userSub string, tx Transactio
 
 // link는 결제를 이미 있는 거래에 붙인다. 거래의 행이 잠겨 있어야 한다. confirm은 사람이 고른 경우이다.
 func (c *Captures) link(ctx context.Context, userSub string, capture StoredCapture, tx Transaction, in CaptureResolution, confirm bool) (StoredCapture, error) {
-	patch, err := c.linkPatch(ctx, userSub, capture, tx)
+	patch, exact, err := c.linkPatch(ctx, userSub, capture, tx)
 	if err != nil {
 		return capture, err
+	}
+	if !exact && !confirm {
+		return capture, errAskPerson
 	}
 	patch.CategoryID, patch.Scope, patch.TripID = in.CategoryID, in.Scope, in.TripID
 	if in.AccountID != nil && tx.Type != TypeTransfer {
@@ -703,19 +918,24 @@ func (c *Captures) link(ctx context.Context, userSub string, capture StoredCaptu
 //   - 추정 금액은 명세서의 청구액으로 확정한다. 사람이 확인한 거래에도 적용한다.
 //   - 예정 거래는 실제로 낸 금액으로 바꾸고 확정한다.
 //   - 가게는 영수증, 명세서, 메일, 알림 순서로, 시각은 영수증, 알림, 명세서 순서로 쓴다. 사람이 확인한 거래와 직접 입력한 값은 바꾸지 않는다.
-func (c *Captures) linkPatch(ctx context.Context, userSub string, capture StoredCapture, tx Transaction) (TransactionPatch, error) {
-	patch := TransactionPatch{Version: tx.Version}
+//
+// 두 번째 값이 거짓이면 예정 거래의 금액을 실제로 낸 금액으로 바꿀 수 없다. 사람이 고르지 않았으면 연결하지 않는다.
+func (c *Captures) linkPatch(ctx context.Context, userSub string, capture StoredCapture, tx Transaction) (TransactionPatch, bool, error) {
+	patch, exact := TransactionPatch{Version: tx.Version}, true
 	if tx.Status == StatusPending {
 		patch.Status = capturePtr(StatusPosted)
-		if capture.paid() && tx.Total.Currency == capture.Amount.Currency && tx.Total != *capture.Amount && len(tx.Entries) == 1 && len(tx.Splits) <= 1 {
-			patch.Total = capture.Amount
+		if capture.paid() && tx.Total.Currency == capture.Amount.Currency && tx.Total != *capture.Amount {
+			var err error
+			if exact, err = c.payActual(ctx, userSub, *capture.Amount, tx, &patch); err != nil {
+				return patch, false, err
+			}
 		}
 	}
 	if capture.Source == CaptureCSV && capture.paid() && tx.Type != TypeTransfer && len(tx.Entries) == 1 && tx.Entries[0].AmountState == AmountEstimated {
 		entry := tx.Entries[0]
 		accounts, err := c.Ledger.Accounts.AccountsByID(ctx, userSub, []domain.ID{entry.AccountID})
 		if err != nil {
-			return patch, err
+			return patch, false, err
 		}
 		// 상대의 비공개 계정으로 낸 거래의 금액은 고칠 수 없다.
 		if account, ok := accounts[entry.AccountID]; ok && account.Currency == capture.Amount.Currency && account.PointRate == nil {
@@ -723,11 +943,11 @@ func (c *Captures) linkPatch(ctx context.Context, userSub string, capture Stored
 		}
 	}
 	if !untouched(tx) || len(tx.ReceiptIDs) > 0 || tx.Type == TypeTransfer {
-		return patch, nil
+		return patch, exact, nil
 	}
 	sources, timed, err := c.Repo.LinkedSources(ctx, tx.ID)
 	if err != nil {
-		return patch, err
+		return patch, false, err
 	}
 	made := MadeFromCapture(tx)
 	better := made && !slices.ContainsFunc(sources, func(source CaptureSource) bool { return nameRank(source) >= nameRank(capture.Source) })
@@ -737,7 +957,39 @@ func (c *Captures) linkPatch(ctx context.Context, userSub string, capture Stored
 	if made && !timed && capture.OccurredAt != nil {
 		patch.OccurredAt, patch.OccurredTZ = capture.OccurredAt, &capture.OccurredTZ
 	}
-	return patch, nil
+	return patch, exact, nil
+}
+
+// payActual은 예정 거래의 금액을 실제로 낸 금액으로 바꾼다. 계정과 분류가 하나씩인 거래와, 수수료 없이 같은 통화로 옮기는 이체만 바꿀 수 있다.
+// 여러 줄로 나눈 거래는 어느 줄이 달라졌는지 알 수 없어 거짓을 반환한다.
+func (c *Captures) payActual(ctx context.Context, userSub string, actual money.Money, tx Transaction, patch *TransactionPatch) (bool, error) {
+	if tx.Type != TypeTransfer {
+		if len(tx.Entries) != 1 || len(tx.Splits) > 1 {
+			return false, nil
+		}
+		patch.Total = &actual
+		return true, nil
+	}
+	if len(tx.Entries) != 2 || len(tx.Splits) > 0 || tx.Entries[0].AmountMinor != -tx.Entries[1].AmountMinor {
+		return false, nil
+	}
+	accounts, err := c.Ledger.Accounts.AccountsByID(ctx, userSub, accountIDs(tx.Entries))
+	if err != nil {
+		return false, err
+	}
+	entries := make([]EntryInput, len(tx.Entries))
+	for i, entry := range tx.Entries {
+		account, ok := accounts[entry.AccountID]
+		if !ok || account.Currency != actual.Currency || account.PointRate != nil || max(entry.AmountMinor, -entry.AmountMinor) != tx.Total.Minor {
+			return false, nil
+		}
+		entries[i] = EntryInput{AccountID: entry.AccountID, AmountMinor: actual.Minor}
+		if entry.AmountMinor < 0 {
+			entries[i].AmountMinor = -actual.Minor
+		}
+	}
+	patch.Total, patch.Entries = &actual, &entries
+	return true, nil
 }
 
 // nameRank는 가게 이름의 정확한 순서이다.
@@ -822,6 +1074,12 @@ func (c *Captures) ResolveCapture(ctx context.Context, userSub string, id domain
 		if capture.cancels() && !capture.open() {
 			return domain.ErrConflict // 이미 취소한 거래를 되돌리지 않고 다른 거래를 취소하게 된다
 		}
+		if in.Action != CaptureDismiss {
+			// 같은 결제의 명세서나 알림을 자동으로 연결하는 작업과 동시에 실행하면 거래가 두 건 생긴다.
+			if err := c.Ledger.Transactions.LockAmounts(ctx, capture.amounts()); err != nil {
+				return err
+			}
+		}
 		locked, err := c.lock(ctx, userSub, capture.LinkedID, in.TransactionID)
 		if err != nil {
 			return err
@@ -882,14 +1140,21 @@ func (c *Captures) accept(ctx context.Context, userSub string, capture StoredCap
 		if capture.cancels() {
 			return capture, invalid("취소할 거래") // 취소할 거래를 골라야 한다
 		}
-		if in.AccountID != nil && !capture.moves() {
-			capture.AccountID = in.AccountID
-		}
-		if capture.AccountID == nil && !capture.moves() {
-			var err error
+		var err error
+		if capture.AccountID == nil && in.AccountID == nil && !capture.moves() {
 			if capture.AccountID, err = c.accountOf(ctx, userSub, capture); err != nil {
 				return capture, err
 			}
+		}
+		card, err := c.billedCard(ctx, userSub, capture, in)
+		if err != nil {
+			return capture, err
+		}
+		switch {
+		case card != nil: // 카드 대금은 은행에서 카드로 옮기는 이체이다
+			capture.Kind, in.AccountID = CaptureTransfer, card
+		case in.AccountID != nil && !capture.moves():
+			capture.AccountID = in.AccountID
 		}
 		return c.create(ctx, userSub, capture, in, nil, true)
 	}
@@ -912,6 +1177,27 @@ func (c *Captures) accept(ctx context.Context, userSub string, capture StoredCap
 	}
 	_, err = c.Ledger.Patch(ctx, userSub, previous.ID, patch)
 	return saved, err
+}
+
+// billedCard는 사람이 받은 은행 출금이 카드 대금이면 그 카드이다. 신용카드 계정을 골랐거나, 분류와 계정을 고르지 않았고 카드가 하나로 정해지면
+// 그 카드이다. 분류를 골랐으면 지출로 저장한다.
+func (c *Captures) billedCard(ctx context.Context, userSub string, capture StoredCapture, in CaptureResolution) (*domain.ID, error) {
+	if capture.Kind != CapturePayment || in.CategoryID != nil {
+		return nil, nil
+	}
+	bank, err := c.account(ctx, userSub, capture.AccountID)
+	if err != nil || bank.Kind != AccountBank {
+		return nil, err
+	}
+	if in.AccountID != nil {
+		chosen, err := c.account(ctx, userSub, in.AccountID)
+		if err != nil || chosen.Kind != AccountCreditCard {
+			return nil, err
+		}
+		return in.AccountID, nil
+	}
+	_, card, err := c.cardBill(ctx, userSub, capture)
+	return card, err
 }
 
 // PreviewCaptures는 저장하지 않고 명세서의 줄을 판정한다. 한 거래는 한 줄에만 연결한다.
@@ -942,7 +1228,7 @@ func (c *Captures) PreviewCaptures(ctx context.Context, userSub string, captures
 		}
 	}
 	var queries []TargetQuery
-	var at []int
+	var at []int // 조건마다 명세서의 줄
 	stored := make([]StoredCapture, len(captures))
 	for i, capture := range captures {
 		result[i].Status = PreviewNew
@@ -964,25 +1250,22 @@ func (c *Captures) PreviewCaptures(ctx context.Context, userSub string, captures
 		stored[i] = StoredCapture{Detail: capture.Detail, Capture: Capture{ID: capture.ID, Source: capture.Source, Kind: capture.Kind,
 			AccountID: capture.AccountID, Amount: capture.Amount, MerchantText: captureMerchant(capture.MerchantText), OccurredAt: capture.OccurredAt,
 			OccurredOn: capture.OccurredOn, OccurredTZ: zone, CardLast4: capture.CardLast4}}
-		if query, ok := stored[i].query(); ok {
+		for _, query := range stored[i].queries(accountAt(accounts, stored[i].AccountID).Kind == AccountBank) {
 			queries, at = append(queries, query), append(at, i)
 		}
 	}
-	if len(queries) == 0 {
-		return result, nil
-	}
-	found, err := c.Repo.PaymentTargets(ctx, userSub, queries)
+	groups, err := c.targets(ctx, userSub, queries)
 	if err != nil {
 		return nil, err
 	}
+	found := make([][]PaymentTarget, len(captures))
+	for n, group := range groups {
+		found[at[n]] = append(found[at[n]], group...)
+	}
 	used := make(map[domain.ID]bool)
-	for n, i := range at {
-		card := stored[i].CardLast4
-		if card == nil && stored[i].AccountID != nil {
-			card = captureMask(accounts[*stored[i].AccountID])
-		}
-		free := slices.DeleteFunc(found[n], func(target PaymentTarget) bool { return used[target.TransactionID] })
-		decision := judgeCapture(stored[i], card, free, false)
+	for i := range captures {
+		free := slices.DeleteFunc(found[i], func(target PaymentTarget) bool { return used[target.TransactionID] })
+		decision := judgeCapture(stored[i], stored[i].card(accountAt(accounts, stored[i].AccountID)), free, false)
 		if decision.Link == nil {
 			continue
 		}
@@ -994,4 +1277,11 @@ func (c *Captures) PreviewCaptures(ctx context.Context, userSub string, captures
 		result[i] = CapturePreview{Status: PreviewMatched, TransactionID: &id}
 	}
 	return result, nil
+}
+
+func accountAt(accounts map[domain.ID]Account, id *domain.ID) Account {
+	if id == nil {
+		return Account{}
+	}
+	return accounts[*id]
 }

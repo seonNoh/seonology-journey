@@ -26,6 +26,20 @@ func NormalizeMerchant(name string) string {
 	}, name))
 }
 
+// NamesCard는 은행 명세서의 이름이 카드 회사인지 확인한다. 반각으로 적은 명세서는 「ー」를 하이픈으로 쓰기도 한다.
+func NamesCard(name string) bool {
+	name = strings.ToLower(strings.Map(func(char rune) rune {
+		switch {
+		case unicode.IsSpace(char):
+			return -1
+		case char == '-' || char >= 0x2010 && char <= 0x2015 || char == 0x2212:
+			return 'ー'
+		}
+		return char
+	}, nfkc(name)))
+	return strings.Contains(name, "カード") || strings.Contains(name, "카드") || strings.Contains(name, "card")
+}
+
 func ignoredInName(char rune) bool {
 	return unicode.IsSpace(char) ||
 		char >= 0x1C && char <= 0x1F || // 기준 구현의 \s에 들어 있는 구분 문자

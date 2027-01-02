@@ -319,6 +319,10 @@ func (m *memory) MatchTargets(_ context.Context, _ string, query MatchQuery) ([]
 
 // ledger
 
+func (m *memory) CreateTransaction(ctx context.Context, userSub string, in ledger.TransactionInput) (ledger.Transaction, error) {
+	return m.Create(ctx, userSub, in)
+}
+
 func (m *memory) Create(_ context.Context, userSub string, in ledger.TransactionInput) (ledger.Transaction, error) {
 	if m.createError != nil {
 		return ledger.Transaction{}, m.createError

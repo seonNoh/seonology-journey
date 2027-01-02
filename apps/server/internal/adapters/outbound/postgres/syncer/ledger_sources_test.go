@@ -58,11 +58,11 @@ func TestSubqueriesCheckVisibility(t *testing.T) {
 			t.Errorf("%s has parameters but is not scoped", entity)
 		}
 	}
-	// 정산 계정, 지난 예산, 이월하는 예산의 기간, 지난 지출, 환불 원거래, 거래의 영수증과 수집한 결제, 스캔의 영수증,
+	// 정산 계정, 지난 예산, 이월하는 예산의 기간, 지난 지출, 환불 원거래, 거래의 할부 카드, 영수증과 수집한 결제, 스캔의 영수증,
 	// 영수증의 거래, 중복, 계정, 사진에 함께 찍힌 영수증,
 	// 정기 이체의 받는 계정과 마지막 거래, 카드 대금을 낸 거래, 결제의 계정과 거래, 적립 목표의 계정
-	if checked != 18 {
-		t.Errorf("%d subqueries were checked, want 18", checked)
+	if checked != 19 {
+		t.Errorf("%d subqueries were checked, want 19", checked)
 	}
 }
 

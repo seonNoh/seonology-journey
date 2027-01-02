@@ -12,9 +12,11 @@ import (
 
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres"
 	pgledger "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/ledger"
+	pgmail "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/mailimport"
 	pgnotices "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/notices"
 	pgreview "git.seonology.com/seonology/seonology-journey/apps/server/internal/adapters/outbound/postgres/review"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/ledger"
+	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/mailimport"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/notices"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/application/receipts"
 	"git.seonology.com/seonology/seonology-journey/apps/server/internal/domain"
@@ -102,8 +104,43 @@ func checkStage6Stores(t *testing.T, ctx context.Context, conn *pgx.Conn, stores
 		}
 	}
 	for name, run := range map[string]func(stage6){"Notices": checkNoticeStore, "Transactions": checkStage6Transactions, "Sources": checkStage6Sources,
-		"Review": checkStage6Review, "Cleanup": checkStage6Cleanup} {
+		"Review": checkStage6Review, "Cleanup": checkStage6Cleanup, "Owners": checkStage6Owners} {
 		t.Run(name, func(t *testing.T) { f := f; f.T = t; run(f) })
+	}
+}
+
+// 메일의 중복 키는 사람마다 따로 확인하고, 사람을 지우면 그 사람이 뺀 정기 지출 후보도 지운다.
+func checkStage6Owners(f stage6) {
+	mails := pgmail.Store{Source: f.stores[0]}
+	receive := func(owner string, keys ...string) bool {
+		f.Helper()
+		message := mailimport.NewMessage{ID: kitID(f.T), OwnerSub: owner, ReceivedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}
+		for _, key := range keys {
+			message.Keys = append(message.Keys, []byte(key))
+		}
+		created, err := mails.Create(f.ctx, message)
+		must(f.T, err)
+		f.Cleanup(func() { f.exec("DELETE FROM mail_messages WHERE id=$1", message.ID) })
+		return created
+	}
+	if !receive("admin-1", "새 키", "옛 키") || !receive("admin-2", "새 키", "옛 키") {
+		f.Error("상대가 받은 메일을 내 메일의 중복으로 봄")
+	}
+	if receive("admin-1", "새 키") || receive("admin-2", "다른 키", "새 키") {
+		f.Error("같은 사람이 다시 받은 메일을 저장함")
+	}
+
+	// 사용자 이름은 두 사람만 쓸 수 있으므로 되돌릴 트랜잭션에서 제약을 풀고 세 번째 사람을 만든다.
+	f.exec("BEGIN")
+	defer f.exec("ROLLBACK")
+	merchant := kitID(f.T)
+	f.exec("ALTER TABLE users DROP CONSTRAINT users_username_check")
+	f.exec("INSERT INTO users (sub,username,display_name) VALUES ('leaving','leaving','L')")
+	f.exec("INSERT INTO merchants (id,name,name_norm) VALUES ($1,'시험 구독','시험구독')", merchant)
+	f.exec("INSERT INTO recurring_dismissals (merchant_id,dismissed_by) VALUES ($1,'leaving')", merchant)
+	f.exec("DELETE FROM users WHERE sub='leaving'")
+	if n := f.count("SELECT count(*) FROM recurring_dismissals WHERE merchant_id=$1", merchant); n != 0 {
+		f.Error("지운 사람의 기록이 남음")
 	}
 }
 

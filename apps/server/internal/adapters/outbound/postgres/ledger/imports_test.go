@@ -20,8 +20,8 @@ func TestImportStatements(t *testing.T) {
 	if err := repo.SaveImport(ctx, me, value); err != nil {
 		t.Fatal(err)
 	}
-	if spec, ok := db.sent[0].args[4].(*string); !ok || spec != nil {
-		t.Errorf("형식을 찾지 못한 명세서의 spec %v", db.sent[0].args[4])
+	if spec, ok := db.sent[1].args[4].(*string); !ok || spec != nil { // 첫 문장은 이전 미리 보기를 지운다
+		t.Errorf("형식을 찾지 못한 명세서의 spec %v", db.sent[1].args[4])
 	}
 	if _, err := repo.LockImport(ctx, me, id); err != nil {
 		t.Fatal(err)
@@ -29,7 +29,7 @@ func TestImportStatements(t *testing.T) {
 	if err := repo.CommitImport(ctx, me, value); err != nil {
 		t.Fatal(err)
 	}
-	if lines, ok := db.sent[2].args[3].([]int); !ok || lines == nil {
+	if lines, ok := db.sent[3].args[3].([]int); !ok || lines == nil {
 		t.Error("제외한 줄이 NULL이다")
 	}
 	if err := repo.FinishImport(ctx, me, id, app.ImportDone); err != nil {

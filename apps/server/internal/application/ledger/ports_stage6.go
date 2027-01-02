@@ -60,8 +60,13 @@ type ImportUseCases interface {
 type InstallmentWriter interface {
 	// SaveInstallment는 거래를 저장한 트랜잭션에서 부르며 거래의 행이 잠겨 있다. in이 nil이면 할부를 지운다.
 	// 지출이 아니거나, 신용카드 한 장으로 내지 않았거나, 횟수와 금액이 범위를 벗어나면 domain.ErrValidation이다.
-	// 금액이나 날짜만 바뀐 거래에도 같은 in으로 부른다. 이미 낸 회차는 바꾸지 않는다.
+	// 이미 낸 회차와 사람이 수수료를 지운 회차는 바꾸지 않는다.
 	SaveInstallment(ctx context.Context, userSub string, saved Transaction, in *Installment) (*Installment, error)
+	// SplitAgain은 금액이나 날짜가 바뀐 거래의 회차를 저장된 조건으로 다시 계산한다. 할부가 없으면 아무것도 하지 않는다.
+	SplitAgain(ctx context.Context, userSub string, saved Transaction) error
+	// PurchaseChanged는 구매의 취소, 삭제, 되살리기를 이미 만든 수수료 거래에도 적용한다. 잔액을 다시 알려야 하는 계정을 반환하고
+	// TouchAccounts는 부르지 않는다. 사람이 따로 취소하거나 지운 수수료는 구매를 되돌려도 그대로 둔다.
+	PurchaseChanged(ctx context.Context, userSub string, before, after Transaction) ([]domain.ID, error)
 }
 
 // CaptureSink는 결제를 저장하는 유일한 입구이다. 휴대폰, 명세서, 메일이 함께 쓴다. *Captures가 구현한다.

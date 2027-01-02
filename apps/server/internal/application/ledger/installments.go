@@ -19,8 +19,10 @@ type InstallmentRepo interface {
 	InstallmentPlan(ctx context.Context, purchaseID domain.ID) (*InstallmentPlan, error)
 	SaveInstallmentPlan(ctx context.Context, plan InstallmentPlan) error
 	DeleteInstallmentPlan(ctx context.Context, planID domain.ID) error
-	// DropInstallmentFees는 사람이 지운 수수료 거래의 회차에서 수수료를 없앤다. 휴지통을 비운 뒤에 다시 만들지 않게 한다.
+	// DropInstallmentFees는 사람이 지운 수수료 거래의 회차를 FeeDropped로 바꾸고 할부의 수수료 합계에서도 뺀다. 휴지통을 비우거나
+	// 회차를 다시 계산해도 그 금액을 다시 만들지 않게 한다. 구매와 함께 지운 수수료는 되살릴 수 있으므로 그대로 둔다.
 	DropInstallmentFees(ctx context.Context) error
+	SetInstallmentFeeState(ctx context.Context, planID domain.ID, seqs []int, state FeeState) error
 	// DueInstallmentFees는 출금일이 되었지만 수수료 거래를 만들지 않은 회차이다.
 	DueInstallmentFees(ctx context.Context, today domain.Date) ([]InstallmentFee, error)
 	// RecordInstallmentFee는 만든 수수료 거래를 회차와 그 회차의 카드 대금에 연결한다.
@@ -38,6 +40,15 @@ type InstallmentPlan struct {
 	Charges    []InstallmentCharge // Seq 순서
 }
 
+// FeeState는 회차의 수수료를 만들 수 있는지와 구매를 되돌릴 때 함께 되돌릴지를 정한다.
+type FeeState string
+
+const (
+	FeeOpen    FeeState = "open"
+	FeeVoided  FeeState = "voided"  // 구매를 취소할 때 수수료 거래도 함께 취소했다
+	FeeDropped FeeState = "dropped" // 사람이 수수료 거래를 지웠다
+)
+
 type InstallmentCharge struct {
 	Seq              int
 	DueOn            domain.Date
@@ -45,6 +56,12 @@ type InstallmentCharge struct {
 	FeeMinor         int64
 	Paid             bool // 연결된 카드 대금을 지불했다
 	FeeTransactionID *domain.ID
+	FeeState         FeeState
+}
+
+// settled는 다시 계산할 때 바꾸지 않는 회차이다.
+func (c InstallmentCharge) settled() bool {
+	return c.Paid || c.FeeTransactionID != nil || c.FeeState == FeeDropped
 }
 
 // InstallmentFee의 UserSub는 구매한 거래를 만든 사람이다.
@@ -97,7 +114,7 @@ func (p *Plans) SaveInstallment(ctx context.Context, userSub string, saved Trans
 	}
 	var paid []money.InstallmentCharge
 	for i, charge := range plan.Charges {
-		if charge.Paid || charge.FeeTransactionID != nil {
+		if charge.settled() {
 			paid = paid[:0]
 			for _, done := range plan.Charges[:i+1] { // 앞 회차는 모두 낸 것으로 본다.
 				paid = append(paid, money.InstallmentCharge{DueOn: dateTime(done.DueOn), Principal: done.PrincipalMinor, Fee: done.FeeMinor})
@@ -119,6 +136,79 @@ func (p *Plans) SaveInstallment(ctx context.Context, userSub string, saved Trans
 	}
 	result := *in
 	return &result, nil
+}
+
+func (p *Plans) SplitAgain(ctx context.Context, userSub string, saved Transaction) error {
+	plan, err := p.Repo.InstallmentPlan(ctx, saved.ID)
+	if err != nil || plan == nil {
+		return err
+	}
+	_, err = p.SaveInstallment(ctx, userSub, saved, &Installment{Count: plan.Count, FeeMinor: plan.FeeMinor, FirstDue: plan.FirstDue})
+	return err
+}
+
+func (p *Plans) PurchaseChanged(ctx context.Context, userSub string, before, after Transaction) ([]domain.ID, error) {
+	deleted, restored := before.DeletedAt == nil && after.DeletedAt != nil, before.DeletedAt != nil && after.DeletedAt == nil
+	voided, reopened := before.Status != StatusVoided && after.Status == StatusVoided, before.Status == StatusVoided && after.Status != StatusVoided
+	if !deleted && !restored && !voided && !reopened {
+		return nil, nil
+	}
+	plan, err := p.Repo.InstallmentPlan(ctx, after.ID)
+	if err != nil || plan == nil {
+		return nil, err
+	}
+	var ids []domain.ID
+	for _, charge := range plan.Charges {
+		if charge.FeeTransactionID != nil {
+			ids = append(ids, *charge.FeeTransactionID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	locked, err := p.Ledger.Transactions.LockTransactions(ctx, userSub, ids)
+	if err != nil {
+		return nil, err
+	}
+	var touched []domain.ID
+	var changed []int
+	for _, charge := range plan.Charges {
+		at := slices.IndexFunc(locked, func(tx Transaction) bool { return charge.FeeTransactionID != nil && tx.ID == *charge.FeeTransactionID })
+		if at < 0 {
+			continue
+		}
+		fee := locked[at]
+		accounts := accountIDs(fee.Entries)
+		switch {
+		case deleted && fee.DeletedAt == nil:
+			err = p.Ledger.Transactions.DeleteTransaction(ctx, userSub, fee.ID)
+		case restored && fee.DeletedAt != nil && fee.DeletedAt.Equal(*before.DeletedAt): // 한 트랜잭션에서 지운 거래는 시각이 같다
+			_, err = p.Ledger.Transactions.RestoreTransaction(ctx, userSub, fee.ID, fee.Version)
+		case voided && fee.DeletedAt == nil && fee.Status != StatusVoided:
+			changed = append(changed, charge.Seq)
+			_, accounts, err = p.Ledger.apply(ctx, userSub, fee, TransactionPatch{Version: fee.Version, Status: capturePtr(StatusVoided)})
+		case reopened && charge.FeeState == FeeVoided:
+			changed = append(changed, charge.Seq)
+			if fee.DeletedAt != nil || fee.Status != StatusVoided {
+				continue
+			}
+			_, accounts, err = p.Ledger.apply(ctx, userSub, fee, TransactionPatch{Version: fee.Version, Status: capturePtr(StatusPosted)})
+		default:
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		touched = append(touched, accounts...)
+	}
+	if len(changed) == 0 {
+		return touched, nil
+	}
+	state := FeeOpen
+	if voided {
+		state = FeeVoided
+	}
+	return touched, p.Repo.SetInstallmentFeeState(ctx, plan.ID, changed, state)
 }
 
 // instRemove는 할부와 이미 만든 수수료 거래를 함께 없앤다.
@@ -188,7 +278,7 @@ func (p *Plans) instFee(ctx context.Context, fee InstallmentFee) (TransactionInp
 		return fail(err)
 	}
 	at := slices.IndexFunc(plan.Charges, func(charge InstallmentCharge) bool { return charge.Seq == fee.Seq })
-	if at < 0 || plan.Charges[at].FeeMinor == 0 || plan.Charges[at].FeeTransactionID != nil {
+	if at < 0 || plan.Charges[at].FeeMinor == 0 || plan.Charges[at].FeeTransactionID != nil || plan.Charges[at].FeeState == FeeDropped {
 		return fail(nil)
 	}
 	charge := plan.Charges[at]

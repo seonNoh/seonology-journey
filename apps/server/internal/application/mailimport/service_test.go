@@ -357,6 +357,9 @@ func TestImportPDF(t *testing.T) {
 		if !id.Valid() || in.Source != receipts.SourceEmail || in.MailID == nil {
 			t.Error("스캔의 식별자나 출처가 다릅니다")
 		}
+		if in.Visibility == nil || *in.Visibility != ledger.VisibilityPrivate {
+			t.Error("메일의 영수증을 상대에게 공개했습니다")
+		}
 	}
 }
 

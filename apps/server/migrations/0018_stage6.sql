@@ -17,7 +17,7 @@ CREATE INDEX card_statements_due_idx ON card_statements (due_on);
 
 CREATE TABLE recurring_dismissals (                          -- 정기 지출 후보에서 뺀 가게
   merchant_id   uuid        PRIMARY KEY REFERENCES merchants(id) ON DELETE CASCADE,
-  dismissed_by  text        NOT NULL REFERENCES users(sub),
+  dismissed_by  text        NOT NULL REFERENCES users(sub) ON DELETE CASCADE,
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
@@ -29,11 +29,12 @@ CREATE TABLE installment_charges (                           -- 할부 회차. �
   fee_minor           bigint   NOT NULL DEFAULT 0 CHECK (fee_minor >= 0),
   statement_id        uuid     REFERENCES card_statements(id) ON DELETE SET NULL,
   fee_transaction_id  uuid     REFERENCES ledger_transactions(id) ON DELETE SET NULL,
+  fee_state           text     NOT NULL DEFAULT 'open' CHECK (fee_state IN ('open', 'voided', 'dropped')),  -- voided는 구매와 함께 취소, dropped는 사람이 지움
   PRIMARY KEY (plan_id, seq)
 );
 CREATE INDEX installment_charges_due_idx ON installment_charges (due_on);
 
-CREATE TABLE ledger_imports (                                -- 올린 명세서. 원본은 30일 뒤 비운다
+CREATE TABLE ledger_imports (                                -- 올린 명세서. 확정하지 않으면 하루 뒤 지우고, 확정하면 원본을 30일 뒤 비운다
   id              uuid        PRIMARY KEY,
   owner_sub       text        NOT NULL REFERENCES users(sub) ON DELETE CASCADE,
   account_id      uuid        NOT NULL REFERENCES ledger_accounts(id),
@@ -55,7 +56,7 @@ CREATE INDEX ledger_imports_raw_idx ON ledger_imports (raw_expires_at);
 
 CREATE TABLE mail_messages (                                 -- 처리한 메일. 같은 메일은 한 번만 처리한다
   id              uuid        PRIMARY KEY,
-  message_key     bytea       NOT NULL UNIQUE,               -- Message-ID의 HMAC-SHA256
+  message_key     bytea       NOT NULL,                      -- Message-ID의 HMAC-SHA256. 보낸 사람이 정하는 값이므로 사람마다 따로 확인한다
   owner_sub       text        NOT NULL REFERENCES users(sub) ON DELETE CASCADE,
   kind            text        CHECK (kind IN ('payment', 'booking', 'receipt', 'other')),
   state           text        NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'done', 'failed')),
@@ -68,7 +69,8 @@ CREATE TABLE mail_messages (                                 -- 처리한 메일
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now(),
   CHECK ((raw_enc IS NULL) = (raw_key_id IS NULL)),
-  CHECK (subject_enc IS NULL OR raw_key_id IS NOT NULL)
+  CHECK (subject_enc IS NULL OR raw_key_id IS NOT NULL),
+  UNIQUE (owner_sub, message_key)
 );
 CREATE INDEX mail_messages_raw_idx ON mail_messages (raw_expires_at);
 CREATE INDEX mail_messages_list_idx ON mail_messages (owner_sub, received_at DESC, id DESC);

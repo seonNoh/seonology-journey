@@ -20,7 +20,8 @@ const ImportJob = "ledger.import"
 
 const (
 	importTable       = "ledger_imports"
-	importRawDays     = 30
+	previewRawDays    = 1  // 확정하지 않은 명세서의 보관 기간
+	importRawDays     = 30 // 확정한 뒤의 보관 기간
 	importProfileName = 60
 )
 
@@ -69,10 +70,11 @@ type ImportRepo interface {
 	ImportProfiles(ctx context.Context) ([]ImportProfile, error)
 	// SaveImportProfile은 이름이 같은 형식을 바꾼다. 처음부터 있던 형식의 이름이면 domain.ErrAlreadyExists이다.
 	SaveImportProfile(ctx context.Context, profile ImportProfile) (ImportProfile, error)
+	// SaveImport는 같은 계정에 같은 파일로 만든 미리 보기가 남아 있으면 새 미리 보기로 바꾼다.
 	SaveImport(ctx context.Context, userSub string, value StoredImport) error
 	// LockImport는 트랜잭션이 끝날 때까지 행을 잠근다.
 	LockImport(ctx context.Context, userSub string, id domain.ID) (StoredImport, error)
-	// CommitImport는 상태를 committed로 바꾸고 형식과 제외한 줄을 저장한다.
+	// CommitImport는 상태를 committed로 바꾸고 형식, 제외한 줄, 원본의 보관 기한을 저장한다.
 	CommitImport(ctx context.Context, userSub string, value StoredImport) error
 	// FinishImport는 committed인 명세서의 상태만 바꾼다.
 	FinishImport(ctx context.Context, userSub string, id domain.ID, state ImportState) error
@@ -141,7 +143,7 @@ func (i *Imports) Preview(ctx context.Context, userSub string, in ImportFile) (I
 	}
 	sum := sha256.Sum256(in.Data)
 	stored := StoredImport{ID: id, AccountID: account.ID, Encoding: texts[0].encoding, SHA256: sum[:], Raw: &sealed,
-		RawExpiresAt: i.now().AddDate(0, 0, importRawDays), State: ImportPreviewed}
+		RawExpiresAt: i.now().AddDate(0, 0, previewRawDays), State: ImportPreviewed}
 	preview := ImportPreview{ID: id, Encoding: texts[0].encoding}
 	records := texts[0].records
 	if known {
@@ -319,7 +321,7 @@ func (i *Imports) Commit(ctx context.Context, userSub string, in ImportCommit) (
 		if result.Succeeded, err = i.save(ctx, userSub, captures); err != nil {
 			return err
 		}
-		stored.ExcludedLines = excluded
+		stored.ExcludedLines, stored.RawExpiresAt = excluded, i.now().AddDate(0, 0, importRawDays)
 		if err := i.Repo.CommitImport(ctx, userSub, stored); err != nil {
 			return err
 		}

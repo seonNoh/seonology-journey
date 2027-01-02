@@ -31,8 +31,9 @@ func (s Store) Create(ctx context.Context, message app.NewMessage) (bool, error)
 		return false, domain.ErrValidation
 	}
 	tag, err := s.DB(ctx).Exec(ctx, `INSERT INTO mail_messages (id,message_key,owner_sub,received_at,raw_expires_at)
-		SELECT $1::uuid,$2::bytea,$3::text,$4::timestamptz,$5::timestamptz WHERE NOT EXISTS (SELECT 1 FROM mail_messages WHERE message_key=ANY($6::bytea[]))
-		ON CONFLICT (message_key) DO NOTHING`, message.ID, message.Keys[0], message.OwnerSub, message.ReceivedAt, message.ExpiresAt, message.Keys)
+		SELECT $1::uuid,$2::bytea,$3::text,$4::timestamptz,$5::timestamptz WHERE NOT EXISTS (SELECT 1 FROM mail_messages
+			WHERE owner_sub=$3 AND message_key=ANY($6::bytea[]))
+		ON CONFLICT (owner_sub,message_key) DO NOTHING`, message.ID, message.Keys[0], message.OwnerSub, message.ReceivedAt, message.ExpiresAt, message.Keys)
 	return tag.RowsAffected() == 1, pgkit.DatabaseError(err)
 }
 

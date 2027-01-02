@@ -33,14 +33,15 @@ const (
 
 // Captures는 결제 수집과 교통카드이다.
 type Captures struct {
-	Ledger   *Service // 거래는 Writer의 함수로만 바꾼다
-	Repo     CaptureRepo
-	Jobs     kit.JobQueue
-	Cipher   secret.Cipher
-	Hasher   secret.Hasher
-	Notifier Notifier // nil이면 자동 확정을 알리지 않는다
-	Log      *slog.Logger
-	Now      func() time.Time // 시험에서만 바꾼다. nil이면 time.Now이다
+	Ledger     *Service // 거래는 Writer의 함수로만 바꾼다
+	Repo       CaptureRepo
+	Savepoints ports.Savepointer // 자동 처리가 도중에 거절되면 그 결제만 되돌리고 확인함에 올린다
+	Jobs       kit.JobQueue
+	Cipher     secret.Cipher
+	Hasher     secret.Hasher
+	Notifier   Notifier // nil이면 자동 확정을 알리지 않는다
+	Log        *slog.Logger
+	Now        func() time.Time // 시험에서만 바꾼다. nil이면 time.Now이다
 }
 
 // CaptureRepo는 Captures의 저장소이다. postgres/ledger의 Repository가 구현한다.
@@ -57,10 +58,10 @@ type CaptureRepo interface {
 	CapturesByKeys(ctx context.Context, userSub string, keys [][]byte) ([]Capture, error)
 	// SaveMatch는 연결 상태를 저장하고 version을 올린다. 확정했으면 원문의 보관 기간을 rawUntil로 줄인다.
 	SaveMatch(ctx context.Context, userSub string, capture StoredCapture, rawUntil *time.Time) (StoredCapture, error)
-	// LockAmount는 같은 통화와 금액의 연결을 한 번에 하나만 실행하게 한다. 트랜잭션이 끝나면 풀린다.
-	LockAmount(ctx context.Context, amount money.Money) error
 	// PaymentTargets는 조건마다 후보 거래를 찾는다. 결과의 순서와 수는 queries와 같다.
 	PaymentTargets(ctx context.Context, userSub string, queries []TargetQuery) ([][]PaymentTarget, error)
+	// CardBills는 bank에서 from부터 to까지 나갈 카드 대금 가운데 금액이 같은 카드이다. 출금 계정을 정하지 않은 카드도 들어 있다.
+	CardBills(ctx context.Context, userSub string, bank domain.ID, amount money.Money, from, to domain.Date) ([]domain.ID, error)
 	// RepeatTimes는 같은 경로, 카드, 금액으로 10분 안에 들어온 내 다른 결제의 시각이다.
 	RepeatTimes(ctx context.Context, userSub string, capture StoredCapture) ([]time.Time, error)
 	// LinkedSources는 거래에 붙은 결제의 경로이다. timed는 그 가운데 시각을 아는 결제가 있는지를 뜻한다.
@@ -187,6 +188,9 @@ func (c *Captures) fromDevice(userSub string, in CaptureInput) (NewCapture, erro
 	}
 	if (in.Source == CaptureNFC) != (in.Transit != nil) {
 		return capture, invalid("교통카드 기록")
+	}
+	if in.Source == CaptureNFC && (in.MaskedText != nil || in.MerchantText != nil) {
+		return capture, invalid("교통카드의 글자") // 카드 번호가 섞여 들어올 수 있다. 앱은 보내지 않는다
 	}
 	if in.Transit != nil {
 		return capture, c.addTransit(&capture, *in.Transit)

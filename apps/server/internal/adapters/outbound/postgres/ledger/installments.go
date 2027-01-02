@@ -26,11 +26,11 @@ func (r Repository) InstallmentPlan(ctx context.Context, purchaseID domain.ID) (
 	}
 	plan := plans[0]
 	rows, err = db.Query(ctx, `SELECT h.seq,h.due_on::text,h.principal_minor,h.fee_minor,
-			coalesce((SELECT s.state='paid' FROM card_statements s WHERE s.id=h.statement_id),false),h.fee_transaction_id
+			coalesce((SELECT s.state='paid' FROM card_statements s WHERE s.id=h.statement_id),false),h.fee_transaction_id,h.fee_state
 		FROM installment_charges h WHERE h.plan_id=$1 ORDER BY h.seq`, plan.ID)
 	plan.Charges, err = collect(rows, err, func(row pgx.Row) (app.InstallmentCharge, error) {
 		var v app.InstallmentCharge
-		err := row.Scan(&v.Seq, &v.DueOn, &v.PrincipalMinor, &v.FeeMinor, &v.Paid, &v.FeeTransactionID)
+		err := row.Scan(&v.Seq, &v.DueOn, &v.PrincipalMinor, &v.FeeMinor, &v.Paid, &v.FeeTransactionID, &v.FeeState)
 		return v, err
 	})
 	return &plan, err
@@ -67,15 +67,29 @@ func (r Repository) DeleteInstallmentPlan(ctx context.Context, planID domain.ID)
 }
 
 func (r Repository) DropInstallmentFees(ctx context.Context) error {
-	_, err := r.DB(ctx).Exec(ctx, `UPDATE installment_charges h SET fee_minor=0,fee_transaction_id=NULL FROM ledger_transactions t
-		WHERE t.id=h.fee_transaction_id AND t.deleted_at IS NOT NULL`)
+	// 구매를 먼저 잠근다. 구매를 고치는 쪽도 구매, 할부 순서로 잠근다.
+	_, err := r.DB(ctx).Exec(ctx, `WITH gone AS MATERIALIZED (
+			SELECT h.plan_id,h.seq,h.fee_minor,q.purchase_transaction_id AS purchase_id FROM installment_charges h
+				INNER JOIN installment_plans q ON q.id=h.plan_id INNER JOIN ledger_transactions p ON p.id=q.purchase_transaction_id
+				INNER JOIN ledger_transactions f ON f.id=h.fee_transaction_id
+			WHERE f.deleted_at IS NOT NULL AND p.deleted_at IS DISTINCT FROM f.deleted_at ORDER BY p.id FOR UPDATE OF p),
+		charges AS (UPDATE installment_charges h SET fee_minor=0,fee_transaction_id=NULL,fee_state='dropped' FROM gone g
+			WHERE h.plan_id=g.plan_id AND h.seq=g.seq),
+		plans AS (UPDATE installment_plans q SET fee_minor=greatest(q.fee_minor-g.fee,0) FROM (SELECT plan_id,sum(fee_minor)::bigint AS fee FROM gone GROUP BY plan_id) g
+			WHERE q.id=g.plan_id)
+		UPDATE ledger_transactions r SET version=version+1,updated_at=now() WHERE r.id IN (SELECT purchase_id FROM gone)`)
+	return kit.DatabaseError(err)
+}
+
+func (r Repository) SetInstallmentFeeState(ctx context.Context, planID domain.ID, seqs []int, state app.FeeState) error {
+	_, err := r.DB(ctx).Exec(ctx, "UPDATE installment_charges SET fee_state=$3 WHERE plan_id=$1 AND seq=ANY($2::int[])", planID, seqs, string(state))
 	return kit.DatabaseError(err)
 }
 
 func (r Repository) DueInstallmentFees(ctx context.Context, today domain.Date) ([]app.InstallmentFee, error) {
 	rows, err := r.DB(ctx).Query(ctx, `SELECT t.id,h.seq,t.created_by FROM installment_charges h INNER JOIN installment_plans q ON q.id=h.plan_id
 			INNER JOIN ledger_transactions t ON t.id=q.purchase_transaction_id
-		WHERE h.due_on<=$1::text::date AND h.fee_minor>0 AND h.fee_transaction_id IS NULL AND t.deleted_at IS NULL AND t.status='posted'
+		WHERE h.due_on<=$1::text::date AND h.fee_minor>0 AND h.fee_transaction_id IS NULL AND h.fee_state<>'dropped' AND t.deleted_at IS NULL AND t.status='posted'
 		ORDER BY h.due_on,h.plan_id,h.seq`, string(today))
 	return collect(rows, err, func(row pgx.Row) (app.InstallmentFee, error) {
 		var v app.InstallmentFee

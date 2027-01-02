@@ -195,7 +195,7 @@ func (a *API) CreateTransaction(ctx context.Context, req gen.CreateTransactionRe
 		}
 	}
 	model, err := saveOnce(ctx, a, http.StatusCreated, func(ctx context.Context) (ledger.Transaction, error) {
-		return a.Ledger.Create(ctx, sub(ctx), input)
+		return a.Ledger.CreateTransaction(ctx, sub(ctx), input)
 	}, transactionModel)
 	if err != nil {
 		return nil, err

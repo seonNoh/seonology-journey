@@ -41,6 +41,7 @@ func (s *Service) BatchTransactions(ctx context.Context, userSub string, in Batc
 			}
 		}
 		var touched []domain.ID
+		var purchases [][2]Transaction
 		for _, item := range in.Items {
 			tx, ok := current[item.ID]
 			if !ok {
@@ -55,8 +56,11 @@ func (s *Service) BatchTransactions(ctx context.Context, userSub string, in Batc
 			switch in.Action {
 			case BatchDelete:
 				err = s.Transactions.DeleteTransaction(ctx, userSub, tx.ID)
+				purchases = append(purchases, [2]Transaction{tx, s.trashed(tx)})
 			case BatchRestore:
-				_, err = s.Transactions.RestoreTransaction(ctx, userSub, tx.ID, tx.Version)
+				var restored Transaction
+				restored, err = s.Transactions.RestoreTransaction(ctx, userSub, tx.ID, tx.Version)
+				purchases = append(purchases, [2]Transaction{tx, restored})
 			default:
 				one := patch
 				one.Version = tx.Version
@@ -71,6 +75,14 @@ func (s *Service) BatchTransactions(ctx context.Context, userSub string, in Batc
 			}
 			touched = append(touched, accounts...)
 			result.Succeeded = append(result.Succeeded, tx.ID)
+		}
+		// 고른 거래에 수수료도 들어 있을 수 있다. 먼저 처리하면 그 거래의 버전이 바뀌므로 모두 처리한 뒤에 적용한다.
+		for _, purchase := range purchases {
+			fees, err := s.purchaseChanged(ctx, userSub, purchase[0], purchase[1])
+			if err != nil {
+				return err
+			}
+			touched = append(touched, fees...)
 		}
 		return s.Accounts.TouchAccounts(ctx, userSub, touched)
 	})

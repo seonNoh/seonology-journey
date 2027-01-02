@@ -515,8 +515,24 @@ func TestParseBooking(t *testing.T) {
 	bookings.document = nil
 	id, job = f.submit(t, owner, ledger.VisibilityPrivate, &trip, jpegFile(t, 3))
 	f.run(t, job)
-	if scan := f.db.scans[id]; scan.State != ScanDone || scan.Booking != nil || bookings.document != nil {
-		t.Error("개인 예약표의 원본을 함께 보는 여행 사진으로 넘겼습니다")
+	if scan := f.db.scans[id]; scan.State != ScanDone || scan.Booking == nil || *scan.BookingState != BookingOpen || bookings.trip.Valid() {
+		t.Error("개인 예약표의 초안을 만들지 않았거나 원본을 함께 보는 여행 사진으로 넘겼습니다")
+	}
+}
+
+// 메일의 영수증은 본인이 공개 여부를 정할 때까지 자동으로 확정하지 않는다.
+func TestParseMailReceiptWaitsForOwner(t *testing.T) {
+	for source, want := range map[Source]ReviewState{SourceEmail: ReviewNeeded, SourceShare: ReviewAutoConfirmed} {
+		f := newFixture(t, answer{raw: document(t, nil)})
+		f.db.stats = ReviewStats{Reviewed: 100}
+		id, job := f.submit(t, owner, ledger.VisibilityPrivate, nil, jpegFile(t, 1))
+		scan := f.db.scans[id]
+		scan.Source = source
+		f.db.scans[id] = scan
+		f.run(t, job)
+		if got := f.of(t, id)[0]; got.ReviewState != want || got.Visibility != ledger.VisibilityPrivate {
+			t.Errorf("%s: %s %s", source, got.ReviewState, got.Visibility)
+		}
 	}
 }
 
@@ -535,7 +551,7 @@ func TestParseBookingTurnedPrivate(t *testing.T) {
 	var job domain.OutboxJob
 	id, job = f.submit(t, owner, ledger.VisibilityShared, &trip, jpegFile(t, 1))
 	f.run(t, job)
-	if scan := f.db.scans[id]; scan.State != ScanDone || scan.Booking != nil || bookings.document != nil {
+	if scan := f.db.scans[id]; scan.State != ScanDone || scan.Booking == nil || bookings.trip.Valid() {
 		t.Error("인식하는 동안 개인으로 바꾼 예약표를 함께 보는 여행 사진으로 넘겼습니다")
 	}
 }

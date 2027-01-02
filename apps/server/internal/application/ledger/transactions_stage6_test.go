@@ -13,13 +13,26 @@ import (
 
 // planned는 할부를 저장할 때 받은 값을 기록한다.
 type planned struct {
-	calls []*Installment
-	err   error
+	calls   []*Installment
+	changes [][2]TransactionStatus
+	err     error
 }
 
 func (p *planned) SaveInstallment(_ context.Context, _ string, _ Transaction, in *Installment) (*Installment, error) {
 	p.calls = append(p.calls, in)
 	return in, p.err
+}
+
+func (p *planned) SplitAgain(_ context.Context, _ string, saved Transaction) error {
+	p.calls = append(p.calls, saved.Installment)
+	return p.err
+}
+
+func (p *planned) PurchaseChanged(_ context.Context, _ string, before, after Transaction) ([]domain.ID, error) {
+	if before.Status != after.Status {
+		p.changes = append(p.changes, [2]TransactionStatus{before.Status, after.Status})
+	}
+	return nil, p.err
 }
 
 func TestRecurringFields(t *testing.T) {
@@ -84,6 +97,9 @@ func TestInstallmentCalls(t *testing.T) {
 	step("해제", 5, false, TransactionPatch{Installment: ports.PatchField[Installment]{Set: true}})
 	if plans.calls[4] != nil {
 		t.Error("해제할 때 할부를 넘겼다")
+	}
+	if !slices.Equal(plans.changes, [][2]TransactionStatus{{StatusPosted, StatusVoided}}) {
+		t.Errorf("알린 상태 %v", plans.changes)
 	}
 	step("할부가 없는 거래의 해제", 5, false, TransactionPatch{Installment: ports.PatchField[Installment]{Set: true}})
 	step("할부가 없는 거래의 금액", 5, false, TransactionPatch{Total: &money.Money{Minor: 9000, Currency: "JPY"}})

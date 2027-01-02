@@ -539,8 +539,12 @@ func TestImportStoresSealedOriginal(t *testing.T) {
 	w := newImportWorld(t)
 	data := importFixture(t, "smbc.csv")
 	stored := w.stored[w.preview(t, "smbc.csv").ID]
-	if bytes.Contains(stored.Raw.Data, data[:20]) || stored.RawExpiresAt != w.clock.AddDate(0, 0, 30) {
-		t.Errorf("보관 기한 %s", stored.RawExpiresAt)
+	if bytes.Contains(stored.Raw.Data, data[:20]) || stored.RawExpiresAt != w.clock.AddDate(0, 0, 1) {
+		t.Errorf("확정하지 않은 명세서의 보관 기한 %s", stored.RawExpiresAt)
+	}
+	w.commit(t, ImportCommit{ImportID: stored.ID})
+	if until := w.stored[stored.ID].RawExpiresAt; until != w.clock.AddDate(0, 0, 30) {
+		t.Errorf("확정한 명세서의 보관 기한 %s", until)
 	}
 	if plain, err := w.Cipher.Open("ledger_imports", stored.ID, *stored.Raw); err != nil || !bytes.Equal(plain, data) {
 		t.Errorf("원본을 열 수 없다: %v", err)

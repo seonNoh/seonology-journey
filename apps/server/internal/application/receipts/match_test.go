@@ -130,6 +130,10 @@ func (w *matchWorld) LockTransactions(_ context.Context, _ string, ids []domain.
 	return found, nil
 }
 
+func (w *matchWorld) CreateTransaction(ctx context.Context, userSub string, in ledger.TransactionInput) (ledger.Transaction, error) {
+	return w.Create(ctx, userSub, in)
+}
+
 func (w *matchWorld) Create(_ context.Context, userSub string, in ledger.TransactionInput) (ledger.Transaction, error) {
 	value := ledger.Transaction{ID: in.ID, Type: in.Type, Status: ledger.StatusPosted, ReviewState: ledger.ReviewConfirmed, OccurredAt: in.OccurredAt,
 		BookedOn: domain.Date(in.OccurredAt.In(time.FixedZone("JST", 9*60*60)).Format(time.DateOnly)), Total: in.Total, MerchantName: in.MerchantName,

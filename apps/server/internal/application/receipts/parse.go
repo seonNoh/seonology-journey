@@ -199,15 +199,10 @@ func (r *recognition) execute(ctx context.Context) error {
 		document = r.recheck(ctx, parts, document)
 	}
 	var booking *domain.VoucherDraft
-	// 여행이 있으면 예약표 원본을 두 사람이 함께 보는 여행 사진으로 저장한다. 개인으로 올린 스캔은 상대에게 보이지 않도록 초안을 만들지 않는다.
-	draft := document.DocType == receipt.DocBooking && s.Bookings != nil && r.scan.Visibility == ledger.VisibilityShared
-	if draft {
-		if draft, err = r.stillShared(ctx); err != nil {
-			return err
-		}
-	}
-	if draft {
-		if booking, err = r.parseBooking(ctx); err != nil && len(document.Receipts) == 0 {
+	if draft, shared, err := r.audience(ctx, document.DocType == receipt.DocBooking && s.Bookings != nil); err != nil {
+		return err
+	} else if draft {
+		if booking, err = r.parseBooking(ctx, shared); err != nil && len(document.Receipts) == 0 {
 			return err
 		}
 	} else if document.DocType != receipt.DocBooking && len(document.Receipts) == 0 {
@@ -523,17 +518,21 @@ func overlapping(top, bottom []receipt.ParsedItem) int {
 	return 0
 }
 
-// stillShared는 인식하는 동안 스캔을 개인으로 바꾸거나 지웠는지 다시 확인한다.
-func (r *recognition) stillShared(ctx context.Context) (bool, error) {
+// audience는 인식하는 동안 스캔을 지웠거나 개인으로 바꿨는지 다시 확인한다. 예약이 아니거나 지운 스캔이면 exists가 거짓이다.
+func (r *recognition) audience(ctx context.Context, booking bool) (exists, shared bool, err error) {
+	if !booking {
+		return false, false, nil
+	}
 	scan, err := r.service.Repo.Scan(ctx, r.owner, r.scan.ID)
 	if errors.Is(err, domain.ErrNotFound) {
-		return false, nil
+		return false, false, nil
 	}
-	return err == nil && scan.Visibility == ledger.VisibilityShared, err
+	return err == nil, scan.Visibility == ledger.VisibilityShared && r.scan.Visibility == ledger.VisibilityShared, err
 }
 
 // parseBooking은 첫 쪽만 예약표 인식에 넘긴다. 사진은 EXIF를 지운 JPEG으로 바꿔 보낸다.
-func (r *recognition) parseBooking(ctx context.Context) (*domain.VoucherDraft, error) {
+// 여행을 넘기면 원본이 두 사람이 함께 보는 여행 사진이 된다. 비공개 스캔이면 여행을 넘기지 않아 원본이 스캔에만 남는다.
+func (r *recognition) parseBooking(ctx context.Context, shared bool) (*domain.VoucherDraft, error) {
 	left := r.deadline.Sub(r.service.now()) - saveReserve
 	if left < minCallTime {
 		return nil, failBooking
@@ -553,7 +552,7 @@ func (r *recognition) parseBooking(ctx context.Context) (*domain.VoucherDraft, e
 		mimeType = mimeJPEG
 	}
 	var tripID domain.ID
-	if r.trip != nil { // 휴지통으로 옮긴 여행에는 저장하지 않는다
+	if r.trip != nil && shared { // 휴지통으로 옮긴 여행에는 저장하지 않는다
 		tripID = *r.scan.TripID
 	}
 	draft, err := r.service.Bookings.ParseBooking(limited, r.owner, tripID, ports.Document{MIMEType: mimeType, Body: bytes.NewReader(data)})
@@ -692,7 +691,8 @@ func (r *recognition) drafts(ctx context.Context, document receipt.ParsedDocumen
 				current.ReviewState, current.TransactionID = ReviewDuplicate, found.TransactionID
 			}
 		}
-		draft := draftReceipt{receipt: current, auto: receipt.ShouldAutoConfirm(receipt.AutoConfirmInput{
+		// 메일의 영수증은 본인이 확인하며 공개 여부를 정해야 하므로 자동으로 확정하지 않는다.
+		draft := draftReceipt{receipt: current, auto: r.scan.Source != SourceEmail && receipt.ShouldAutoConfirm(receipt.AutoConfirmInput{
 			Enabled: receipt.AutoConfirmEnabled(stats.Reviewed, stats.TrialWrong, stats.RecentWrong),
 			Receipt: parsed, Report: report, DateIssues: issues, Duplicate: duplicate,
 		})}

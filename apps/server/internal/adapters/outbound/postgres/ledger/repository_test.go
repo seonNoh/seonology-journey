@@ -56,7 +56,7 @@ func openTx(t *testing.T) txFixture {
 		"DELETE FROM recurring_dismissals", "DELETE FROM recurring_rules", "DELETE FROM merchants",
 		"UPDATE ledger_accounts SET settle_account_id=NULL", "DELETE FROM ledger_accounts", "DELETE FROM fx_rates",
 		"DELETE FROM ledger_categories WHERE sort_order>540",
-		"UPDATE household_settings SET share_mode='equal',share_bps='{}',updated_by=NULL,month_start_day=1,home_geom=NULL", "DELETE FROM trips", "DELETE FROM users",
+		"UPDATE household_settings SET share_mode='equal',share_bps='{}',updated_by=NULL,month_start_day=1,home_geom=NULL", "DELETE FROM trips", "DELETE FROM notifications", "DELETE FROM users",
 		"INSERT INTO users (sub,username,display_name) VALUES ('" + subA + "','seon','A'),('" + subB + "','kkogu','B')",
 	} {
 		f.exec(sql)

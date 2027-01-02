@@ -27,7 +27,7 @@ func TestCaptureReadsCheckVisibility(t *testing.T) {
 	_, _ = repo.InsertCaptures(ctx, me, []app.CaptureRow{{NewCapture: app.NewCapture{ID: id, DedupKeys: [][]byte{{1}}}, Sealed: &secret.Sealed{}}})
 	_, _ = repo.CapturesByKeys(ctx, me, [][]byte{{1}})
 	_, _ = repo.SaveMatch(ctx, me, stored, at(time.Now()))
-	_ = repo.LockAmount(ctx, yen)
+	_ = repo.LockAmounts(ctx, []money.Money{yen})
 	_, _ = repo.PaymentTargets(ctx, me, []app.TargetQuery{{Amount: &yen}})
 	_, _ = repo.RepeatTimes(ctx, me, stored)
 	_, _, _ = repo.LinkedSources(ctx, id)

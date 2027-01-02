@@ -698,6 +698,13 @@ func checkMail(t *testing.T, f *s6Fixture) {
 	if n := f.count(t, "mail_messages"); n != 1 {
 		t.Errorf("다시 받은 메일 %d통", n)
 	}
+	// Message-ID는 보낸 사람이 정한다. 상대가 같은 값의 메일을 먼저 받았어도 내 메일을 중복으로 버리지 않는다.
+	f.model.expect(modelAnswer{content: `{"kind":"other","payments":[],"bookings":[]}`})
+	f.receive(t, fakeMail{messageID: paid.messageID, from: "two@home.example", results: []string{trustedResult}, subject: "안내", text: "알림"})
+	f.model.taken(t)
+	if own, others := f.mails(f.alice), f.mails(f.bob); len(own) != 1 || len(others) != 1 || others[0].Id == own[0].Id {
+		t.Errorf("같은 Message-ID의 메일 %d통과 %d통", len(own), len(others))
+	}
 	if n := f.count(t, "mail_messages m WHERE position(convert_to('시험 메일 제목','UTF8') IN m.subject_enc)>0 OR position(convert_to('173,205','UTF8') IN m.raw_enc)>0"); n != 0 {
 		t.Errorf("암호화하지 않은 메일 %d통", n)
 	}
@@ -708,10 +715,20 @@ func checkMail(t *testing.T, f *s6Fixture) {
 	if len(mails) != 2 || value(mails[0].Kind) != "receipt" || len(mails[0].ScanIds) != 1 {
 		t.Fatalf("첨부가 있는 메일 %+v", mails)
 	}
-	if receipt := f.settled(f.alice, f.finished(f.alice, mails[0].ScanIds[0])); value(receipt.TotalMinor) != 2310 {
-		t.Errorf("첨부한 영수증의 합계 %d", value(receipt.TotalMinor))
+	receipt := f.settled(f.alice, f.finished(f.alice, mails[0].ScanIds[0]))
+	if value(receipt.TotalMinor) != 2310 || receipt.ReviewState != "needs_review" {
+		t.Errorf("첨부한 영수증의 합계 %d, %s", value(receipt.TotalMinor), receipt.ReviewState)
 	}
 	f.model.taken(t)
+	// 메일의 영수증은 본인이 공개하기로 정할 때까지 상대에게 보이지 않는다.
+	paths := []string{"/api/v1/receipts/" + receipt.Id.String(), "/api/v1/receipt-scans/" + receipt.ScanId.String()}
+	for _, path := range paths {
+		f.bob.request("GET", path, nil, 404, nil)
+	}
+	f.alice.request("PATCH", paths[0], object{"version": receipt.Version, "visibility": "shared"}, 200, nil)
+	for _, path := range paths {
+		f.bob.request("GET", path, nil, 200, nil)
+	}
 	checkMailBookings(t, f)
 }
 
@@ -733,7 +750,10 @@ func checkMailBookings(t *testing.T, f *s6Fixture) {
 	}
 	confirm := func(scan gen.ReceiptScan, status int, body object) (result gen.BookingConfirmResult) {
 		t.Helper()
-		f.bob.request("POST", "/api/v1/receipt-scans/"+scan.Id.String()+"/booking:confirm", merged(object{"version": scan.Version}, body), status, &result)
+		path := "/api/v1/receipt-scans/" + scan.Id.String()
+		f.bob.request("GET", path, nil, 404, nil) // 초안은 메일을 전달한 본인만 확인한다
+		f.bob.request("POST", path+"/booking:confirm", merged(object{"version": scan.Version}, body), 404, nil)
+		f.alice.request("POST", path+"/booking:confirm", merged(object{"version": scan.Version}, body), status, &result)
 		return result
 	}
 
@@ -755,7 +775,7 @@ func checkMailBookings(t *testing.T, f *s6Fixture) {
 		t.Fatalf("바뀐 예약의 초안 %s", draft.Action)
 	}
 	// 초안을 본 뒤에 상대가 카드를 고쳤으면 덮어쓰지 않는다.
-	f.alice.request("PATCH", "/api/v1/cards/"+card.Id.String(), object{"version": card.Version, "notes": "수정"}, 200, &card)
+	f.bob.request("PATCH", "/api/v1/cards/"+card.Id.String(), object{"version": card.Version, "notes": "수정"}, 200, &card)
 	confirm(updated, 409, object{"action": "update", "card_id": card.Id, "card_version": value(draft.TargetCardVersion)})
 	done = confirm(updated, 200, object{"action": "update", "card_id": card.Id, "card_version": card.Version})
 	card = value(done.Card)
